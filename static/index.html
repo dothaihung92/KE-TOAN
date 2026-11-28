@@ -9040,7 +9040,7 @@ async function xkTaiTrangThai(){
   }catch{}
   try{
     const g=await api(`/api/xk/giathanh/${current}`);
-    xkRows=g.rows||[];
+    xkRows=(g.rows||[]).filter(r=>!xkDongAm(r));
   }catch{}
   xkVeGrid();
 }
@@ -9419,6 +9419,8 @@ function xkRowsToNl(){
 // gộp thay đổi tay trong lưới (nlRows) trở lại xkRows, giữ goi_y theo vị trí dòng.
 // Mã hàng kho là cột "nguồn": hễ có mã (gõ tay hoặc Fill Down) là TỰ ĐIỀN lại
 // Tên/ĐVT/Đơn giá kho theo đúng dữ liệu Tồn kho (không giữ chữ gõ/copy cũ).
+// Dòng bán có Số lượng hoặc Thành tiền ÂM (trả hàng/điều chỉnh giảm): màn Xuất Kho không hiện, không dò mã, không xuất kho
+function xkDongAm(r){const a=Number(r&&r.sl),b=Number(r&&r.tt);return (r&&r.sl!==''&&r.sl!=null&&a<0)||(r&&r.tt!==''&&r.tt!=null&&b<0)}
 function xkTuNlRows(){
   const cu=xkRows;
   // Map tra 1 lần thay vì xkTon.find() (quét tuyến tính) BÊN TRONG map() —

@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-11-28.551"
+APP_BUILD = "2026-11-28.552"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -21468,6 +21468,7 @@ def _gen_xk_giathanh(ton_rows, src_header, src_rows, hoc_ma=None, giathanh_cu=No
     # không cho Dò mã hàng tự động động vào / trừ tồn đè lên, khớp theo (Số
     # HĐ, Tên chuẩn hoá) — bấm lại "Dò mã hàng tự động" không được xoá mất
     # dữ liệu đã import từ tờ khai, giống hệt cách giữ mã đã gán tay bên dưới.
+    items = _xk_bo_dong_am(items)                  # dòng bán ÂM (trả hàng) không đưa vào Xuất Kho
     out_khoa = []
     khoa = {}
     for r in (giathanh_cu or []):
@@ -21827,6 +21828,18 @@ def _gen_giathanh_export_rows(ton_rows, giathanh_rows):
                     loi_nhuan, ty_le])
     return out
 
+def _xk_dong_am(r):
+    """Dòng bán có Số lượng hoặc Thành tiền ÂM (hàng bán bị trả lại/điều chỉnh giảm): màn Xuất Kho KHÔNG hiện, không dò mã, không xuất kho
+    (xuất kho chỉ xử lý dòng bán dương — theo yêu cầu: 'dòng nào có giá trị âm thì không cần hiện ra xử lý')."""
+    for k in ("sl", "tt"):
+        v = _to_num(r.get(k))
+        if isinstance(v, (int, float)) and v < 0:
+            return True
+    return False
+
+def _xk_bo_dong_am(rows):
+    return [r for r in (rows or []) if not _xk_dong_am(r)]
+
 def _xk_gan_ma_truc_tiep(ton_rows, giathanh_cu, hoc_ma=None, on_progress=None):
     """Dò mã hàng tự động TRỰC TIẾP trên GIATHANH đang có sẵn (khớp tên với
     Tồn kho, trừ tồn tuần tự), dùng khi CHƯA có 'Chi tiết BÁN RA' nhưng
@@ -21854,6 +21867,7 @@ def _xk_gan_ma_truc_tiep(ton_rows, giathanh_cu, hoc_ma=None, on_progress=None):
     thật + ảnh chụp file: hóa đơn bán 144, tách 138+6 nhưng cả 2 dòng đều
     hiện 'Số lượng' = 144."""
     hoc_ma = hoc_ma or {}
+    giathanh_cu = _xk_bo_dong_am(giathanh_cu)                      # dòng âm (trả hàng) không xử lý
     ton_list = [dict(it, con_lai=_xk_ton_an_toan(it),
                      ten_chuan=_chuan_ten_hang_xk(it.get("ten")))
                 for it in (ton_rows or [])]
@@ -22424,7 +22438,7 @@ def _xk_gan_ma_lo_moi(ton_rows, giathanh_hien_co, items_moi, hoc_ma):
         sl_da_dung = _to_num(sl_kho)
         tn["con_lai"] -= sl_da_dung if isinstance(sl_da_dung, (int, float)) else 0
     out = []
-    for it in items_moi:
+    for it in _xk_bo_dong_am(items_moi):
         out.extend(_xk_gan_1_muc(it, ton_list, hoc_ma))
     return out
 
@@ -22542,8 +22556,8 @@ def _xk_gop_them_ban_hang(cid, header_moi, rows_moi, on_progress=None):
             # dòng CHƯA gán mã vào cuối bảng, chờ 'Dò mã hàng tự động' xử lý
             # sau khi có Sheet TON.
             moi_gt = [dict(it, ma="", ten_xk="", dvt_xk="", gia_xk="", goi_y=[],
-                          mo_ho=False, thieu_ton=False) for it in items_moi]
-        data_cty["xk_giathanh"] = giathanh_cu + moi_gt
+                          mo_ho=False, thieu_ton=False) for it in _xk_bo_dong_am(items_moi)]
+        data_cty["xk_giathanh"] = _xk_bo_dong_am(giathanh_cu) + moi_gt
         _ghi_du_lieu_cty(cid, data_cty)
 
     return len(rows_them), so_trung, len(rows_ra)
@@ -22812,7 +22826,7 @@ def xk_go_ma(cid: int):
 @app.get("/api/xk/giathanh/{cid}")
 def xk_get_giathanh(cid: int):
     data = _doc_du_lieu_cty(cid)
-    rows = data.get("xk_giathanh") or []
+    rows = _xk_bo_dong_am(data.get("xk_giathanh") or [])
     so_khop = sum(1 for r in rows if r.get("ma"))
     return {"rows": rows, "so_dong": len(rows), "so_khop": so_khop,
             "so_chua_khop": len(rows) - so_khop}
@@ -22823,7 +22837,7 @@ async def xk_luu_giathanh(cid: int, request: Request):
     Đồng thời HỌC lại lựa chọn cho các tên hàng từng bị coi là mơ hồ (nhiều mã
     trùng tên), để lần dò mã tự động sau tự áp đúng, không phải hỏi lại."""
     body = await request.json()
-    rows = body.get("rows") or []
+    rows = _xk_bo_dong_am(body.get("rows") or [])
     data = _doc_du_lieu_cty(cid)
     ton_map = {str(it.get("ma") or "").strip(): it for it in (data.get("xk_ton") or [])}
     hoc_ma = dict(data.get("xk_hoc_ma") or {})
@@ -22952,6 +22966,7 @@ def xk_export_giathanh(cid: int):
     if not giathanh:
         raise HTTPException(400, "Chưa có dữ liệu giá thành — hãy bấm \"Dò mã hàng tự động\" trước")
     ton_rows = data.get("xk_ton") or []
+    giathanh = _xk_bo_dong_am(giathanh)
     rows = _gen_giathanh_export_rows(ton_rows, giathanh)
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -23106,7 +23121,8 @@ async def xk_import_giathanh(cid: int, request: Request):
                 ten_chuan = _chuan_ten_hang_xk(ten_sp)
                 if ten_chuan:
                     hoc_ma[ten_chuan] = ma
-            rows_out.append(rec)
+            if not _xk_dong_am(rec):
+                rows_out.append(rec)
         so_file_ok += 1
     if not rows_out:
         raise HTTPException(400, "Không đọc được dòng nào phù hợp. " + "; ".join(loi[:3]))
