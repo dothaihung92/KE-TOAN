@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-11-28.552"
+APP_BUILD = "2026-11-28.553"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -21169,7 +21169,8 @@ def _xk_khac_mau_hoac_bo(it, tn):
 _XK_TU_NHIEU = {"hang", "moi", "100", "pcs", "carton", "cas", "hieu", "nsx", "group", "co", "ltd", "date", "gan", "tang", "khong", "ban", "deal", "tri", "an",
                 "shopee", "tiktok", "exp", "ml", "g", "kg", "l", "cm", "mm", "x", "va", "cho", "cua", "la", "dung", "de", "voi", "loai", "mau", "mui", "huong",
                 "chiet", "xuat", "tu", "nuoc", "hoa", "phap", "thom", "ben", "lau", "luu", "cao", "cap", "stella", "s"}
-_XK_HUONG_DONG_NGHIA = {"peachy": "dao", "peach": "dao", "grape": "nho", "gummy": "nho", "keo": "", "mau": "", "hong": "", "pink": "", "va": "", "la": "", "cua": ""}
+_XK_HUONG_DONG_NGHIA = {"peachy": "dao", "peach": "dao", "grape": "nho", "gummy": "nho", "mau": "", "hong": "", "pink": "", "va": "", "la": "", "cua": "",
+                          "bot": "", "bien": "", "sponge": ""}      # "+ Bọt Biển" (tên tồn) = "+ Sponge" (tên bán): quà kèm, không phải hương
 
 def _xk_tu_khoa(ten, la_ton=False):
     """Từ khoá để so khớp MỜ khi tên bán (tên bán lẻ/sàn TMĐT) và tên tồn kho (mô tả nhập khẩu) viết rất khác nhau. Trả (từ khoá chung, kích cỡ, tập 'hương/màu').
@@ -21192,6 +21193,7 @@ def _xk_tu_khoa(ten, la_ton=False):
     trong_ngoac = " ".join(_re.findall(r"\(([^)]*)\)", t))
     t0 = _re.sub(r"\([^)]*\)", " ", t)
     hg = []
+    ro = set()                                   # hương/màu NÊU RÕ trong tên bán (cụm 'hương X' cuối / '# X'), bỏ chữ quảng cáo
     if la_ton:
         m = _re.search(r"(?:mui\s+huong|huong)\s+([^,]+)", t0)
         if m:
@@ -21202,14 +21204,23 @@ def _xk_tu_khoa(ten, la_ton=False):
             hg += _re.findall(r"[a-z0-9]+", m[-1].group(1))
         for mm in _re.finditer(r"#\s*([^-,(]+)", t0):
             hg += _re.findall(r"[a-z0-9]+", mm.group(1))
+        ro = set(_XK_HUONG_DONG_NGHIA.get(w, w) for w in hg if w not in _XK_TU_NHIEU and not _re.fullmatch(r"\d+", w)) - {""}
         hg += _re.findall(r"[a-z0-9]+", trong_ngoac)
     huong = set(_XK_HUONG_DONG_NGHIA.get(w, w) for w in hg) - {""}
+    if la_ton and "keo" in huong and len(huong) > 1 and "cao" not in huong:
+        huong.discard("keo")                      # 'Kẹo Nho' (tồn) = 'Nho' / 'Grape Gummy' (bán); 'Kẹo' đứng một mình (hay 'kẹo cao su') thì giữ
     tu = set()
-    for w in _re.findall(r"[a-z0-9]+", t0):
+    for w in _re.findall(r"[a-z0-9]+", t if not la_ton else t0):       # tên bán: tính cả chữ trong ngoặc (thường là tên tiếng Anh của sản phẩm)
         if not w or w in _XK_TU_NHIEU or _re.fullmatch(r"\d+(?:\.\d+)?", w):
             continue
         tu.add(w)
-    return tu, kc, huong
+    return tu, kc, huong, ro
+
+_XK_DONG_SP = {"stay", "into", "nature", "pure", "mini", "freshy", "bear", "kakao", "horeca", "refresh", "bloom", "feel", "neo", "super", "dry", "harvie",
+               "triton", "floor", "lemon", "econo", "eco", "clean", "waxone", "president", "bearing", "air", "fresh", "gel", "tire", "foam", "spray",
+               "shampoo", "automobile", "glass", "cleaner", "headlight"}
+_XK_DONG_SP_RIENG = {"stay", "into", "nature", "pure", "mini", "freshy", "bear", "kakao", "horeca", "refresh", "bloom", "feel", "neo", "super", "harvie",
+                     "triton", "floor", "econo", "eco", "shampoo", "glass", "cleaner", "headlight", "foam", "tire"}
 
 def _xk_khop_tu_khoa(it, candidates):
     """Khớp tên bằng TỪ KHOÁ khi cách chuẩn hoá chuỗi thất bại (tên bán khác hẳn tên tồn kho nhưng cùng mặt hàng). Ứng viên phải: CÙNG KÍCH CỠ (nếu cả
@@ -21217,7 +21228,7 @@ def _xk_khop_tu_khoa(it, candidates):
     trùng >= 3 từ khoá và tên bán phủ >= 70% từ khoá của tên tồn. Chọn điểm cao nhất; nếu nhóm đầu bảng khác KÍCH CỠ nhau, hoặc khác hương/màu mà tên bán CÓ nói hương/màu thì KHÔNG đoán
     (trả []) — để người dùng tự gắn. Tên bán KHÔNG nói hương/màu nào (tên sàn chung chung) mà cùng dòng sản phẩm/kích cỡ -> trả cả nhóm (xuất lần lượt các mã
     hương còn tồn — cùng dòng sản phẩm nên giá vốn gần như nhau). Trả list ứng viên cùng hàng (sắp theo thứ tự file tồn)."""
-    tb, kcb, hb = _xk_tu_khoa(it.get("ten_sp"))
+    tb, kcb, hb, ro_b = _xk_tu_khoa(it.get("ten_sp"))
     if not tb:
         return []
     cho = []
@@ -21225,8 +21236,10 @@ def _xk_khop_tu_khoa(it, candidates):
         tk = tn.get("_tk")
         if tk is None:
             tk = tn["_tk"] = _xk_tu_khoa(tn.get("ten"), True)
-        tt, kct, ht = tk
+        tt, kct, ht = tk[:3]
         if (kcb and kct and kcb != kct) or not tt:
+            continue
+        if ro_b and not ht:                              # tên bán NÊU RÕ hương/màu mà mã tồn không ghi hương -> không biết đúng hương hay không: không gán
             continue
         if ht and hb and not ht <= hb:                  # tên bán có nói hương/màu mà tên tồn khác -> loại (không nói gì thì để vòng sau xử lý)
             continue
@@ -21234,9 +21247,13 @@ def _xk_khop_tu_khoa(it, candidates):
         chung = tb & tt
         if len(chung) < 3:
             continue
+        rieng_t = tt & _XK_DONG_SP_RIENG                # 'Stay' (Stay Fresh) / 'Into Nature' / 'Kakao'...: tên DÒNG sản phẩm của mã tồn phải có trong tên bán, và ngược lại
+        rieng_b = tb & _XK_DONG_SP_RIENG
+        if rieng_t != rieng_b:
+            continue
         phu = len(chung) / len(tt)                      # tên tồn được tên bán 'phủ' bao nhiêu (tên bán lẻ dài thêm quảng cáo nên không dùng Dice thuần)
         diem = phu + 0.5 * (2.0 * len(chung) / (len(tb) + len(tt)))
-        if phu >= 0.7 or (phu >= 0.5 and len(chung) >= 4 and kcb and kct):      # phủ thấp hơn chỉ chấp nhận khi >= 4 từ khoá trùng VÀ cả 2 bên đều có kích cỡ (đã khớp)
+        if phu >= 0.7 or (phu >= 0.5 and len(chung) >= 4 and kcb and kct) or (phu >= 0.35 and len(chung) >= 4 and kcb and kct and ht and ht <= hb):      # phủ thấp hơn chỉ chấp nhận khi >= 4 từ khoá trùng VÀ cả 2 bên đều có kích cỡ (đã khớp); phủ >= 35% nếu HƯƠNG của mã tồn khớp đúng hương tên bán (vd '# Brut')
             cho.append((diem, tn))
     if not cho:
         return []

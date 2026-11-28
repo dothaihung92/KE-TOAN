@@ -12,7 +12,10 @@ TL = lambda: [
     ton("MH226", "Sáp thơm - King's Stella Kakao Friends Fresh Gel 180g, hương Lacosta, 12pcs/carton, mã CAS: 61788-85-0, hàng mới 100%", sl=100),
     ton("HH00046-8", "Sáp thơm - King's Stella Kakao Friends Fresh Gel 180g, hương Nho, 12pcs/carton, mã CAS: 61788-85-0; 9000-07-1; 7732-18-5"),
     ton("MH382", "Sáp thơm - King's Stella Kakao Friends Fresh Gel 180g, hương Đào, 12pcs/carton, mã CAS: 61788-85-0; 9000-07-1; 7732-18-5"),
-    ton("HH00056-8", "Xịt Bọt Bảo Vệ Và Làm Bóng - President's Wax One Spray 450ml, hiệu: King's Stella Group Co., Ltd, hàng mới 100%", "Chai"),
+    ton("HH00056-8", "Xịt Bọt Bảo Vệ Và Làm Bóng - President's Wax One Spray 450ml, hương Brut, hiệu: King's Stella Group Co., Ltd, hàng mới 100%", "Chai"),
+    ton("MH237", "Xịt Bọt Bảo Vệ Và Làm Bóng - President's Wax One Spray 450ml, dùng cho ô tô", "Chai"),
+    ton("MH176", "Sáp Thơm King's Stella Freshy Bear 80G, Hoa Oải Hương, 12pcs/carton", "Hộp"),
+    ton("HH00064-8", "Sáp thơm - King's Stella Stay Fresh Gel 180g, Mùi Hương Kẹo, 12pcs/carton", "Hộp"),
     ton("MH76", "Xịt Thơm Không Khí - King's Stella Horeca 300ml, hương chanh, 12pcs/carton, mã CAS: 68476-85-7", "Chai"),
     ton("MH75", "Xịt Thơm Không Khí - King's Stella Horeca 300ml, hương bó hoa trắng, 12pcs/carton, mã CAS: 68476-85-7", "Chai"),
 ]
@@ -38,6 +41,13 @@ k, _ = gan("Xịt Phòng Khử Mùi Không Khí Ẩm Mốc King's Stella Horeca 
 assert k and k[0][0] in ("MH76", "MH75"), k
 # 6) khác KÍCH CỠ -> không gán (tên bán 180g không được lấy hàng 300ml)
 k, _ = gan("Xịt Thơm Không Khí King's Stella Horeca 180g Hương chanh")
+assert k == [("", 10)], k
+# 6b) tên bán NÊU hương (# Brut / Citrus) mà mã tồn không ghi hương (MH237, MH176) -> không gán mã đó; sai DÒNG sản phẩm (Into Nature vs Stay Fresh) -> không gán
+k, _ = gan("Xịt Bóng President's WaxOne Spray 450 ml. # Brut")
+assert k[0][0] == "HH00056-8", k
+k, _ = gan("Sáp Thơm King's Stella Freshy Bear Gel 80 g. Hương Gummy Candy (King's Stella Freshy Bear Gel 80 g. # Gummy Candy)")
+assert k == [("", 10)], k
+k, _ = gan("King's Stella Into Nature Air Freshener Gel Sáp thơm 180g thiên nhiên- Hương Ozone Tươi")
 assert k == [("", 10)], k
 # 7) trừ tồn dần: Lacosta bán 1050 -> hết MH381 (1000) rồi sang MH226 (50), cùng hương, không âm
 tl = TL()
