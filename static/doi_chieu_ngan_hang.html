@@ -639,7 +639,10 @@ function parseInv(text, currency) {
   const isUSD = (currency||"VND")==="USD";
   const rows = parseTable(text);
   if (!rows.length) return [];
-  const h = rows[0].map(c => normVN(c));
+  // Dòng đầu CÓ NGÀY (dd/mm/yyyy) thì là DỮ LIỆU, không phải tiêu đề (dữ liệu lấy từ "Tra cứu hoá đơn" không có dòng tiêu đề). Trước đây dòng đầu luôn bị coi
+  // là tiêu đề: tên công ty có chữ "MST" (vd "CÔNG TY TNHH MST MINOXVN") bị nhận nhầm là CỘT MST -> mọi hoá đơn hiện tên công ty ở ô MST, và mất hoá đơn đầu tiên.
+  const dongDauLaDuLieu = rows[0].some(c => /(^|\D)\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}(\D|$)/.test(String(c || "")));
+  const h = rows[0].map(c => dongDauLaDuLieu ? "" : normVN(c));
   const hdI = h.findIndex(c => c.includes("SO HOA") || c.includes("SO HD") || c.includes("HOA DON") || c === "HD");
   const ngI = h.findIndex(c => c.includes("NGAY") && !c.includes("HL"));
   const ctI = h.findIndex(c => c.includes("TEN") && (c.includes("CTY") || c.includes("CONG TY")));
