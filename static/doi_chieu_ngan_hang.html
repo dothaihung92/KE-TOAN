@@ -5706,7 +5706,8 @@ function ConfirmScreen({
   const internalModalRow = internalModalFor ? rows.find(r => r.id === internalModalFor) : null;
   const internalModalOtherAccounts = (co.accounts||[]).filter(a => a.id !== activeTabAccId);
 
-  const autoOk = rows.filter(r => r.confirmed === "yes" && !r.manualConfirm).length;
+  const laAiClaude = r => !!(r.ai && r.ai.nguon === "claude");   // giao dịch do Claude/AI xử lý (nhập từ file kết quả) — KHÔNG tính vào "Tự động"
+  const autoOk = rows.filter(r => r.confirmed === "yes" && !r.manualConfirm && !laAiClaude(r)).length;   // chỉ giao dịch PHẦN MỀM tự hạch toán
   const manualOk = rows.filter(r => r.confirmed === "yes" && r.manualConfirm).length;
   const pending = rows.filter(r => !r.confirmed).length;
   const aiOk = rows.filter(r => r.ai && r.ai.nguon === "claude" && r.confirmed === "yes").length; // số giao dịch AI đã tự xử lý
@@ -6241,7 +6242,7 @@ function ConfirmScreen({
   const filtered = rows.filter(r => {
     if (filter === "pending" && r.confirmed) return false; // truthy = any confirmed state
     if (filter === "manual" && (r.confirmed !== "yes" || !r.manualConfirm)) return false;
-    if (filter === "auto" && (r.confirmed !== "yes" || r.manualConfirm)) return false;
+    if (filter === "auto" && (r.confirmed !== "yes" || r.manualConfirm || (r.ai && r.ai.nguon === "claude"))) return false;   // "Tự động" = phần mềm tự hạch toán; AI xử lý có mục riêng
     if (filter === "ai" && !(r.ai && r.ai.nguon === "claude" && r.confirmed === "yes")) return false;
     if (filter === "no" && r.confirmed !== "no") return false;
     if (filter === "mismatch" && !isMismatchRow(r)) return false;
@@ -7626,7 +7627,11 @@ function ConfirmScreen({
     style: {
       color: "var(--green)"
     }
-  }, autoOk, " t\u1EF1 \u0111\u1ED9ng"), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, autoOk, " t\u1EF1 \u0111\u1ED9ng"), aiOk ? " \xB7 " : null, aiOk ? /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: "#6d28d9"
+    }
+  }, aiOk, " AI") : null, " \xB7 ", /*#__PURE__*/React.createElement("span", {
     style: {
       color: "var(--blue)"
     }
