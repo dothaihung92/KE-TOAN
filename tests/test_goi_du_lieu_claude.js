@@ -11,7 +11,7 @@ const assert = (c, m) => { if (!c) throw new Error('THẤT BẠI: ' + m) };
 eval(extractFn('normVN'));
 var CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE"];
 assert(html.includes('const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE"];'), 'danh sách cột đồng bộ với bản test');
-eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
+eval(extractFn('mstThat')); eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
 const hd = (so, ngay, mst, ten, tong) => ({ id: 'i' + so, so_hd: so, ngay, mst, ten_cty: ten, tong });
 const invDR = [hd('71', '15/04/2026', '3702753151', 'CÔNG TY TNHH CHẾ TẠO BƠM TS', 18360000), hd('5', '08/01/2026', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000), hd('112', '09/07/2025', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000)];
 const invDV = [hd('88', '02/02/2026', '0300000009', 'CÔNG TY ABC', 5000000)];
@@ -58,5 +58,15 @@ assert(kq2.capNhat.g5 && kq2.capNhat.g5.confirmedInvId === 'i5', 'GHI_DE = x th�
   const k = claudeApDungKetQua(rows2, [], dr2, claudeDocKetQua([CLAUDE_COT_KETQUA, ['m1', 'i71;i72', '', '', '', '131', 'gộp', ''], ['m2', '', '71 72', '3702753151', '', '', '', '']]).ds);
   assert(k.capNhat.m1.confirmedInvId === 'i71,i72' && k.capNhat.m1.ai.soHd === '71+72' && k.canhBao === 0, 'gộp 2 HĐ theo ID: ' + JSON.stringify(k.capNhat.m1.confirmedInvId));
   assert(k.capNhat.m2.confirmedInvId === 'i71,i72', 'gộp 2 HĐ theo SO_HD + MST');
+}
+// Hoá đơn không có MST người mua bị nhập TÊN CÔNG TY vào cột MST (vd "CÔNG TY TNHH MST MINOXVN"): MST xuất cho Claude và MST đã gắn phải để TRỐNG, vẫn giữ tên công ty
+{
+  const dr3 = [hd('17', '27/12/2025', 'CÔNG TY TNHH MST MINOXVN', 'CÔNG TY TNHH MST MINOXVN', 972000)];
+  const rows3 = [{ id: 'n1', tx: { date: '07/01/2026', desc: 'MINOXVN thanh toan hoa don so 17', credit: 972000, debit: 0 }, confirmed: '' }];
+  const g3 = claudeTaoGoi(rows3, [], dr3, [], 'CTY');
+  assert(g3.HD_DAU_RA[1][3] === '' && g3.HD_DAU_RA[1][4] === 'CÔNG TY TNHH MST MINOXVN', 'xuất gói: MST là tên công ty -> để trống, tên giữ nguyên');
+  const k3 = claudeApDungKetQua(rows3, [], dr3, claudeDocKetQua([CLAUDE_COT_KETQUA, ['n1', 'i17', '17', 'CÔNG TY TNHH MST MINOXVN', 'CÔNG TY TNHH MST MINOXVN', '131', 'khớp', '']]).ds);
+  assert(k3.capNhat.n1.confirmedMST === '' && k3.capNhat.n1.confirmedName === 'CÔNG TY TNHH MST MINOXVN' && k3.capNhat.n1.confirmedHach === '131', 'nhập kết quả: MST không phải số -> để trống, giữ tên công ty');
+  assert(mstThat('0312345678-001') === '0312345678-001' && mstThat('KL') === 'KL' && mstThat('079072032292') === '079072032292' && mstThat('CÔNG TY A') === '', 'mstThat');
 }
 console.log('PASS: gói dữ liệu cho Claude — xuất 6 sheet có ID + hướng dẫn/câu lệnh mẫu; nhập KET_QUA (tiêu đề lệch, HĐ theo ID/số HĐ+MST, chỉ MST, chỉ hạch toán), bỏ qua dòng đã xử lý, báo lỗi');

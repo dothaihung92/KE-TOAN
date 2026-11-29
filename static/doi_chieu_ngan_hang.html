@@ -668,7 +668,7 @@ function parseInv(text, currency) {
       so_hd: r[hdI >= 0 ? hdI : 0] || "",
       ngay: r[ngI >= 0 ? ngI : 1] || "",
       ten_cty: r[ctI >= 0 ? ctI : 2] || "",
-      mst: r[mstI >= 0 ? mstI : 3] || "",
+      mst: mstThat(r[mstI >= 0 ? mstI : 3]),
       tong
     };
   }).filter(r => r.so_hd || r.ten_cty);
@@ -1295,12 +1295,20 @@ function claudePrompt() {
   ];
   return L.map(x => [x]);
 }
+// MST THẬT = 9-13 chữ số (có thể kèm -NNN chi nhánh) hoặc "KL" (khách lẻ). Hoá đơn không có MST người mua hay bị nhập TÊN CÔNG TY vào cột MST
+// (vd "CÔNG TY TNHH MST MINOXVN") -> không được coi là MST: trả "" (tên vẫn giữ ở cột Tên công ty).
+function mstThat(v) {
+  const t = String(v == null ? "" : v).trim();
+  if (/^KL$/i.test(t)) return "KL";
+  const d = t.replace(/[\s.]/g, "");
+  return /^\d{9,13}(-\d{3})?$/.test(d) ? d : "";
+}
 function claudeTaoGoi(rows, invDV, invDR, dict, tenCty) {
   const daGan = {};
   (rows || []).forEach(r => { if (r.confirmed === "yes" && r.confirmedInvId) String(r.confirmedInvId).split(",").forEach(k => { if (k) daGan[k] = r.id; }); });
-  const hd = ds => [["ID_HOA_DON", "SO_HD", "NGAY", "MST", "TEN_CTY", "TONG_TIEN", "DA_GAN_CHO_GIAO_DICH"]].concat((ds || []).map(i => [claudeKhoaHoaDon(i), i.so_hd || "", i.ngay || "", i.mst || "", i.ten_cty || "", i.tong || 0, daGan[claudeKhoaHoaDon(i)] || ""]));
+  const hd = ds => [["ID_HOA_DON", "SO_HD", "NGAY", "MST", "TEN_CTY", "TONG_TIEN", "DA_GAN_CHO_GIAO_DICH"]].concat((ds || []).map(i => [claudeKhoaHoaDon(i), i.so_hd || "", i.ngay || "", mstThat(i.mst), i.ten_cty || "", i.tong || 0, daGan[claudeKhoaHoaDon(i)] || ""]));
   const gd = [["ID_GIAO_DICH", "NGAY", "NOI_DUNG", "THU_TIEN_VAO", "CHI_TIEN_RA", "TRANG_THAI", "MST_DA_GAN", "TEN_DA_GAN", "HACH_TOAN_DA_GAN", "ID_HOA_DON_DA_GAN", "GOI_Y_CUA_PHAN_MEM"]].concat((rows || []).filter(r => r.tx).map(r => [
-    r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), r.confirmedMST || "", r.confirmedName || "", r.confirmedHach || "", r.confirmedInvId || "",
+    r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), mstThat(r.confirmedMST), r.confirmedName || "", r.confirmedHach || "", r.confirmedInvId || "",
     (r.invMatches || []).slice(0, 2).map(x => "HĐ " + x.so_hd + " " + (x.ten_cty || "")).join(" | ")]));
   const cho = (rows || []).filter(r => !r.confirmed).length;
   const huongDan = [
@@ -1355,7 +1363,7 @@ function claudeApDungKetQua(rows, invDV, invDR, ds) {
     }
     const inv = invs[0] || null;
     const tongHd = invs.reduce((s, i) => s + (i.tong || 0), 0);
-    const mst = inv ? (inv.mst || "") : chuanMst(rec.MST), ten = inv ? (inv.ten_cty || "") : rec.TEN_CTY;
+    const mst = inv ? mstThat(inv.mst) : mstThat(chuanMst(rec.MST)), ten = inv ? (inv.ten_cty || "") : rec.TEN_CTY;
     const hachHopLe = /^[0-9]{3,5}$/.test(rec.HACH_TOAN.replace(/\.0+$/, "")) ? rec.HACH_TOAN.replace(/\.0+$/, "") : "";
     const hach = hachHopLe || ((inv || mst) ? (r.tx.debit > 0 ? "331" : "131") : "");
     if (!inv && !mst && !hach) { loi.push("dòng " + rec._dong + ": giao dịch " + rec.ID_GIAO_DICH + " thiếu hoá đơn/MST/hạch toán"); continue; }
@@ -5807,7 +5815,7 @@ function ConfirmScreen({
       ...r,
       ...clearInternal,
       confirmed: val,
-      confirmedMST: mst || b && b.mst || "",
+      confirmedMST: mst || b && mstThat(b.mst) || "",
       confirmedName: name || b && b.ten_cty || "",
       confirmedLoai: loai || b && b.loai || (r.tx.credit > 0 ? "DAURA" : "DAUVAO"),
       confirmedHach: (r.confirmedHach && r.confirmedHach !== "X" ? r.confirmedHach : "") || dictHach || defaultHach,
@@ -5884,7 +5892,7 @@ function ConfirmScreen({
       return {
         ...r,
         confirmed: "yes",
-        confirmedMST: inv.mst || "",
+        confirmedMST: mstThat(inv.mst),
         confirmedName: inv.ten_cty || "",
         confirmedLoai: inv.loai,
         confirmedInvId: invKey,
@@ -5911,7 +5919,7 @@ function ConfirmScreen({
       return {
         ...r,
         confirmed: "yes",
-        confirmedMST: inv.mst || "",
+        confirmedMST: mstThat(inv.mst),
         confirmedName: inv.ten_cty || "",
         confirmedLoai: inv.loai,
         confirmedInvId: invKeys.join(","),
@@ -6312,7 +6320,7 @@ function ConfirmScreen({
   const fillBulkForm = (inv, defHach) => {
     setBulkForm(f => ({
       ...f,
-      mst: inv.mst || "",
+      mst: mstThat(inv.mst),
       ten_cty: inv.ten_cty || "",
       hach: inv.hach_toan || f.hach || defHach || ""
     }));
@@ -9052,7 +9060,7 @@ function PickerInvRow({
   const copyMST = e => {
     e.stopPropagation();
     if (onCopyFill) onCopyFill();
-    navigator.clipboard && navigator.clipboard.writeText(inv.mst || "").then(() => {
+    navigator.clipboard && navigator.clipboard.writeText(mstThat(inv.mst)).then(() => {
       setMstCopied(true);
       setTimeout(() => setMstCopied(false), 1500);
     }).catch(() => {
@@ -9126,7 +9134,7 @@ function PickerInvRow({
       transition: ".2s"
     },
     title: "Click \u0111\u1EC3 copy MST"
-  }, mstCopied ? "✓ Copied!" : inv.mst || "")), /*#__PURE__*/React.createElement("td", {
+  }, mstCopied ? "✓ Copied!" : mstThat(inv.mst))), /*#__PURE__*/React.createElement("td", {
     style: {
       padding: "12px 14px",
       whiteSpace: "nowrap",
@@ -9384,7 +9392,7 @@ function ConfirmRow({
   const tang = r.t1_dict ? "T1-Từ điển" : r.t2_nameAmt ? "T2-Số tiền" : "";
   const bgColor = r.confirmed === "yes" ? isAutoConfirmed ? "#f0faf4" : "#e6f5ed" : r.confirmed === "no" ? "#fdeaea" : "#fff";
   const borderColor = r.confirmed === "yes" ? isAutoConfirmed ? "#b8e0c8" : "#7fcca0" : r.confirmed === "no" ? "#f5c0c0" : "var(--border)";
-  const displayMST = r.confirmedMST || best && best.mst || "";
+  const displayMST = mstThat(r.confirmedMST) || best && mstThat(best.mst) || "";
   const displayName = r.confirmedName || best && best.ten_cty || "";
 
   // Tô đậm phần nội dung giao dịch trùng với từ đang tìm kiếm, để dễ nhận ra ngay tại sao dòng này
@@ -9409,7 +9417,7 @@ function ConfirmRow({
 
   // Fix 5: clicking a suggestion fills the edit form
   const fillEdit = inv => {
-    setEditMST(inv.mst || "");
+    setEditMST(mstThat(inv.mst));
     setEditName(inv.ten_cty || "");
     const defHach = r.tx.debit > 0 ? "331" : "131";
     setEditHach(inv.hach_toan || editHach || defHach);
@@ -9661,7 +9669,17 @@ function ConfirmRow({
       background: "var(--purple-l)",
       color: "var(--purple)"
     }
-  }, r.confirmedNote))), /*#__PURE__*/React.createElement("div", null, r.t1_dict && displayMST && /*#__PURE__*/React.createElement("div", {
+  }, r.confirmedNote)), r.confirmed === "yes" && !r.isInternal && /*#__PURE__*/React.createElement("div", {
+    className: "flex",
+    title: "Thông tin đã hạch toán cho giao dịch này (tự động / AI / thủ công)",
+    style: { gap: 6, flexWrap: "wrap", marginTop: 6, fontSize: 12, alignItems: "center" }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: { background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", borderRadius: 6, padding: "2px 8px", fontWeight: 700 }
+  }, "TK: " + (r.confirmedHach || (r.ai && r.ai.hach) || "—")), /*#__PURE__*/React.createElement("span", {
+    style: { background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1e40af", borderRadius: 6, padding: "2px 8px", fontWeight: 600, wordBreak: "break-word" }
+  }, "CTY: " + (r.confirmedName || "—")), /*#__PURE__*/React.createElement("span", {
+    style: mstThat(r.confirmedMST) ? { background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#334155", borderRadius: 6, padding: "2px 8px", fontFamily: "monospace" } : { background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412", borderRadius: 6, padding: "2px 8px" }
+  }, "MST: " + (mstThat(r.confirmedMST) || "chưa có")))), /*#__PURE__*/React.createElement("div", null, r.t1_dict && displayMST && /*#__PURE__*/React.createElement("div", {
     style: {
       background: "#f0faf4",
       border: "1px solid #b8e0c8",
@@ -9699,7 +9717,7 @@ function ConfirmRow({
   }, /*#__PURE__*/React.createElement("div", {
     style: { fontSize: 13, fontWeight: 600, color: "#7c3aed", marginBottom: 6 }
   }, "\uD83D\uDCA1 G\u1EE3i \xFD theo s\u1ED1 H\u0110:"), invSuggestions.map((inv, i) => {
-    const isSelected = r.confirmedMST === inv.mst && r.confirmedName === inv.ten_cty;
+    const isSelected = mstThat(r.confirmedMST) === mstThat(inv.mst) && r.confirmedName === inv.ten_cty;
     return /*#__PURE__*/React.createElement("button", {
       key: "invsug"+i,
       onClick: () => fillEdit(inv),
@@ -9710,7 +9728,7 @@ function ConfirmRow({
     },
       /*#__PURE__*/React.createElement("div", { style: { fontWeight: 700, color: "#5b21b6", fontSize: 13, marginBottom: 3 } }, "H\u0110 #" + (inv.so_hd || "")),
       /*#__PURE__*/React.createElement("div", { style: { fontWeight: 600, color: "var(--text)", fontSize: 13, wordBreak: "break-word", marginBottom: 3 } }, inv.ten_cty || "\u2014"),
-      inv.mst && /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--blue)", fontFamily: "monospace", marginBottom: 3 } }, inv.mst),
+      mstThat(inv.mst) && /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "var(--blue)", fontFamily: "monospace", marginBottom: 3 } }, "MST: " + mstThat(inv.mst)),
       /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 8, fontSize: 12, flexWrap: "wrap" } },
         /*#__PURE__*/React.createElement("span", { style: { fontWeight: 700, color: "#7c3aed" } }, fmt(inv.tong, cur)),
         inv.ngay && /*#__PURE__*/React.createElement("span", { style: { color: "var(--text3)" } }, "H\u0110: " + inv.ngay)
@@ -9729,7 +9747,7 @@ function ConfirmRow({
       marginBottom: 6
     }
   }, "Khop so tien:"), r.invMatches.slice(0, 4).map((inv, i) => {
-    const isSelected = r.confirmedMST === inv.mst && r.confirmedName === inv.ten_cty;
+    const isSelected = mstThat(r.confirmedMST) === mstThat(inv.mst) && r.confirmedName === inv.ten_cty;
     const diff = Math.abs((inv.tong || 0) - txAmt);
     const diffPct = txAmt > 0 ? Math.round(diff / txAmt * 100) : 0;
     return /*#__PURE__*/React.createElement("button", {
@@ -9764,7 +9782,7 @@ function ConfirmRow({
         fontFamily: "monospace",
         marginBottom: 3
       }
-    }, inv.mst || ""), /*#__PURE__*/React.createElement("div", {
+    }, mstThat(inv.mst) ? "MST: " + mstThat(inv.mst) : ""), /*#__PURE__*/React.createElement("div", {
       style: {
         display: "flex",
         gap: 8,
@@ -9801,7 +9819,7 @@ function ConfirmRow({
       marginBottom: 6
     }
   }, "Gan khop ten:"), r.nameMatches.slice(0, 6).map((inv, i) => {
-    const isSelected = r.confirmedMST === inv.mst && r.confirmedName === inv.ten_cty;
+    const isSelected = mstThat(r.confirmedMST) === mstThat(inv.mst) && r.confirmedName === inv.ten_cty;
     return /*#__PURE__*/React.createElement("button", {
       key: i,
       onClick: () => fillEdit(inv),
@@ -9833,7 +9851,7 @@ function ConfirmRow({
         color: "var(--blue)",
         fontFamily: "monospace"
       }
-    }, inv.mst || ""));
+    }, mstThat(inv.mst) ? "MST: " + mstThat(inv.mst) : ""));
   }))), internalSuggestion && /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
@@ -10083,7 +10101,7 @@ function ConfirmRow({
     }
   }, "\uD83D\uDCCB Ch\u1ECDn t\u1EDD khai XK"), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
-      setEditMST(r.confirmedMST || "");
+      setEditMST(mstThat(r.confirmedMST));
       setEditName(r.confirmedName || "");
       const defHach = r.tx.debit > 0 ? "331" : "131";
       setEditHach(r.confirmedHach || defHach);
