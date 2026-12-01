@@ -14,11 +14,15 @@ Backend: **FastAPI + SQLite**. Giao diện: 1 trang web (`static/index.html`).
 
 ## 🚀 Cách chạy
 
-### Bước 1: Cài Python (chỉ làm 1 lần)
-- Tải tại: <https://www.python.org/downloads/>
-- **Quan trọng:** khi cài, tick vào ô **"Add Python to PATH"**
+### Windows: chỉ cần bấm đúp **`start.bat`** — KHÔNG cần cài gì trước
+`start.bat` tự làm hết ở lần đầu (cần Internet, vài phút): tìm Python có sẵn trên máy (kể cả khi chưa vào PATH), nếu không có hoặc quá cũ
+(dưới 3.9) thì tự tải và cài Python 3.11 (không cần quyền Admin), rồi cài các thư viện và mở phần mềm. Nếu cài xong mà cửa sổ báo cần mở lại,
+chỉ việc đóng rồi bấm đúp `start.bat` thêm một lần. Hãy **giải nén** thư mục ra trước, không chạy trực tiếp trong file .zip.
 
-### Bước 2: Chạy phần mềm
+### Mac/Linux: cài Python rồi chạy
+- Tải tại: <https://www.python.org/downloads/>
+
+### Chạy phần mềm
 - **Windows:** bấm đúp vào file **`start.bat`**
 - **Mac/Linux:** chạy `./start.sh` trong Terminal
 

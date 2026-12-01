@@ -12,59 +12,71 @@ echo    PHAN MEM QUAN LY HOA DON DIEN TU - DA CONG TY
 echo ============================================================
 echo.
 
-REM ====== Tu dong do lenh Python: thu python, py, python3 ======
-set PYEXE=
-python --version >nul 2>&1
+REM ====== Canh bao neu dang chay TRONG file .zip (Windows giai nen tam vao Temp -> mat du lieu) ======
+echo %~dp0| findstr /i /l "\Temp\ .zip" >nul 2>&1
 if not errorlevel 1 (
-    python -c "import sys" >nul 2>&1
-    if not errorlevel 1 set PYEXE=python
-)
-if not defined PYEXE (
-    py --version >nul 2>&1
-    if not errorlevel 1 set PYEXE=py
-)
-if not defined PYEXE (
-    python3 --version >nul 2>&1
-    if not errorlevel 1 set PYEXE=python3
+    echo [!] CANH BAO: Ban dang mo phan mem TRUC TIEP trong file nen ^(.zip^) hoac thu muc tam.
+    echo     Hay GIAI NEN ra 1 thu muc rieng ^(chuot phai - Extract All^) roi chay start.bat o do,
+    echo     neu khong du lieu co the bi mat khi dong cua so.
+    echo.
 )
 
-REM ====== Neu chua co Python -> TU DONG tai va cai dat tu python.org ======
+REM ====== Tu dong do lenh Python: thu python, py, python3, roi quet cac thu muc cai dat thuong gap ======
+REM Truong hop Python da cai nhung chua vao PATH, hoac bi Windows chan bang App execution aliases,
+REM se duoc tu tim ra o buoc quet thu muc - khong can nguoi dung lam gi.
+set PYEXE=
+call :TRYPY python
+if not defined PYEXE call :TRYPY py
+if not defined PYEXE call :TRYPY python3
+if not defined PYEXE call :FINDPY
+
+REM ====== Neu chua co Python phu hop - hoac qua cu duoi 3.9 - TU DONG tai va cai dat tu python.org ======
 if defined PYEXE goto :PYOK
 
-echo [!] Khong tim thay Python tren may - dang TU DONG tai va cai dat Python.
+echo [!] Khong tim thay Python phu hop tren may - dang TU DONG tai va cai dat Python.
 echo     (Can ket noi Internet, vui long cho vai phut - khong can thao tac gi.)
 echo.
 REM Dung Python 3.11.9: on dinh, co san wheel cai dat nhanh cho tat ca thu vien
 REM (ddddocr/onnxruntime/numpy...) nen cai xong chay ngay, khong phai build.
 set "PYVER=3.11.9"
 set "PYINST=%TEMP%\python-%PYVER%-amd64.exe"
+set "PYURL=https://www.python.org/ftp/python/%PYVER%/python-%PYVER%-amd64.exe"
+if exist "%PYINST%" del "%PYINST%" >nul 2>&1
 
 echo [*] Dang tai Python %PYVER% tu python.org ...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/%PYVER%/python-%PYVER%-amd64.exe' -OutFile '%PYINST%' }catch{ exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Invoke-WebRequest -UseBasicParsing -Uri '%PYURL%' -OutFile '%PYINST%' }catch{ exit 1 }" >nul 2>&1
+call :CHECKSIZE
+if not exist "%PYINST%" (
+    echo [*] Thu cach tai khac ^(curl^) ...
+    curl.exe -L --retry 3 -o "%PYINST%" "%PYURL%" >nul 2>&1
+    call :CHECKSIZE
+)
+if not exist "%PYINST%" (
+    echo [*] Thu cach tai khac ^(bitsadmin^) ...
+    bitsadmin /transfer pyget /download /priority foreground "%PYURL%" "%PYINST%" >nul 2>&1
+    call :CHECKSIZE
+)
 if not exist "%PYINST%" (
     echo.
     echo [LOI] Tai Python that bai. Kiem tra ket noi mang roi chay lai start.bat,
     echo       hoac tai thu cong tai: https://www.python.org/downloads/
-    echo       ^(nho TICK "Add Python to PATH" khi cai^).
+    echo       ^(nho TICK "Add Python to PATH" khi cai^), cai xong chay lai start.bat.
     echo.
     pause
     exit /b
 )
 
-echo [*] Dang cai dat Python (im lang, khong can bam gi)...
-REM Cai theo NGUOI DUNG hien tai (InstallAllUsers=0) -> KHONG can quyen Admin,
-REM khong hien hop thoai UAC; PrependPath=1 tu them Python vao PATH cho lan sau.
-"%PYINST%" /quiet InstallAllUsers=0 PrependPath=1 Include_pip=1 Include_launcher=0
+echo [*] Dang cai dat Python ^(im lang, khong can bam gi^)...
+REM Cai theo NGUOI DUNG hien tai: khong can quyen Admin, khong hien hop thoai UAC.
+REM PrependPath=1 tu them Python vao PATH cho lan sau.
+"%PYINST%" /quiet InstallAllUsers=0 PrependPath=1 Include_pip=1 Include_launcher=0 Include_test=0 Include_doc=0 Shortcuts=0 AssociateFiles=0
 del "%PYINST%" >nul 2>&1
 
-REM ====== Do lai Python vua cai (PATH chua cap nhat trong phien CMD nay) ======
-for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*") do (
-    if exist "%%D\python.exe" set "PYEXE=%%D\python.exe"
-)
-if not defined PYEXE (
-    py --version >nul 2>&1
-    if not errorlevel 1 set PYEXE=py
-)
+REM ====== Do lai Python vua cai - PATH chua cap nhat trong phien CMD nay ======
+set PYEXE=
+call :FINDPY
+if not defined PYEXE call :TRYPY py
+if not defined PYEXE call :TRYPY python
 if not defined PYEXE (
     echo.
     echo [LOI] Da cai Python nhung chua nhan dien ngay duoc.
@@ -117,9 +129,19 @@ if defined NEEDINSTALL (
     "%PYEXE%" -m pip install -r requirements.txt
     if errorlevel 1 (
         echo.
-        echo [LOI] Cai thu vien that bai. Kiem tra ket noi mang roi chay lai.
-        pause
-        exit /b
+        echo [!] Cai tron bo that bai - thu cai TUNG thu vien ^(thu vien phu loi se duoc bo qua^)...
+        for /f "usebackq eol=# tokens=1 delims=; " %%L in ("requirements.txt") do (
+            "%PYEXE%" -m pip install %%L >nul 2>&1
+            if errorlevel 1 echo     [!] Khong cai duoc: %%L
+        )
+        REM Chi DUNG neu thieu thu vien BAT BUOC de chay phan mem - thu vien phu nhu pywinauto/pyodbc/ddddocr thieu thi chi mat tinh nang rieng
+        "%PYEXE%" -c "import importlib.util as u,sys; m=['requests','fastapi','uvicorn','openpyxl','multipart']; sys.exit(0 if all(u.find_spec(x) for x in m) else 1)" >nul 2>&1
+        if errorlevel 1 (
+            echo.
+            echo [LOI] Cai thu vien that bai. Kiem tra ket noi mang roi chay lai.
+            pause
+            exit /b
+        )
     )
     echo. > .installed
     echo.
@@ -175,4 +197,34 @@ if errorlevel 1 (
 REM "exit" (KHONG phai "exit /b") de DONG HAN cua so dong lenh/tab Windows
 REM Terminal - de script chay het file ma khong co "exit" thi cmd.exe van
 REM o lai man hinh nhap lenh (nhu truoc day van thay), du server da tu tat.
+
 exit
+
+REM ============================ HAM PHU ============================
+:TRYPY
+REM %~1 = lenh/duong dan python can thu. Chi nhan neu chay duoc VA phien ban tu 3.9 tro len - thu vien can wheel 3.9+.
+"%~1" --version >nul 2>&1
+if errorlevel 1 goto :eof
+"%~1" -c "import sys; sys.exit(0 if sys.version_info>=(3,9) else 1)" >nul 2>&1
+if errorlevel 1 goto :eof
+set "PYEXE=%~1"
+goto :eof
+
+:FINDPY
+REM Quet cac thu muc cai dat Python thuong gap - ke ca khi Python KHONG nam trong PATH hoac lenh python bi Windows chan
+for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*") do (
+    if exist "%%~D\python.exe" call :TRYPY "%%~D\python.exe"
+)
+for /d %%D in ("%ProgramFiles%\Python3*") do (
+    if exist "%%~D\python.exe" call :TRYPY "%%~D\python.exe"
+)
+for /d %%D in ("C:\Python3*") do (
+    if exist "%%~D\python.exe" call :TRYPY "%%~D\python.exe"
+)
+goto :eof
+
+:CHECKSIZE
+REM File tai ve nho hon 1MB = tai hong, trang loi -> xoa de thu cach khac
+if not exist "%PYINST%" goto :eof
+for %%A in ("%PYINST%") do if %%~zA LSS 1000000 del "%PYINST%" >nul 2>&1
+goto :eof
