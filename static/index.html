@@ -5027,7 +5027,7 @@ function ssVeChonKhoiDien(){
   e.innerHTML=(ds.length||ten.length)?'Sẽ điền lần lượt: '+ten.map((t,i)=>`<b>${i+1}. ${ssEsc(t)}</b>`).join(' → '):'<span style="color:#b45309">(tick nội dung thay đổi ở mục 2 để có khối cần điền)</span>';
 }
 // Màn CN (chi nhánh/VPĐD/ĐĐKD): tên các khối trong menu KHỐI DỮ LIỆU của cổng — nhiều tên khả dĩ cách nhau ' || ' (chưa kiểm tra trên cổng thật)
-const SS_KHOI_DIEN_CN={ten:'Tên chi nhánh || Tên văn phòng đại diện || Tên địa điểm kinh doanh || Tên doanh nghiệp/đơn vị trực thuộc',dai_dien:'Người đứng đầu || Thông tin về người đứng đầu || Người đại diện theo pháp luật',dia_chi:'Địa chỉ'};
+const SS_KHOI_DIEN_CN={ten:'Tên chi nhánh || Tên văn phòng đại diện || Tên địa điểm kinh doanh || Tên doanh nghiệp/đơn vị trực thuộc',dai_dien:'Người đứng đầu đơn vị trực thuộc || Thông tin về người đứng đầu đơn vị trực thuộc || Người đứng đầu || Thông tin về người đứng đầu || Người đại diện theo pháp luật',dia_chi:'Địa chỉ'};
 function ssTaoDuLieuDien(){
   const du=ssThuThap(),loai=du.loai||[],nhom=[],SK=ssCheDoCn?Object.assign({},SS_KHOI_DIEN,SS_KHOI_DIEN_CN):SS_KHOI_DIEN;
   for(const k0 of ssKhoiDienCoSan()){

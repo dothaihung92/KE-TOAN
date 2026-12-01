@@ -40,7 +40,8 @@ assert d, p.stdout + p.stderr
 r = json.loads(d[0][2:])
 assert r["nut"] and r["ghi"], r
 g = r["nhom"][0]
-assert "Người đứng đầu" in g["vao"] and g["ten"] == "Người đứng đầu" and g["tao_moi"] is True, g
+assert "Người đứng đầu" in g["vao"] and g["ten"] == "Người đứng đầu đơn vị trực thuộc" and g["tao_moi"] is True, g
+assert "Người đứng đầu đơn vị trực thuộc" in [x.strip() for x in g["vao"].split("||")], g["vao"]      # menu thật của cổng chi nhánh (dòng "Người đứng đầu đơn vị trực thuộc") — timBam so khớp NGUYÊN VĂN
 assert not any("TRẦN MINH KHẢI" in x["ten"] for x in (g["xoa_cu"] or [])), g      # không xoá dòng người đại diện công ty mẹ
 assert any(t.startswith("Họ tên người đại diện=LÊ THỊ THANH NHANH") for t in g["truong"]) and any("086174001010" in t for t in g["truong"]), g
 assert "Người đứng đầu" in r["chon"] and not [e for e in r["loi"] if "fetch" not in e.lower()], r
