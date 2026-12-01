@@ -15,14 +15,14 @@ DU = {"la_chi_nhanh": True, "loai": ["bo_sung"], "tao_uy_quyen": True,
 
 d = g.soan_giay_uy_quyen(DU, {})
 t = "\n".join(p.text for p in d.paragraphs)
-assert "NGUYỄN VĂN AN" in t and "Chức danh: Giám đốc chi nhánh" in t, t
+assert "NGUYỄN VĂN AN" in t and "Chức danh: Giám đốc CÔNG TY TNHH THÀNH LỢI" in t and "Giám đốc chi nhánh" not in t, t
 assert "Địa chỉ chi nhánh: 12 Nguyễn Huệ, Phường Bến Nghé, TP. Hồ Chí Minh" in t and "Mã số chi nhánh (mã số thuế): 0301899694-001" in t, t
-assert "CHI NHÁNH CÔNG TY TNHH THÀNH LỢI" in t and "Địa chỉ công ty mẹ" not in t, t
-print("PASS 1: giấy ủy quyền chi nhánh — Bên A là người đứng đầu CN (Giám đốc chi nhánh), địa chỉ + MST chi nhánh.")
+assert "Là người đứng đầu" not in t and "trực thuộc" not in t and "Địa chỉ công ty mẹ" not in t, t      # bỏ dòng "Là người đứng đầu của chi nhánh ... (trực thuộc ...)"
+print("PASS 1: giấy ủy quyền chi nhánh — Bên A ghi chức danh 'Giám đốc <tên công ty>', không có dòng 'Là người đứng đầu...', có địa chỉ + MST chi nhánh.")
 
 du2 = dict(DU, cn=dict(DU["cn"], dau={}))
 t2 = "\n".join(p.text for p in g.soan_giay_uy_quyen(du2, {}).paragraphs)
-assert "HÀ NHỰT THÀNH" in t2 and "Giám đốc chi nhánh" in t2
+assert "HÀ NHỰT THÀNH" in t2 and "Chức danh: Giám đốc CÔNG TY TNHH THÀNH LỢI" in t2
 du3 = {k: v for k, v in DU.items() if k not in ("la_chi_nhanh",)}
 t3 = "\n".join(p.text for p in g.soan_giay_uy_quyen(du3, {}).paragraphs)
 assert "Địa chỉ trụ sở chính" in t3 and "Giám đốc chi nhánh" not in t3

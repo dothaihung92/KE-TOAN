@@ -2032,10 +2032,14 @@ def soan_giay_uy_quyen(du, chu_ky=None):
         cung_nguoi = (not ten_dau) or ten_dau.upper() == (ht.get("dd_ho_ten") or "").strip().upper()
         ben_a = (chuc.upper(), nguoi.upper() or "……", (chu_ky or {}).get("giam_doc") if cung_nguoi else None)     # ảnh ký chỉ khi cùng người với người ký của công ty
         _doan(d, f"Ông (Bà): {ben_a[1]}")
-        _doan(d, f"Chức danh: {chuc}")
-        p = _doan(d, f"Là người đứng đầu của {don_vi} ", sau=6)
-        p.add_run(ten_cn).bold = True
-        p.add_run(f" (trực thuộc {ten})")
+        if kieu == "chi_nhanh":
+            # chi nhánh: chức danh ghi "Giám đốc <tên công ty>" và KHÔNG có dòng "Là người đứng đầu của chi nhánh ... (trực thuộc ...)" (theo yêu cầu)
+            _doan(d, f"Chức danh: Giám đốc {ten}")
+        else:
+            _doan(d, f"Chức danh: {chuc}")
+            p = _doan(d, f"Là người đứng đầu của {don_vi} ", sau=6)
+            p.add_run(ten_cn).bold = True
+            p.add_run(f" (trực thuộc {ten})")
         _doan(d, f"Địa chỉ {don_vi}: {dc}")
         _doan(d, f"Mã số {don_vi} (mã số thuế): {(cn.get('ma_so') or '').strip() or '……'}")
     elif ben_a:
