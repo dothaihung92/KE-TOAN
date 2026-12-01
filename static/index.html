@@ -5065,7 +5065,8 @@ function ssTaoDuLieuDien(){
       if(kh.length)nhom.push({ten:'Thuế — địa chỉ nhận thông báo & thông tin khác',vao_khoi:khoi,tao_moi:false,truong:kh})}
     if(tr.length){const g={ten:SK[k0].split(' || ')[0],vao_khoi:SK[k0],tao_moi:k0==='dai_dien',truong:tr};
       if(k0==='dai_dien'){const d=(du.dai_dien||[{}])[0]||{},cu=ssCheDoCn?'':((du.hien_tai||{}).dd_ho_ten||'').trim(),moi=(d.ho_ten||'').trim(),xc=[];      // dữ liệu mới thay dữ liệu cũ: tự xóa dòng cũ của người đại diện cũ và dòng trùng của người mới trên cổng trước khi Tạo mới
-        if(cu)xc.push({ten:cu.toUpperCase(),cccd:''});if(moi)xc.push({ten:moi.toUpperCase(),cccd:ssSoGiayTo(d)});if(xc.length)g.xoa_cu=xc}
+        if(cu)xc.push({ten:cu.toUpperCase(),cccd:''});if(moi)xc.push({ten:moi.toUpperCase(),cccd:ssSoGiayTo(d)});if(xc.length)g.xoa_cu=xc;
+        if(ssCheDoCn)g.xoa_roi_tao={ten:moi.toUpperCase(),cccd:ssSoGiayTo(d)}}      // chi nhánh/VPĐD: khối 'Người đứng đầu đơn vị trực thuộc' chỉ có 1 người + nút Xóa (không có Tạo mới): Xóa người cũ rồi nhập người mới
       nhom.push(g)}
   }
   const nhac=[];
