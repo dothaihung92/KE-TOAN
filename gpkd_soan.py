@@ -1462,9 +1462,14 @@ def soan_mau10(du, chu_ky=None):
     # họ tên người đại diện ký (không ký thay; gắn chữ ký chỉ khi có trong Kho chữ ký)
     ten_ky = ((du.get("dai_dien") or [{}])[0].get("ho_ten") if "dai_dien" in set(du.get("loai") or []) else "") or (du.get("hien_tai") or {}).get("dd_ho_ten") or ""
     anh_ky10 = (chu_ky or {}).get("giam_doc") if "dai_dien" not in set(du.get("loai") or []) else _anh_nguoi(du, chu_ky, (du.get("dai_dien") or [{}])[0])
-    moi10 = _chu_so_huu_moi_1tv(du)
-    if moi10:
-        ten_ky, anh_ky10 = moi10["ho_ten"].strip(), _anh_nguoi(du, chu_ky, moi10)
+    if _chu_so_huu_moi_1tv(du):
+        # Đổi chủ sở hữu 1TV: Mẫu 10 (danh sách chủ sở hữu hưởng lợi) do CHỦ CŨ — người đại diện theo pháp luật tại thời điểm nộp hồ sơ — ký (Quyết định/Giấy UQ/Mẫu 12/13/15 mới do chủ mới ký)
+        _ht = du.get("hien_tai") or {}
+        _cu = ((_ht.get("chu_so_huu") or "").strip() or (_ht.get("dd_ho_ten") or "").strip())
+        if _cu:
+            ten_ky = _cu
+            anh_ky10 = (_anh_nguoi(du, chu_ky, {"ho_ten": _cu, "cccd": _ht.get("chu_so_huu_cccd") or ""})
+                        or ((chu_ky or {}).get("giam_doc") if _cu.upper() == (_ht.get("dd_ho_ten") or "").strip().upper() else None))
     for tb in d.tables:
         c = next((c for r in tb.rows for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text), None)
         if c is not None:

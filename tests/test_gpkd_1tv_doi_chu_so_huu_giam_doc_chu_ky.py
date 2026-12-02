@@ -52,11 +52,16 @@ _, bhd = doc("Hop_dong_chuyen_nhuong_phan_von_gop_1_")
 assert n_anh(bhd) >= 1, n_anh(bhd)
 print("PASS 5: Hợp đồng chuyển nhượng có chữ ký các bên.")
 
-for pref in ("Mau13_", "Mau10_"):
-    dd, bb = doc(pref)
-    assert n_anh(bb) >= 1, (pref, n_anh(bb))
-    assert "TRẦN THỊ MỚI" in "\n".join(c.text for tb in dd.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in dd.paragraphs), pref
-print("PASS 6: Mẫu 13 và Mẫu 10 do người mới ký (có ảnh).")
+dd, bb = doc("Mau13_")
+assert n_anh(bb) >= 1 and "TRẦN THỊ MỚI" in "\n".join(c.text for tb in dd.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in dd.paragraphs)
+print("PASS 6: Mẫu 13 do người mới ký (có ảnh).")
+# Mẫu 10 (danh sách chủ sở hữu hưởng lợi): CHỦ CŨ ký (theo hồ sơ thật bị Phòng ĐKKD yêu cầu/đối chiếu), có ảnh chữ ký của chủ cũ
+d10, b10 = doc("Mau10_")
+t10 = "\n".join(c.text for tb in d10.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in d10.paragraphs)
+assert "NGUYỄN VĂN CŨ" in t10 and n_anh(b10) >= 1, (t10[-300:], n_anh(b10))
+ky = [p.text for tb in d10.tables for r in tb.rows for c in r.cells for p in c.paragraphs if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in p.text]
+assert "TRẦN THỊ MỚI" not in "\n".join(c.text for tb in d10.tables for r in tb.rows[-1:] for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text), "chữ ký Mẫu 10 không được là chủ mới"
+print("PASS 6b: Mẫu 10 do chủ CŨ ký (có ảnh), không phải chủ mới.")
 
 uq = [n for n in ten if "uy_quyen" in n.lower() or "Uy_quyen" in n]
 assert uq, ten
