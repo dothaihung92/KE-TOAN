@@ -95,6 +95,9 @@ echo [OK] Da tim thay Python: %PYEXE%
 echo.
 
 REM ====== Tu dong cap nhat phan mem tu GitHub (neu co ban moi) ======
+REM Truoc het LAM MOI update.py bang curl.exe/PowerShell (dung kho chung chi cua Windows). May cu hay bi loi SSL
+REM "CERTIFICATE_VERIFY_FAILED" khi update.py cu tai bang Python -> khong bao gio cap nhat duoc; buoc nay tu go vong luan quan do.
+call :LAMMOI_UPDATE
 if exist "update.py" (
     echo [*] Dang kiem tra cap nhat phan mem...
     "%PYEXE%" update.py
@@ -221,6 +224,17 @@ for /d %%D in ("%ProgramFiles%\Python3*") do (
 for /d %%D in ("C:\Python3*") do (
     if exist "%%~D\python.exe" call :TRYPY "%%~D\python.exe"
 )
+goto :eof
+
+:LAMMOI_UPDATE
+set "RAWU=https://raw.githubusercontent.com/dothaihung92/ke-toan/claude/invoice-retrieval-software-jidehw/update.py"
+if exist "update.py.tmp" del "update.py.tmp" >nul 2>&1
+curl.exe -fsSL --max-time 30 -o "update.py.tmp" "%RAWU%" >nul 2>&1
+if not exist "update.py.tmp" powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ (New-Object Net.WebClient).DownloadFile('%RAWU%','update.py.tmp') }catch{ exit 1 }" >nul 2>&1
+if not exist "update.py.tmp" goto :eof
+REM chi nhan neu tai ve du lon (>2KB) - tranh ghi de bang trang loi
+for %%A in ("update.py.tmp") do if %%~zA GTR 2000 move /y "update.py.tmp" "update.py" >nul 2>&1
+if exist "update.py.tmp" del "update.py.tmp" >nul 2>&1
 goto :eof
 
 :CHECKSIZE

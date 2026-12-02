@@ -75,12 +75,68 @@ FILES = [
 # moi lan khoi dong cho chac chan.
 
 
+_DUNG_CONG_CU_WINDOWS = bool(os.environ.get("HDDT_UPDATE_FORCE_CURL"))   # sau lan loi SSL dau tien: chuyen thang sang curl/PowerShell cho cac file con lai
+
+
+def _ctx_ssl():
+    """Uu tien truststore (kiem tra chung chi bang kho chung chi CUA WINDOWS, tu tai chung chi trung gian/goc con thieu) -
+    may Windows cu hay bao 'CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate' voi ssl mac dinh cua Python."""
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:
+        return ssl.create_default_context()
+
+
+def _tai_bang_curl(url, timeout):
+    import shutil, subprocess
+    exe = shutil.which("curl.exe") or shutil.which("curl")
+    if not exe:
+        raise RuntimeError("khong co curl")
+    r = subprocess.run([exe, "-fsSL", "--max-time", str(timeout), url], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        raise RuntimeError("curl loi %s" % r.returncode)
+    return r.stdout
+
+
+def _tai_bang_powershell(url, timeout):
+    import subprocess, tempfile
+    tmp = os.path.join(tempfile.gettempdir(), "hddt_update_%d.tmp" % os.getpid())
+    cmd = ("[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; "
+           "(New-Object Net.WebClient).DownloadFile('%s','%s')" % (url, tmp.replace("'", "''")))
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], capture_output=True, timeout=timeout + 20)
+    try:
+        if r.returncode != 0 or not os.path.exists(tmp):
+            raise RuntimeError("powershell loi %s" % r.returncode)
+        with open(tmp, "rb") as f:
+            data = f.read()
+        if not data:
+            raise RuntimeError("powershell tai rong")
+        return data
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
+
+
 def _tai_raw(path, timeout=20):
+    global _DUNG_CONG_CU_WINDOWS
     url = f"{RAW}/{OWNER}/{REPO}/{BRANCH}/{path}"
-    req = urllib.request.Request(url, headers={"User-Agent": "hddt-updater"})
-    ctx = ssl.create_default_context()
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-        return r.read()
+    if not _DUNG_CONG_CU_WINDOWS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "hddt-updater"})
+            with urllib.request.urlopen(req, timeout=timeout, context=_ctx_ssl()) as r:
+                return r.read()
+        except Exception as e:
+            if "CERTIFICATE" not in str(e).upper() and "SSL" not in str(e).upper():
+                raise                      # loi mang binh thuong (mat mang...) -> khong doi cach tai
+            _DUNG_CONG_CU_WINDOWS = True
+            print("[update] Python bao loi chung chi SSL - chuyen sang tai bang cong cu cua Windows (curl/PowerShell)...")
+    try:
+        return _tai_bang_curl(url, timeout)
+    except Exception:
+        return _tai_bang_powershell(url, timeout)
 
 
 def main():
