@@ -164,6 +164,11 @@ assert m.khoang_ngay("2026-10-29", d0) == (datetime.date(2026, 10, 29), d0)
 assert m.khoang_ngay("2026-10-29", datetime.date(2026, 11, 14)) == (datetime.date(2026, 10, 29), datetime.date(2026, 11, 14))      # đúng 16 ngày: vẫn giữ ngày bắt đầu
 assert m.khoang_ngay("2026-10-29", datetime.date(2026, 11, 15)) == (datetime.date(2026, 10, 30), datetime.date(2026, 11, 15))      # vượt 16 ngày: dời ngày bắt đầu
 assert m.khoang_ngay("2026-10-29", datetime.date(2026, 11, 28)) == (datetime.date(2026, 11, 12), datetime.date(2026, 11, 28)) and m.SO_NGAY_CUA_SO == 16
+# người dùng TỰ CHỌN ngày bắt đầu (tu_tay): giữ nguyên, không bị kéo về 16 ngày; chưa chọn tay thì vẫn tự trượt
+assert m.khoang_ngay("2026-11-01", datetime.date(2026, 12, 2), tu_tay=True) == (datetime.date(2026, 11, 1), datetime.date(2026, 12, 2))
+assert m.khoang_ngay("2026-11-01", datetime.date(2026, 12, 2)) == (datetime.date(2026, 11, 16), datetime.date(2026, 12, 2))
+assert m.khoang_ngay("2026-12-10", datetime.date(2026, 12, 2), tu_tay=True)[0] == datetime.date(2026, 12, 2)      # ngày tương lai -> không vượt "đến ngày"
+assert m.so_moi()["tu_tay"] is False
 kh = server.san_khoang_luu(1, {"san": "shopee", "tu": "2026-10-29"})
 assert kh["tu_goc"] == "2026-10-29" and kh["den"] == datetime.date.today().isoformat()
 print("PASS 8: cửa sổ ngày trượt 30 ngày, lưu ngày bắt đầu.")

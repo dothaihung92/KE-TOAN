@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-02.561"
+APP_BUILD = "2026-12-02.562"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50880,11 +50880,12 @@ def _san_so_luu(cid, san, so):
 
 @app.get("/api/san-tmdt/{cid}/khoang")
 def san_khoang(cid: int, san: str = ""):
-    """Khoảng ngày xuất đơn: từ = max(ngày bắt đầu đã lưu, hôm nay - 16 ngày); đến = hôm nay (tự nhảy theo ngày). Cửa sổ 16 ngày để còn bắt đơn trả/huỷ."""
+    """Khoảng ngày xuất đơn: từ = max(ngày bắt đầu đã lưu, hôm nay - 16 ngày); đến = hôm nay (tự nhảy theo ngày). Cửa sổ 16 ngày để còn bắt đơn trả/huỷ. Người dùng TỰ CHỌN ngày (tu_tay) thì giữ nguyên ngày đó, không kéo về 16 ngày."""
     m = _san_kiem(san)
     so = _san_so_doc(cid, san)
-    tu, den = m.khoang_ngay(so.get("tu_goc") or "")
-    return {"tu_goc": so.get("tu_goc") or "", "tu": tu.isoformat(), "den": den.isoformat(), "bi_cat": bool(so.get("tu_goc")) and tu.isoformat() != so.get("tu_goc")}
+    tu, den = m.khoang_ngay(so.get("tu_goc") or "", tu_tay=bool(so.get("tu_tay")))
+    return {"tu_goc": so.get("tu_goc") or "", "tu": tu.isoformat(), "den": den.isoformat(), "tu_tay": bool(so.get("tu_tay")),
+            "bi_cat": bool(so.get("tu_goc")) and tu.isoformat() != so.get("tu_goc")}
 
 
 @app.post("/api/san-tmdt/{cid}/khoang")
@@ -50899,6 +50900,7 @@ def san_khoang_luu(cid: int, body: dict = Body(...)):
     with _SAN_SO_KHOA:
         so = _san_so_doc(cid, san)
         so["tu_goc"] = tu
+        so["tu_tay"] = bool(body.get("tu_tay", True))      # chọn ngày trên màn hình = giữ nguyên ngày đó; tu_tay=false = quay lại tự trượt cửa sổ 16 ngày
         _san_so_luu(cid, san, so)
     return san_khoang(cid, san)
 

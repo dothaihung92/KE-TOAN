@@ -5654,7 +5654,7 @@ async function moXuatHdSan(san){
         <span id="xhdKhoangGhi" class="hint" style="margin:0;max-width:520px"></span>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px">
-        <span class="hint" style="margin:0">Mỗi ngày phần mềm tự dời "đến ngày" lên hôm nay; khi khoảng vượt 16 ngày thì tự dời ngày bắt đầu (để vẫn bắt được đơn khách trả/huỷ trong thời hạn trả hàng). Đơn đã xuất hoá đơn sẽ KHÔNG bị xuất lại. Rồi bấm <b>2) Mở trang</b> bên dưới.</span>
+        <span class="hint" style="margin:0">Mỗi ngày phần mềm tự dời "đến ngày" lên hôm nay. Bạn CHỌN ngày bắt đầu bằng tay thì phần mềm giữ nguyên ngày đó; chưa chọn tay thì khi khoảng vượt 16 ngày phần mềm tự dời ngày bắt đầu (để vẫn bắt được đơn khách trả/huỷ trong thời hạn trả hàng). Đơn đã xuất hoá đơn sẽ KHÔNG bị xuất lại. Rồi bấm <b>2) Mở trang</b> bên dưới.</span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <label style="font-size:12px;display:flex;flex-direction:column;gap:2px">Hồ sơ Google Chrome (tài khoản đã đăng nhập)<select id="xhdHoSo" onchange="try{localStorage.setItem('xhdHoSo',this.value)}catch(e){}" style="padding:6px;border:1px solid var(--line);border-radius:8px;min-width:240px"><option value="">(đang tải…)</option></select></label>
@@ -5711,12 +5711,13 @@ let xhdMa='',xhdMoLuc=0,xhdNen={},xhdDaXuat={};
 async function xhdTaiKhoang(){      // từ = max(ngày bắt đầu đã lưu, hôm nay-30), đến = hôm nay — lấy từ server (sổ của công ty + sàn)
   try{const r=await api(`/api/san-tmdt/${current}/khoang?san=${xhdSan}`);
     const a=document.getElementById('xhdTu'),b=document.getElementById('xhdDen');if(a)a.value=r.tu;if(b)b.value=r.den;
-    const g=document.getElementById('xhdKhoangGhi');if(g)g.textContent=r.tu_goc?('Ngày bắt đầu đã lưu: '+r.tu_goc.split('-').reverse().join('/')+(r.bi_cat?' — đã quá 16 ngày nên khoảng hiện tại bắt đầu từ '+r.tu.split('-').reverse().join('/'):'')+'.'):'Chưa lưu ngày bắt đầu — chọn ngày rồi phần mềm sẽ nhớ.'}
+    const g=document.getElementById('xhdKhoangGhi');if(g){g.textContent=r.tu_goc?(r.tu_tay?('Bạn đã chọn ngày bắt đầu '+r.tu_goc.split('-').reverse().join('/')+' — phần mềm giữ nguyên ngày này (không kéo về 16 ngày). '):('Ngày bắt đầu đã lưu: '+r.tu_goc.split('-').reverse().join('/')+(r.bi_cat?' — đã quá 16 ngày nên khoảng hiện tại bắt đầu từ '+r.tu.split('-').reverse().join('/'):'')+'. ')):'Chưa lưu ngày bắt đầu — chọn ngày rồi phần mềm sẽ nhớ.';
+      if(r.tu_goc&&r.tu_tay){const bt=document.createElement('a');bt.href='#';bt.textContent='[quay lại tự trượt 16 ngày]';bt.style.cssText='color:#1a7a7a;font-weight:600';bt.onclick=async e=>{e.preventDefault();try{await api(`/api/san-tmdt/${current}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan,tu:r.tu_goc,tu_tay:false})});await xhdTaiKhoang()}catch(e2){toast(e2.message,'err')}};g.appendChild(bt)}}}
   catch(e){}
 }
 async function xhdLuuTu(){
   const v=(document.getElementById('xhdTu')||{}).value;if(!v)return;
-  try{await api(`/api/san-tmdt/${current}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan,tu:v})});await xhdTaiKhoang();toast('Đã lưu ngày bắt đầu — từ nay phần mềm tự dời "đến ngày" theo hôm nay','ok')}
+  try{await api(`/api/san-tmdt/${current}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan,tu:v})});await xhdTaiKhoang();toast('Đã lưu ngày bắt đầu bạn chọn — phần mềm giữ nguyên ngày này, "đến ngày" tự theo hôm nay','ok')}
   catch(e){toast(e.message,'err')}
 }
 let xhdDd='';

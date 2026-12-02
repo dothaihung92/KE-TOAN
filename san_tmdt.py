@@ -468,19 +468,22 @@ def ghi_file_hoa_don(rows, duong_dan):
 # ======================= SỔ ĐƠN ĐÃ XUẤT HOÁ ĐƠN + HOÁ ĐƠN ĐIỀU CHỈNH GIẢM (trả hàng / huỷ đơn) =======================
 # `so` = {"tu_goc": "YYYY-MM-DD", "lo": [{"id", "luc", "loai", "so_don"}], "don": {ma_don: {...}}} — lưu bằng server (file JSON theo công ty + sàn).
 def so_moi():
-    return {"tu_goc": "", "ky_hieu_mac_dinh": "", "lo": [], "don": {}}
+    return {"tu_goc": "", "tu_tay": False, "ky_hieu_mac_dinh": "", "lo": [], "don": {}}
 
 
 SO_NGAY_CUA_SO = 16   # cửa sổ trượt: chỉ lấy đơn trong 16 ngày gần nhất (đủ bắt đơn khách trả/huỷ sau khi đã xuất hoá đơn)
 
 
-def khoang_ngay(tu_goc, hom_nay=None, toi_da=SO_NGAY_CUA_SO):
-    """(từ, đến) = (max(ngày bắt đầu đã lưu, hôm nay - 16 ngày), hôm nay) — cửa sổ trượt 16 ngày để còn bắt được đơn khách trả/huỷ sau khi đã xuất hoá đơn."""
+def khoang_ngay(tu_goc, hom_nay=None, toi_da=SO_NGAY_CUA_SO, tu_tay=False):
+    """(từ, đến) = (max(ngày bắt đầu đã lưu, hôm nay - 16 ngày), hôm nay) — cửa sổ trượt 16 ngày để còn bắt được đơn khách trả/huỷ sau khi đã xuất hoá đơn.
+    tu_tay=True: người dùng TỰ CHỌN ngày bắt đầu -> giữ NGUYÊN ngày đó (không bị kéo về 16 ngày); đơn đã xuất hoá đơn vẫn không bị xuất lại."""
     hn = hom_nay or datetime.date.today()
     try:
         g = datetime.date.fromisoformat(tu_goc) if tu_goc else hn
     except ValueError:
         g = hn
+    if tu_tay and tu_goc:
+        return min(g, hn), hn
     return max(g, hn - datetime.timedelta(days=toi_da)), hn
 
 
