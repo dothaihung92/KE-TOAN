@@ -55,6 +55,7 @@ FILES = [
     "tien_ich_chrome/xuat_don_tmdt/thong_ke_trang.js",
     "templates/gpkd/TT121_2026_PL1.docx",
     "templates/gpkd/TT68_2025_PL1.docx",
+    "templates/gpkd/Mau27_TT121_2026.docx",
     "templates/gpkd/Mau6_TT68_2025.docx",
     "templates/gpkd/nganh_cap4_QD27_2018.json",
     "templates/gpkd/dien_cong.js",

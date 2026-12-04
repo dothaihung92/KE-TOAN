@@ -9,7 +9,7 @@ import gpkd_soan as g
 import gpkd_chuyen_doi as cd
 
 TEN_DON_VI = {"chi_nhanh": "chi nhánh", "vpdd": "văn phòng đại diện", "ddkd": "địa điểm kinh doanh"}
-LOAI_THAY_DOI_CN = {"ten": "Thay đổi tên", "dia_chi": "Thay đổi địa chỉ", "nganh": "Thay đổi ngành, nghề kinh doanh / nội dung hoạt động",
+LOAI_THAY_DOI_CN = {"tiep_tuc": "Đăng ký hoạt động trở lại / tiếp tục kinh doanh trước thời hạn đã thông báo (Mẫu số 27)", "ten": "Thay đổi tên", "dia_chi": "Thay đổi địa chỉ", "nganh": "Thay đổi ngành, nghề kinh doanh / nội dung hoạt động",
                     "dai_dien": "Thay đổi người đứng đầu", "thue": "Thay đổi thông tin đăng ký thuế", "bo_sung": "Bổ sung, cập nhật thông tin đăng ký hoạt động (mục B)"}
 _MARKER = [("A", r"^A\.\s*ĐĂNG KÝ THAY ĐỔI NỘI DUNG"), ("TEN", r"^ĐĂNG KÝ THAY ĐỔI TÊN"), ("DIA_CHI", r"^ĐĂNG KÝ THAY ĐỔI ĐỊA CHỈ"),
            ("NGANH", r"^ĐĂNG KÝ THAY ĐỔI NGÀNH, NGHỀ"), ("NGUOI", r"^ĐĂNG KÝ THAY ĐỔI NGƯỜI ĐỨNG ĐẦU"), ("CHU_QUAN", r"^ĐĂNG KÝ THAY ĐỔI CHI NHÁNH CHỦ QUẢN"),
@@ -154,6 +154,100 @@ def soan_mau19(du, chu_ky=None):
                 break
     g._lam_sach_mau(m)
     _don_gian_ten_don_vi(d, kieu)
+    _bo_ngat_trang_mau(d)
+    _bo_trang_trang_cuoi(d)
+    return d
+
+
+MAU27 = "Mau27_TT121_2026.docx"          # Mẫu số 27 (Thông báo tạm ngừng kinh doanh / tiếp tục kinh doanh trước thời hạn) — bản do người dùng cung cấp
+
+
+def _ngay_ddmmyyyy_3(v):
+    """'6/10/2025' | '06-10-2025' | '2025-10-06' -> ('06','10','2025'); không đọc được -> None."""
+    t = str(v or "").strip()
+    m = re.match(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$", t)
+    if m:
+        return f"{int(m.group(3)):02d}", f"{int(m.group(2)):02d}", m.group(1)
+    m = re.match(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$", t)
+    return (f"{int(m.group(1)):02d}", f"{int(m.group(2)):02d}", m.group(3)) if m else None
+
+
+def soan_mau27(du, chu_ky=None):
+    """Mẫu số 27 — THÔNG BÁO TIẾP TỤC KINH DOANH/HOẠT ĐỘNG TRƯỚC THỜI HẠN đã thông báo (chi nhánh / địa điểm kinh doanh / văn phòng đại diện hoạt động trở lại).
+    Làm theo bản người dùng đã nộp: bỏ mục 1 (tạm ngừng), giữ mục tiếp tục kinh doanh (a/b/c) — chỉ điền phần b) (chi nhánh/địa điểm kinh doanh) hoặc c) (văn phòng đại diện)
+    theo loại đơn vị; ký bởi người đại diện theo pháp luật (không ký thay; ảnh chỉ khi có trong Kho chữ ký)."""
+    import os
+    from docx.text.paragraph import Paragraph
+    duong_dan = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "gpkd", MAU27)
+    d = docx.Document(duong_dan)
+    m = g._Mau(d)
+    dn, cn, tt = du.get("dn") or {}, du.get("cn") or {}, du.get("tiep_tuc") or {}
+    kieu = cn.get("kieu") if cn.get("kieu") in TEN_DON_VI else "chi_nhanh"
+    i1 = m.chi_so(r"^1\.\s*Trường hợp tạm ngừng")
+    i2 = m.chi_so(r"^2\.\s*Trường hợp tiếp tục")
+    if i1 is None or i2 is None:
+        raise ValueError("Mẫu số 27 không đúng cấu trúc (thiếu mục 1/2)")
+    g._dien_dau(m, dn, i1)                                                   # tên DN, Số, Kính gửi, MST, địa danh + ngày lập
+    m.xoa_phan(i1, i2)                                                       # bỏ mục 1 (tạm ngừng)
+    # tiêu đề mục: bỏ "2." (còn một mục), chú thích 5 -> 4
+    ph = Paragraph(m.ch[i2], d._body) if m.ch[i2].tag == qn("w:p") else None
+    if ph is not None and ph.runs:
+        ph.runs[0].text = re.sub(r"^2\.\s*", "", ph.runs[0].text)
+        for r in ph.runs[1:]:
+            if r.font.superscript and "5" in r.text:
+                r.text = r.text.replace("5", "4")
+    if (dn.get("co_quan") or "").strip():                                     # "Kính gửi: <cơ quan đăng ký kinh doanh>" (thay cả chú thích "(Cơ quan đăng ký kinh doanh cấp tỉnh) ....")
+        p_kg = m.tim(r"^Kính gửi", 0, i2)
+        if p_kg is not None:
+            g._thay_khoang(p_kg, 0, len(g._van(p_kg)), "Kính gửi: " + dn["co_quan"].strip())
+    i_b = m.chi_so(r"^b\)\s*Đối với chi nhánh", i2)
+    i_c = m.chi_so(r"^c\)\s*Đối với văn phòng đại diện", i2)
+    i_k = m.chi_so(r"^Doanh nghiệp cam kết hoàn toàn", i2)
+    ngay = _ngay_ddmmyyyy_3(tt.get("ngay"))
+    ly_do = (tt.get("ly_do") or "").strip() or "Hoạt động kinh doanh trở lại"
+    ten_cn = (cn.get("ten") or "").strip().upper()
+    ma_cn = (cn.get("ma_so") or "").strip()
+
+    def viet_dong(p, text):
+        if p is not None:
+            g._thay_khoang(p, 0, len(g._van(p)), text)
+
+    if kieu == "vpdd":
+        lo, hi = i_c, i_k
+        if ngay:
+            viet_dong(m.tim(r"^Thông báo tiếp tục hoạt động kể từ ngày", lo, hi), f"Thông báo tiếp tục hoạt động kể từ ngày {ngay[0]} tháng {ngay[1]} năm {ngay[2]} đối với văn phòng đại diện sau:")
+        m.dien(r"Tên văn phòng đại diện", ten_cn, lo, hi)
+        m.dien(r"Mã số văn phòng đại diện/Mã số thuế của văn phòng đại diện", ma_cn, lo, hi)
+        m.dien(r"Lý do tiếp tục hoạt động", ly_do, lo, hi)
+    else:
+        lo, hi = i_b, i_c
+        if ngay:
+            viet_dong(m.tim(r"^Thông báo tiếp tục kinh doanh kể từ ngày", lo, hi), f"Thông báo tiếp tục kinh doanh kể từ ngày {ngay[0]} tháng {ngay[1]} năm {ngay[2]} đối với chi nhánh/địa điểm kinh doanh sau:")
+        m.dien(r"Tên chi nhánh/địa điểm kinh doanh", ten_cn, lo, hi)
+        m.dien(r"Mã số chi nhánh/địa điểm kinh doanh/Mã số thuế của chi nhánh", ma_cn, lo, hi)
+        cq = cn.get("chu_quan") or {}                                        # chi nhánh chủ quản: chỉ khi địa điểm kinh doanh trực thuộc chi nhánh (để trống như bản đã nộp)
+        if (cq.get("ten") or "").strip():
+            m.dien(r"^Tên chi nhánh\s*:", cq["ten"].strip().upper(), lo, hi)
+            m.dien(r"^Mã số chi nhánh/Mã số thuế của chi nhánh", (cq.get("ma_so") or "").strip(), lo, hi)
+        m.dien(r"Lý do tiếp tục kinh doanh", ly_do, lo, hi)
+    # chữ ký: người đại diện theo pháp luật của doanh nghiệp; chú thích 6 -> 5
+    ten_ky = ((du.get("hien_tai") or {}).get("dd_ho_ten") or "").strip()
+    for tb in d.tables:
+        c = next((c for r in tb.rows for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT" in c.text), None)
+        if c is None:
+            continue
+        for p in c.paragraphs:
+            for r in p.runs:
+                if r.font.superscript and r.text.strip() == "6":
+                    r.text = "5"
+        if ten_ky:
+            g._dong_trong_ky(c)
+            pk = c.add_paragraph()
+            pk.alignment = g.WD_ALIGN_PARAGRAPH.CENTER
+            pk.add_run(ten_ky.upper()).bold = True
+            g._gan_chu_ky(pk, (chu_ky or {}).get("giam_doc"))
+        g._giu_mot_trang(tb)
+        break
     _bo_ngat_trang_mau(d)
     _bo_trang_trang_cuoi(d)
     return d
@@ -314,13 +408,24 @@ def tao_ho_so_chi_nhanh(du, chu_ky=None, xuat_pdf=False):
         thieu.append("Người đứng đầu mới")
     if not ((du.get("hien_tai") or {}).get("dd_ho_ten") or "").strip():
         thieu.append("Người đại diện theo pháp luật của doanh nghiệp (người ký)")
-    if cn.get("kieu") == "ddkd" and loai == {"dai_dien"}:      # địa điểm kinh doanh chỉ đổi người đứng đầu: theo bố cục bộ hồ sơ thực tế
+    tiep_tuc = "tiep_tuc" in loai
+    loai19 = loai - {"tiep_tuc"}                                     # Mẫu 19 chỉ xử lý các nội dung thay đổi khác; "tiếp tục kinh doanh" dùng Mẫu 27 riêng
+    if tiep_tuc:
+        if not _ngay_ddmmyyyy_3((du.get("tiep_tuc") or {}).get("ngay")):
+            thieu.append("Ngày tiếp tục kinh doanh/hoạt động trở lại (dd/mm/yyyy)")
+        m27 = soan_mau27(du, chu_ky)
+        g._bo_dong_trong_thua(m27)
+        tep.append((f"Mau27_Thong_bao_tiep_tuc_kinh_doanh_{ma}.docx", g._luu_bytes(m27)))
+        ds_file.append("Mẫu số 27 — Thông báo tiếp tục kinh doanh/hoạt động trước thời hạn đã thông báo (chi nhánh/văn phòng đại diện/địa điểm kinh doanh hoạt động trở lại)")
+    if tiep_tuc and not loai19:
+        pass                                                         # chỉ hoạt động trở lại: không cần Mẫu 19
+    elif cn.get("kieu") == "ddkd" and loai19 == {"dai_dien"}:      # địa điểm kinh doanh chỉ đổi người đứng đầu: theo bố cục bộ hồ sơ thực tế
         gdn = soan_giay_de_nghi_ddkd_nguoi_dung_dau(du, chu_ky)
         g._bo_dong_trong_thua(gdn)
         tep.append((f"Giay_de_nghi_thay_doi_nguoi_dung_dau_dia_diem_kinh_doanh_{ma}.docx", g._luu_bytes(gdn)))
         ds_file.append("Giấy đề nghị đăng ký thay đổi nội dung đăng ký hoạt động địa điểm kinh doanh — thay đổi người đứng đầu (bố cục theo bộ hồ sơ thực tế)")
     else:
-        mau = soan_mau19(du, chu_ky)
+        mau = soan_mau19(dict(du, loai=sorted(loai19)), chu_ky)
         g._bo_dong_trong_thua(mau)
         tep.append((f"Mau19_Thay_doi_noi_dung_dang_ky_hoat_dong_chi_nhanh_{ma}.docx", g._luu_bytes(mau)))
         ds_file.append("Mẫu số 19 — Giấy đề nghị đăng ký thay đổi nội dung đăng ký hoạt động chi nhánh/văn phòng đại diện/địa điểm kinh doanh — Thông tư 68/2025/TT-BTC")
@@ -336,8 +441,10 @@ def tao_ho_so_chi_nhanh(du, chu_ky=None, xuat_pdf=False):
     for t in ds_file:
         d.add_paragraph(t, style="List Bullet")
     d.add_heading("II. Giấy tờ thường kèm theo — gợi ý để kiểm tra (cần kế toán/luật sư xác nhận)", level=2)
-    kem = ["Quyết định/Nghị quyết của chủ sở hữu/Hội đồng thành viên/cấp có thẩm quyền của công ty về việc thay đổi nội dung hoạt động của chi nhánh/văn phòng đại diện/địa điểm kinh doanh (theo Điều lệ công ty).",
-           "Văn bản ủy quyền (nếu người nộp hồ sơ không phải người đại diện theo pháp luật) kèm giấy tờ pháp lý của người được ủy quyền."]
+    kem = [] if (tiep_tuc and not loai19) else ["Quyết định/Nghị quyết của chủ sở hữu/Hội đồng thành viên/cấp có thẩm quyền của công ty về việc thay đổi nội dung hoạt động của chi nhánh/văn phòng đại diện/địa điểm kinh doanh (theo Điều lệ công ty)."]
+    kem.append("Văn bản ủy quyền (nếu người nộp hồ sơ không phải người đại diện theo pháp luật) kèm giấy tờ pháp lý của người được ủy quyền.")
+    if tiep_tuc:
+        kem.append("Thông báo tiếp tục kinh doanh (Mẫu 27) nộp theo hình thức thông báo; thời điểm tiếp tục kinh doanh phải nằm trước thời hạn tạm ngừng đã thông báo.")
     if "dai_dien" in loai:
         kem.append("Giấy tờ pháp lý của người đứng đầu mới (chỉ cần khi không khai thác được qua số định danh cá nhân).")
     if "dia_chi" in loai:

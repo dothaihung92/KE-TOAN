@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-02.563"
+APP_BUILD = "2026-12-04.564"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50040,7 +50040,8 @@ def _gpkd_thieu_file():
            os.path.join(BASE_DIR, "gpkd_dieu_le.py"),
            os.path.join(BASE_DIR, "gpkd_chi_nhanh.py"),
            os.path.join(BASE_DIR, "templates", "gpkd", "TT121_2026_PL1.docx"),
-           os.path.join(BASE_DIR, "templates", "gpkd", "TT68_2025_PL1.docx")]
+           os.path.join(BASE_DIR, "templates", "gpkd", "TT68_2025_PL1.docx"),
+           os.path.join(BASE_DIR, "templates", "gpkd", "Mau27_TT121_2026.docx")]
     return [x for x in can if not os.path.isfile(x)]
 
 

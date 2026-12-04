@@ -4746,6 +4746,7 @@ SS_TRUONG.thue=[['gd_ho_ten','Giám đốc/Tổng giám đốc — họ tên (đ
 SS_TRUONG.giai_the=[['so_qd','Số quyết định (vd 01/QĐ)'],['ngay_qd','Ngày quyết định giải thể (dd/mm/yyyy)'],['ly_do','Lý do giải thể'],['hop_dong','Điều 3 — thanh lý các hợp đồng đã ký kết'],['no','Điều 4 — thanh toán các khoản nợ'],['lao_dong','Điều 5 — số lao động đang sử dụng'],['tai_san','Điều 6 — thanh lý tài sản'],['dia_chi','Địa chỉ trụ sở (để trống = lấy ở mục 1b)'],['nguoi','Người liên đới chịu trách nhiệm / ký (để trống = Chủ sở hữu/Chủ tịch ở mục 1b)']];
 SS_TRUONG.giai_the2=[['so_tb','Số Thông báo (vd 01)'],['ngay_tb','Ngày lập Thông báo (dd/mm/yyyy)'],['noi_lap','Địa danh (vd TP.HCM)'],['ly_do','Lý do giải thể (khối “Chấm dứt hoạt động” trên cổng)'],['nguoi','Người đại diện theo pháp luật ký (để trống = lấy ở mục 1b)'],['co_quan','Kính gửi (để trống = Phòng Đăng ký kinh doanh tỉnh, thành phố Hồ Chí Minh)']];
 SS_TRUONG.bo_sung=[['noi_dung','Nội dung bổ sung, cập nhật (mỗi ý cách nhau bằng dấu ; hoặc xuống dòng)']];
+SS_TRUONG.tiep_tuc=[['ngay','Ngày tiếp tục kinh doanh/hoạt động trở lại (dd/mm/yyyy)'],['ly_do','Lý do (để trống = "Hoạt động kinh doanh trở lại")']];      // Mẫu số 27
 SS_TRUONG.hien_tai=[['chu_so_huu','Chủ sở hữu (TNHH 1 thành viên) / Chủ tịch HĐTV (từ 2 thành viên) — người ký Quyết định'],['chu_so_huu_cccd','Số định danh (CCCD) của chủ sở hữu / Chủ tịch — dùng khi ủy quyền nộp hồ sơ'],['dd_ho_ten','Người đại diện theo pháp luật hiện tại (họ tên)'],['dd_chuc_danh','Chức danh (vd Giám đốc)'],['dia_chi','Địa chỉ trụ sở chính hiện tại (đầy đủ)'],['ngay_cap_gcn','Ngày cấp Giấy chứng nhận ĐKDN = ngày thông qua Điều lệ (dd/mm/yyyy)'],['noi_cap_gcn','Nơi cấp (mặc định Phòng Đăng ký kinh doanh)']];
 SS_TRUONG.uy_quyen=[['ho_ten','Bên nhận ủy quyền — họ và tên'],['ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['dan_toc','Dân tộc'],['quoc_tich','Quốc tịch'],['so_giay_to','Số chứng thực/CCCD'],['ngay_cap','Ngày cấp (dd/mm/yyyy)'],['noi_cap','Nơi cấp'],['cho_o','Chỗ ở hiện tại'],['cong_viec_tai','Ủy quyền đến khi hoàn thành công việc tại (vd Sở Tài chính TP.HCM)']];
 const SS_LOAI=[['chuyen_doi','CHUYỂN ĐỔI LOẠI HÌNH doanh nghiệp (TNHH 2 thành viên ↔ TNHH 1 thành viên ↔ Công ty cổ phần) — soạn Mẫu 2/3/4 theo Thông tư 121/2026, Điều lệ, Hợp đồng chuyển nhượng vốn, Mẫu 10, Quyết định','chuyen_doi'],['ten','Thay đổi tên doanh nghiệp','ten'],['dia_chi','Thay đổi địa chỉ trụ sở chính','dia_chi'],['von','Thay đổi vốn điều lệ','von'],['nganh','Thay đổi ngành, nghề kinh doanh','nganh'],
@@ -5234,7 +5235,7 @@ function ssThuThap(){
   {const v=id=>((document.getElementById(id)||{}).value||'').trim();du.cn_extra={kieu:v('scn_kieu'),ten:v('scn_ten'),ma_so:v('scn_ma_so'),noi_dung:v('scn_noi_dung')}}
   du.cap_nhat=ssCn;du.cshhl_kieu=document.getElementById('ss_cshhl_kieu')?.value||'';
   du.thanh_vien=ssTv;du.chu_tich_moi=ssTv.chu_tich||'';du.cshhl_ds=ssCs;du.chu_so_huu_moi=(ssTv.moi.find(x=>(x.ho_ten||'').trim())||{});
-  ['hien_tai','uy_quyen','bo_sung','thue','giai_the','giai_the2'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
+  ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
   const ck=id=>!!document.getElementById(id)?.checked;
   du.thue.cung_dia_chi=ck('ss_thue_cung_dia_chi');du.tao_uy_quyen=ck('ss_tao_uy_quyen');du.gan_chu_ky=ck('ss_gan_ky');du.xuat_pdf=ck('ss_xuat_pdf');
   du.dn.ngay_tay=document.getElementById('ss_dn_ngay_lap')?.dataset.tay==='1';du.dn.so_tay=document.getElementById('ss_dn_so_vb')?.dataset.tay==='1';
@@ -5501,7 +5502,7 @@ async function ssTao(){
   }catch(e){kq.innerHTML=`<div style="background:#fdecec;border-radius:8px;padding:8px 10px">Lỗi: ${ssEsc(e.message)}</div>`}
 }
 /* ----- SOẠN HỒ SƠ CHI NHÁNH / VĂN PHÒNG ĐẠI DIỆN / ĐỊA ĐIỂM KINH DOANH (Mẫu 19 TT 68/2025) ----- */
-const SCN_LOAI=[['ten','Thay đổi tên'],['dia_chi','Thay đổi địa chỉ'],['nganh','Thay đổi ngành, nghề kinh doanh / nội dung hoạt động'],['dai_dien','Thay đổi người đứng đầu'],['thue','Thay đổi thông tin đăng ký thuế'],['bo_sung','Bổ sung, cập nhật thông tin đăng ký hoạt động (mục B)']];
+const SCN_LOAI=[['tiep_tuc','Đăng ký hoạt động trở lại / tiếp tục kinh doanh trước thời hạn đã thông báo (Mẫu số 27)'],['ten','Thay đổi tên'],['dia_chi','Thay đổi địa chỉ'],['nganh','Thay đổi ngành, nghề kinh doanh / nội dung hoạt động'],['dai_dien','Thay đổi người đứng đầu'],['thue','Thay đổi thông tin đăng ký thuế'],['bo_sung','Bổ sung, cập nhật thông tin đăng ký hoạt động (mục B)']];
 function scnHienTrangTuGom(){      // đọc hồ sơ CHI NHÁNH đã gom (gpkdKhoi đang ở chế độ 'cn'); nhãn lấy theo cổng, đối chiếu bản gom thật
   const ht=ssHienTrangTuGom(),caps=[];
   (gpkdKhoi||[]).forEach(k=>(k.cap||[]).forEach(c=>caps.push([String(c[0]||'').trim(),String(c[1]||'').trim(),k.khoi||''])));
@@ -5563,7 +5564,7 @@ async function moSoanCn(){
     ${gpkdThanhTab('soan_cn')}
     <h3 style="margin:0 0 6px;color:#2d7a5a">Soạn hồ sơ — thay đổi đăng ký hoạt động chi nhánh / văn phòng đại diện / địa điểm kinh doanh</h3>
     <div style="background:#fff8e6;border:1px solid #e8cf8a;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px">
-      Phần mềm điền <b>Mẫu số 19</b> (Giấy đề nghị đăng ký thay đổi nội dung đăng ký hoạt động chi nhánh/văn phòng đại diện/địa điểm kinh doanh — Phụ lục I Thông tư <b>68/2025/TT-BTC</b>) theo nội dung bạn chọn. Ô chưa có dữ liệu giữ dấu chấm; <b>không ký thay</b> — người đại diện theo pháp luật của doanh nghiệp kiểm tra, ký và nộp. Đây là <b>bản nháp</b>: kế toán/luật sư nên rà soát.
+      Phần mềm điền <b>Mẫu số 19</b> (Giấy đề nghị đăng ký thay đổi nội dung đăng ký hoạt động chi nhánh/văn phòng đại diện/địa điểm kinh doanh — Phụ lục I Thông tư <b>68/2025/TT-BTC</b>) theo nội dung bạn chọn. Chi nhánh/VPĐD/địa điểm kinh doanh <b>hoạt động trở lại</b> thì tick mục đầu tiên: phần mềm điền <b>Mẫu số 27</b> (Thông báo tiếp tục kinh doanh trước thời hạn đã thông báo). Ô chưa có dữ liệu giữ dấu chấm; <b>không ký thay</b> — người đại diện theo pháp luật của doanh nghiệp kiểm tra, ký và nộp. Đây là <b>bản nháp</b>: kế toán/luật sư nên rà soát.
     </div>
     <fieldset style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px"><legend style="font-weight:700;font-size:13px">1. Doanh nghiệp và đơn vị trực thuộc</legend>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end">
@@ -5602,7 +5603,7 @@ async function moSoanCn(){
   if(luu&&luu.du){
     const du=luu.du,dat=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.value=v};
     Object.entries(du.dn||{}).forEach(([k,v])=>dat('ss_dn_'+k,v));
-    ['ten','dia_chi','dai_dien','thue','bo_sung','uy_quyen'].forEach(n=>{const o=n==='dai_dien'?(du.dai_dien||[{}])[0]:du[n];Object.entries(o||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v))});
+    ['ten','dia_chi','dai_dien','thue','bo_sung','tiep_tuc','uy_quyen'].forEach(n=>{const o=n==='dai_dien'?(du.dai_dien||[{}])[0]:du[n];Object.entries(o||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v))});
     dat('ss_hien_tai_dd_ho_ten',(du.hien_tai||{}).dd_ho_ten);{const c=du.cn_extra||{};dat('scn_kieu',c.kieu);dat('scn_ten',c.ten);dat('scn_ma_so',c.ma_so);dat('scn_noi_dung',c.noi_dung)}
     ssNganh={them:(((du.nganh||{}).them)||[]).map(x=>({...x})),bo:[],sua:[]};
     const ck=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.checked=!!v};
