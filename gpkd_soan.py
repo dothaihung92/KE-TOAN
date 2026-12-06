@@ -1234,6 +1234,18 @@ def unicodedata_nfc(t):
     return unicodedata.normalize("NFC", t)
 
 
+def _nguoi_ky_mau6(du, chu_ky):
+    """Người ký Mẫu 6 (Danh sách thành viên công ty TNHH 2 thành viên trở lên) -> (họ tên, ảnh chữ ký). Hồ sơ có ĐỔI người đại diện theo pháp luật (giám đốc):
+    người ký là GIÁM ĐỐC MỚI (chữ ký lấy theo CCCD trong Kho chữ ký nếu đã được đồng ý); không đổi thì người đại diện hiện tại (hoặc chủ tịch/chủ sở hữu)."""
+    ht = du.get("hien_tai") or {}
+    if "dai_dien" in set(du.get("loai") or []):
+        moi = (du.get("dai_dien") or [{}])[0] or {}
+        if (moi.get("ho_ten") or "").strip():
+            return moi["ho_ten"].strip(), _anh_nguoi(du, chu_ky, moi)
+    ten = (ht.get("dd_ho_ten") or ht.get("chu_so_huu") or "").strip()
+    return ten, (chu_ky or {}).get("giam_doc")
+
+
 def soan_phu_luc_i6(du, chu_ky=None):
     """Mẫu số 6 (Phụ lục I Thông tư 68/2025/TT-BTC): Danh sách thành viên công ty TNHH hai thành viên trở lên — làm trên CHÍNH file biểu mẫu của Thông tư
     (templates/gpkd/Mau6_TT68_2025.docx): chỉ điền phần "I. Thành viên là cá nhân" (theo danh sách SAU chuyển đổi/chuyển nhượng); bỏ phần "II. Thành viên là tổ chức"
@@ -1300,13 +1312,13 @@ def soan_phu_luc_i6(du, chu_ky=None):
             for x in p0.runs[1:]:
                 if re.fullmatch(r"[…\.\s,]*ngày[…\.\s]*tháng[…\.\s]*năm[…\.\s]*", x.text or ""):
                     x.text = ""
-        ten_ky = ((du.get("hien_tai") or {}).get("dd_ho_ten") or (du.get("hien_tai") or {}).get("chu_so_huu") or "").strip()
+        ten_ky, anh_ky6 = _nguoi_ky_mau6(du, chu_ky)
         if ten_ky:
             _dong_trong_ky(c)
             pk = c.add_paragraph()
             pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
             pk.add_run(ten_ky.upper()).bold = True
-            _gan_chu_ky(pk, (chu_ky or {}).get("giam_doc"), 8.0, 3.6)
+            _gan_chu_ky(pk, anh_ky6, 8.0, 3.6)
     _thu_gon_mau6(d, tb)
     return d
 
@@ -1415,11 +1427,11 @@ def soan_phu_luc_i6_cu(du, chu_ky=None):
     khoi[0].paragraph_format.space_before = Pt(8)
     khoi.append(_doan(d, "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/CHỦ TỊCH HỘI ĐỒNG THÀNH VIÊN CỦA CÔNG TY", dam=True, can="giua", sau=0))
     khoi.append(_doan(d, "(Ký và ghi họ tên)", nghieng=True, can="giua", sau=0))
-    ten_ky = (du.get("hien_tai") or {}).get("dd_ho_ten") or (du.get("hien_tai") or {}).get("chu_so_huu") or ""
+    ten_ky, anh_ky6 = _nguoi_ky_mau6(du, chu_ky)
     if ten_ky.strip():
         _dong_trong_ky(d)
         pk = _doan(d, ten_ky.strip().upper(), dam=True, can="giua", sau=0)
-        _gan_chu_ky(pk, (chu_ky or {}).get("giam_doc"), 8.0, 3.6)   # trang ngang thấp: dấu tối đa 3,6 cm (cỡ dấu thật) để khối ký vừa trang
+        _gan_chu_ky(pk, anh_ky6, 8.0, 3.6)   # trang ngang thấp: dấu tối đa 3,6 cm (cỡ dấu thật) để khối ký vừa trang
         khoi += d.paragraphs[-1 - _SO_DONG_KY:-1]                   # các dòng chừa chỗ ký ngay trên họ tên
     for pp in khoi:                                                 # cả khối ký (ngày, chức danh, chỗ ký, họ tên) luôn đi CÙNG một trang
         pp.paragraph_format.keep_with_next = True
