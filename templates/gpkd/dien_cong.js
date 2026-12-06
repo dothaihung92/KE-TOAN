@@ -230,7 +230,7 @@
     /* các dòng DỮ LIỆU (dòng lá, không có ô nhập) trong bảng danh sách của khối khớp một trong các người cần thay (số giấy tờ hoặc họ tên), kèm nút "Xóa" của CHÍNH dòng đó */
     var kq = [];
     [].slice.call(D.querySelectorAll('tr')).forEach(function (r) {
-      if (r.querySelector('tr') || r.querySelector('input:not([type=hidden]),select,textarea')) return;
+      if (r.querySelector('tr') || r.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea')) return;      /* dòng danh sách có thể có ô tick (vd 'Có quyền kiểm soát' của chủ sở hữu hưởng lợi) — vẫn là dòng dữ liệu */
       var t = r.innerText || '';
       if (!t || t.length > 600) return;
       var khop = ds.some(function (p) {

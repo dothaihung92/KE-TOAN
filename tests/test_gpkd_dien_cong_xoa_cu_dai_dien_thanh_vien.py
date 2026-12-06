@@ -16,7 +16,7 @@ KHOI = {"dd": "Người đại diện theo pháp luật", "tv": "Thông tin về
 def danh_sach(k):
     if k not in ST:
         return MENU + "<p>Trang khác</p>"
-    hang = "".join(f'<tr><td>{x[0]}</td><td>{x[1]}</td><td>01/01/2020</td><td>{x[2] if len(x) > 2 else "Giám đốc"}</td><td><a href="/sua?k={k}&i={i}">Sửa đổi</a></td>'
+    hang = "".join(f'<tr><td><input type=checkbox disabled></td><td>{x[0]}</td><td>{x[1]}</td><td>01/01/2020</td><td>{x[2] if len(x) > 2 else "Giám đốc"}</td><td><a href="/sua?k={k}&i={i}">Sửa đổi</a></td>'
                    f'<td><a href="/xoa?k={k}&i={i}" onclick="return confirm(\'Bạn có chắc chắn muốn xóa?\')">Xóa</a></td></tr>' for i, x in enumerate(ST[k]))
     return (MENU + f"<h3>{KHOI[k]}</h3><table><tr><th>Họ và tên</th><th>Số Giấy tờ pháp lý của cá nhân</th><th>Ngày cấp</th><th>Chức vụ</th><th></th><th></th></tr>{hang}</table>"
             f'<p>Danh sách của khối, đủ dài hơn tám mươi ký tự để nút điền nhận ra trang đã tải xong.</p><input type=button value="Tạo mới" onclick="location=\'/tao?k={k}\'">')
@@ -196,5 +196,24 @@ nh2 = {x["ten"]: x["xoa_cu"] for x in json.loads(d[0][2:])["kq"]["capnhat"]}
 g2 = nh2["Thuế — Giám đốc/Tổng giám đốc"]
 assert any(x.get("tat_ca") and x["chu"] == "giám đốc" for x in g2) and any(x["ten"] == "ĐỖ ĐĂNG ĐĂNG KHOA" for x in g2), g2
 cs = nh2["Chủ sở hữu hưởng lợi mới: ĐỖ ĐĂNG ĐĂNG KHOA"]
-assert {x["ten"] for x in cs} == {"ĐẶNG NGỌC QUANG", "ĐỖ ĐĂNG ĐĂNG KHOA"}, cs
+assert any(x.get("tat_ca") for x in cs) and {x["ten"] for x in cs if x["ten"]} == {"ĐẶNG NGỌC QUANG", "ĐỖ ĐĂNG ĐĂNG KHOA"}, cs      # xóa sạch danh sách cũ rồi nhập mới
 print("PASS 7: dữ liệu sinh từ phần mềm: nhóm Thuế-Giám đốc xóa sạch dòng giám đốc, nhóm chủ sở hữu hưởng lợi xóa dòng cũ + mới trước khi nhập.")
+
+# 8) Chủ sở hữu hưởng lợi: danh sách có dòng nhân đôi + ô tick -> nhóm đầu "xóa sạch" (tat_ca) xóa HẾT dòng (kể cả người khác tên), giữ dòng ngoài danh sách = không có
+cs1 = {"ten": "CSHHL mới", "vao_khoi": KHOI["dd"], "tao_moi": True, "xoa_cu": [{"ten": "", "cccd": "", "tat_ca": True}], "truong": tr(KHOI["dd"], "ĐẶNG HOÀ TRÍ", "080205003386")}
+r = chay([cs1], {"dd": [["NGUYỄN THANH TÙNG", "079091023641", "Cá nhân sở hữu vốn điều lệ"], ["ĐẶNG HOÀ TRÍ", "080205003386", "Cá nhân sở hữu vốn điều lệ"], ["NGUYỄN THANH TÙNG", "079091023641", "Thành viên góp vốn"]]}, "dd")
+assert ST["dd"] == [] and sum(1 for x in LOG if x.startswith("/xoa")) == 3 and "/tao" in LOG[-3:], (ST, LOG)
+assert r.get("ht") == "ĐẶNG HOÀ TRÍ", r
+print("PASS 8: danh sách chủ sở hữu hưởng lợi có ô tick + dòng nhân đôi -> xóa sạch 3 dòng rồi Tạo mới và điền.")
+
+# 9) Nhiều người trong danh sách chủ sở hữu hưởng lợi: CHỈ nhóm đầu có xoa_cu (nhóm sau xóa sẽ xóa luôn dòng vừa tạo ở nhóm trước)
+GEN3 = GEN2.replace("ssCs.moi = [{ ho_ten: 'ĐỖ ĐĂNG ĐĂNG KHOA', cccd: '079090000001' }];", "ssCs.moi = [{ ho_ten: 'ĐỖ ĐĂNG ĐĂNG KHOA', cccd: '079090000001', truc_tiep: '60' }, { ho_ten: 'TRẦN VĂN B', cccd: '079090000002', truc_tiep: '40' }];")
+assert GEN3 != GEN2
+f4 = os.path.join(tmp, "g3.js"); open(f4, "w", encoding="utf-8").write(GEN3)
+p = subprocess.run(["node", f4], capture_output=True, text=True, env=env, timeout=120)
+d = [x for x in p.stdout.splitlines() if x.startswith("@@")]
+assert d, p.stdout + p.stderr
+nh3 = json.loads(d[0][2:])["kq"]["capnhat"]
+cs3 = [x for x in nh3 if x["ten"].startswith("Chủ sở hữu hưởng lợi")]
+assert len(cs3) == 2 and cs3[0]["xoa_cu"] and not cs3[1]["xoa_cu"], cs3
+print("PASS 9: nhiều người chủ sở hữu hưởng lợi — chỉ nhóm đầu xóa danh sách cũ, nhóm sau không xóa dòng vừa tạo.")
