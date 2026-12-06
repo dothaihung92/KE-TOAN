@@ -1156,11 +1156,22 @@ def _cac_cap_chuyen_nhuong(tv):
                 mua = cac[c["den"]]
                 if (mua.get("ho_ten") or "").strip():
                     kq.append((dict(x, von=c["_tien"], gia=c.get("gia") or "", von_truoc=_gia_tri_von(x)), mua))
+    moi_co_ten = [y for y in ((tv or {}).get("moi") or []) if (y.get("ho_ten") or "").strip() and not y.get("bo")]
     for x in (tv or {}).get("ht") or []:
         if x.get("bo") and x.get("chuyen_cho"):
             mua = _tra_khoa_nguoi(tv, x["chuyen_cho"])
             if mua and not mua.get("bo") and (mua.get("ho_ten") or "").strip():
                 kq.append((x, mua))
+        elif x.get("bo") and (x.get("ho_ten") or "").strip():
+            # Thành viên rời công ty nhưng KHÔNG chọn "Chuyển phần sang": suy ra người nhận từ danh sách thành viên MỚI để vẫn có Hợp đồng chuyển nhượng —
+            # chỉ có MỘT thành viên mới, hoặc đúng MỘT thành viên mới có phần vốn bằng phần vốn của người rời; còn lại không đoán.
+            nhan = moi_co_ten[0] if len(moi_co_ten) == 1 else None
+            if nhan is None and moi_co_ten:
+                von_x = _gia_tri_von(x)
+                bang = [y for y in moi_co_ten if von_x and _gia_tri_von(y) == von_x]
+                nhan = bang[0] if len(bang) == 1 else None
+            if nhan is not None:
+                kq.append((x, nhan))
     return kq
 
 
