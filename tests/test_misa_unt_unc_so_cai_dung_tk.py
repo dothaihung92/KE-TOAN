@@ -53,6 +53,29 @@ assert c.execute("SELECT COUNT(*) FROM AccountObjectLedger WHERE RefID='r2'").fe
 assert c.execute("SELECT AccountNumber FROM GeneralLedger WHERE RefID='r3' AND DebitAmount>0").fetchone()[0] == "331"  # không đụng chứng từ thật
 assert server._misa_sua_tk_so_cai_unt_unc(c, "unc", preview=False) == 0   # chạy lại: không còn gì để sửa
 sv = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server.py"), encoding="utf8").read()
-assert sv.count("    _misa_gl_dat_tk_unt_unc(g, cols_gl, loai, _snum(mgl.get") == 2 and sv.count("_misa_sua_tk_so_cai_unt_unc(cur, loai, preview=preview)") == 2
+assert sv.count("    _misa_gl_dat_tk_unt_unc(g, cols_gl, loai, _snum(mgl.get") == 2 and sv.count("_misa_sua_tk_so_cai_unt_unc(cur, loai, preview=preview)") == 1 and "tk_nh_dung=ma_hach_toan_nh if ma_tk_nh" in sv
 assert "if mau_aol is not None and aid and _misa_tk_co_cong_no(hach):" in sv
 print("PASS: UNT/UNC — Sổ cái mang đúng TK hạch toán (3383/3341/515…), không giữ 131/331 của mẫu; tự sửa chứng từ cũ do phần mềm ghi")
+
+# UNC đã ghi nhầm vào TK ngoại tệ 1122ACB (tài khoản đang import là VND 1121ACB): tự sửa về 1121ACB cho ĐÚNG ngân hàng đó, không đụng ngân hàng khác/chứng từ thật
+c2 = Cur(sqlite3.connect(":memory:").cursor())
+c2.executescript("""
+CREATE TABLE BAWithDraw(RefID TEXT, CustomField10 TEXT, BankAccountID TEXT);
+CREATE TABLE BAWithDrawDetail(RefID TEXT, DebitAccount TEXT, CreditAccount TEXT);
+CREATE TABLE GeneralLedger(RefID TEXT, AccountNumber TEXT, CorrespondingAccountNumber TEXT, DebitAmount REAL, CreditAmount REAL);
+CREATE TABLE AccountObjectLedger(RefID TEXT, AccountNumber TEXT, CorrespondingAccountNumber TEXT);
+""")
+c2.executemany("INSERT INTO BAWithDraw VALUES (?,?,?)", [("a1", M, "ACB"), ("a2", M, "VCB"), ("a3", None, "ACB")])
+c2.executemany("INSERT INTO BAWithDrawDetail VALUES (?,?,?)", [("a1", "1111", "1122ACB"), ("a2", "1111", "1122VCB"), ("a3", "1111", "1122ACB")])
+c2.executemany("INSERT INTO GeneralLedger VALUES (?,?,?,?,?)", [
+    ("a1", "1111", "1122ACB", 50, 0), ("a1", "1122ACB", "1111", 0, 50), ("a2", "1111", "1122VCB", 7, 0), ("a2", "1122VCB", "1111", 0, 7),
+    ("a3", "1111", "1122ACB", 9, 0), ("a3", "1122ACB", "1111", 0, 9)])
+assert server._misa_sua_tk_so_cai_unt_unc(c2, "unc", preview=True, tk_nh_dung="1121ACB", bank_id="ACB") == 1
+assert c2.execute("SELECT CreditAccount FROM BAWithDrawDetail WHERE RefID='a1'").fetchone()[0] == "1122ACB"       # xem trước không ghi
+assert server._misa_sua_tk_so_cai_unt_unc(c2, "unc", preview=False, tk_nh_dung="1121ACB", bank_id="ACB") == 1
+assert c2.execute("SELECT CreditAccount FROM BAWithDrawDetail WHERE RefID='a1'").fetchone()[0] == "1121ACB"
+assert c2.execute("SELECT AccountNumber FROM GeneralLedger WHERE RefID='a1' AND CreditAmount>0").fetchone()[0] == "1121ACB"
+assert c2.execute("SELECT CorrespondingAccountNumber FROM GeneralLedger WHERE RefID='a1' AND DebitAmount>0").fetchone()[0] == "1121ACB"
+assert c2.execute("SELECT CreditAccount FROM BAWithDrawDetail WHERE RefID='a2'").fetchone()[0] == "1122VCB"     # ngân hàng khác: không đụng
+assert c2.execute("SELECT CreditAccount FROM BAWithDrawDetail WHERE RefID='a3'").fetchone()[0] == "1122ACB"     # chứng từ thật (không đánh dấu): không đụng
+print("PASS: UNC ghi nhầm vào 1122ACB (ngoại tệ) được tự sửa về 1121ACB cho đúng ngân hàng; không đụng ngân hàng khác/chứng từ thật")

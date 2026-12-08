@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-06.567"
+APP_BUILD = "2026-12-08.568"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -35198,7 +35198,7 @@ def _misa_gl_dat_tk_unt_unc(g, cols_gl, loai, la_no, hach, tk_nh):
             _misa_gan(g, cols_gl, tk_nh, "CorrespondingAccountNumber")
 
 
-def _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=True):
+def _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=True, tk_nh_dung=None, bank_id=None):
     """Sửa các chứng từ UNT/UNC DO PHẦN MỀM GHI (CustomField10=_PM_MARK) có TK trên Sổ cái/Sổ công nợ KHÁC dòng chi
     tiết (vd chi tiết 3383 nhưng Sổ cái ghi 331) — đúng việc 'Bảo trì dữ liệu' của MISA làm, nhưng chỉ cho đúng các
     chứng từ này. Sổ công nợ (AccountObjectLedger) của hạch toán KHÔNG phải công nợ thì xoá (không có công nợ với ai);
@@ -35206,14 +35206,25 @@ def _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=True):
     master_tbl, detail_tbl = ("BADeposit", "BADepositDetail") if loai == "unt" else ("BAWithDraw", "BAWithDrawDetail")
     cot_hach, cot_nh = ("CreditAccount", "DebitAccount") if loai == "unt" else ("DebitAccount", "CreditAccount")
     try:
-        rows = cur.execute(
-            "SELECT m.RefID, d.%s, d.%s FROM %s m JOIN %s d ON d.RefID=m.RefID WHERE ISNULL(m.CustomField10,'')=?"
-            % (cot_hach, cot_nh, master_tbl, detail_tbl), (_PM_MARK,)).fetchall()
+        try:
+            rows = cur.execute(
+                "SELECT m.RefID, d.%s, d.%s, m.BankAccountID FROM %s m JOIN %s d ON d.RefID=m.RefID WHERE ISNULL(m.CustomField10,'')=?"
+                % (cot_hach, cot_nh, master_tbl, detail_tbl), (_PM_MARK,)).fetchall()
+        except Exception:
+            rows = [tuple(x) + (None,) for x in cur.execute(
+                "SELECT m.RefID, d.%s, d.%s FROM %s m JOIN %s d ON d.RefID=m.RefID WHERE ISNULL(m.CustomField10,'')=?"
+                % (cot_hach, cot_nh, master_tbl, detail_tbl), (_PM_MARK,)).fetchall()]
     except Exception:
         return 0
     dem = {}
-    for rid, hach, nh in rows:
-        dem.setdefault(rid, []).append((str(hach or "").strip(), str(nh or "").strip()))
+    sua_nh = set()      # chứng từ cũ ghi SAI mã 112x (VND <-> ngoại tệ) của ĐÚNG tài khoản ngân hàng đang import: sửa về tk_nh_dung
+    for rid, hach, nh, bank_ct in rows:
+        hach, nh = str(hach or "").strip(), str(nh or "").strip()
+        if (tk_nh_dung and nh.startswith("112") and nh != tk_nh_dung and nh.startswith("1122") != str(tk_nh_dung).startswith("1122")
+                and (bank_id is None or str(bank_ct) == str(bank_id))):
+            nh = str(tk_nh_dung)
+            sua_nh.add(rid)
+        dem.setdefault(rid, []).append((hach, nh))
     so = 0
     for rid, ds in dem.items():
         if len(ds) != 1 or not ds[0][0] or not ds[0][1]:
@@ -35237,11 +35248,15 @@ def _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=True):
                 sai_aol = cur.execute("SELECT COUNT(*) FROM AccountObjectLedger WHERE RefID=?", (rid,)).fetchone()[0]
         except Exception:
             sai_aol = 0
-        if not sai_gl and not sai_aol:
+        if not sai_gl and not sai_aol and rid not in sua_nh:
             continue
         so += 1
         if preview:
             continue
+        if rid in sua_nh:
+            cur.execute("UPDATE %s SET %s=? WHERE RefID=?" % (detail_tbl, cot_nh), (nh, rid))
+            if not sai_gl:
+                sai_gl = 1
         if sai_gl:
             cur.execute("UPDATE GeneralLedger SET AccountNumber=?, CorrespondingAccountNumber=? WHERE RefID=? AND ISNULL(DebitAmount,0)>0",
                         (no_acc, no_corr, rid))
@@ -35370,7 +35385,33 @@ def _misa_khung_ghi_so_du_phong(cur, loai, cols_m, cols_d, cols_gl, cols_aol, co
     return mau_m, mau_d, mau_gl, mau_aol, mau_bdwl, mau_cfl
 
 
-def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False, so_tk_ngan_hang=None):
+def _misa_chon_tk_ngan_hang(tk_set, ma_goi_y):
+    """Chọn mã TK 112x (tiền gửi ngân hàng) ĐÚNG TIỀN TỆ cho UNT/UNC ghi thẳng vào MISA khi không học được qua lịch sử chứng từ/số TK.
+    ma_goi_y: mã TK MISA người dùng đã cấu hình cho tài khoản ngân hàng này trong Đối chiếu ngân hàng (vd '1121ACB', '1121-ACB', hoặc chỉ '1121'/'1122').
+    TK bắt đầu '1122' = ngoại tệ, còn lại (1121...) = VND — KHÔNG được lẫn (lỗi thật: UNC ghi vào '1122ACB' Ngoại tệ dù tài khoản là VND, vì mã 112x lấy từ chứng từ MẪU bất kỳ).
+    Trả mã tồn tại trong Danh mục TK (tk_set) và là TK CON (lá) nếu có; không chọn được duy nhất thì None (giữ cách cũ)."""
+    ma = str(ma_goi_y or "").strip()
+    goc = "1122" if ma.startswith("1122") else "1121"
+    if not tk_set:
+        return None
+    con = sorted(x for x in tk_set if x.startswith(goc) and x != goc)
+    if ma and ma in tk_set and not any(x != ma and x.startswith(ma) for x in tk_set):
+        return ma                                                   # đúng mã người dùng cấu hình và là TK lá
+    if ma.startswith(goc):
+        c2 = [x for x in con if x.startswith(ma) and x != ma]
+        if len(c2) == 1:
+            return c2[0]
+        gan = [x for x in con if ma.replace("-", "").upper() == x.replace("-", "").upper()]   # '1121-ACB' <-> '1121ACB'
+        if len(gan) == 1:
+            return gan[0]
+    if len(con) == 1:
+        return con[0]                                               # công ty chỉ có đúng 1 TK con đúng tiền tệ
+    if not con and goc in tk_set:
+        return goc
+    return None
+
+
+def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False, so_tk_ngan_hang=None, ma_tk_nh=None):
     """Ghi UNT (loai='unt', BADeposit/BADepositDetail) hoặc UNC (loai='unc',
     BAWithDraw/BAWithDrawDetail) thẳng vào MISA.
     giao_dich: list các dict {so_ct, ngay (dd/mm/yyyy), mst, ten_doi_tuong,
@@ -35472,6 +35513,13 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
         # thật nào để học, nên bản vá trước không đủ).
         if not ma_hach_toan_nh and so_tk_ngan_hang:
             ma_hach_toan_nh = _misa_ma_hach_toan_theo_danh_muc(cur, so_tk_ngan_hang)
+        # Mã 112x PHẢI đúng tiền tệ của tài khoản đang đối chiếu (mã người dùng cấu hình ma_tk_nh: '1122...' = ngoại tệ, còn lại VND). Học từ lịch sử có thể SAI
+        # (chứng từ cũ ghi nhầm), và không học được thì trước đây giữ mã của chứng từ MẪU bất kỳ -> UNC ghi vào '1122ACB' dù là TK VND '1121ACB'.
+        _usd = str(ma_tk_nh or "").strip().startswith("1122")
+        if ma_hach_toan_nh and ma_tk_nh and (str(ma_hach_toan_nh).startswith("1122") != _usd):
+            ma_hach_toan_nh = None
+        if not ma_hach_toan_nh and ma_tk_nh:
+            ma_hach_toan_nh = _misa_chon_tk_ngan_hang(tk_set, ma_tk_nh)
         # Tìm 1 RefID THẬT (KHÔNG do phần mềm ghi) mà Detail của nó khớp đúng TK 131/331 — lọc
         # TRỰC TIẾP CustomField10 qua JOIN với Master, KHÔNG dùng _misa_mau_dong_that's "TOP 5
         # không ORDER BY" (không đáng tin cậy một khi số dòng phần mềm đã ghi áp đảo số dòng thật
@@ -35936,7 +35984,8 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
 
         # Tự sửa luôn các chứng từ phần mềm đã ghi TRƯỚC ĐÂY có TK trên Sổ cái lệch chi tiết (vd 3383 ghi thành 331)
         # — để báo cáo MISA hiện đúng ngay, không cần chạy 'Bảo trì dữ liệu'.
-        so_sua_so_cai = _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=preview)
+        so_sua_so_cai = _misa_sua_tk_so_cai_unt_unc(cur, loai, preview=preview, tk_nh_dung=ma_hach_toan_nh if ma_tk_nh else None,
+                                                     bank_id=bank_id_dung)      # kèm sửa mã 112x sai tiền tệ (vd UNC ghi vào 1122ACB thay vì 1121ACB) của chứng từ phần mềm đã ghi
         if preview:
             conn.rollback()
         else:
@@ -36023,8 +36072,9 @@ def misa_sql_import_unt_unc(body: dict = Body(...)):
     ghi_de = bool(body.get("ghi_de", False))
     giao_dich = body.get("giao_dich") or []
     so_tk_ngan_hang = (body.get("so_tk_ngan_hang") or "").strip() or None
+    ma_tk_nh = (body.get("ma_tk_ngan_hang") or "").strip() or None          # mã TK MISA người dùng đã cấu hình cho tài khoản ngân hàng này (vd 1121ACB)
     return _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=preview, ghi_de=ghi_de,
-                             so_tk_ngan_hang=so_tk_ngan_hang)
+                             so_tk_ngan_hang=so_tk_ngan_hang, ma_tk_nh=ma_tk_nh)
 
 
 def _misa_doi_chieu_so_du_nh(cid, database, account_number, den_ngay, so_du_ky_vong,
