@@ -1485,14 +1485,12 @@ def soan_mau10(du, chu_ky=None):
     # họ tên người đại diện ký (không ký thay; gắn chữ ký chỉ khi có trong Kho chữ ký)
     ten_ky = ((du.get("dai_dien") or [{}])[0].get("ho_ten") if "dai_dien" in set(du.get("loai") or []) else "") or (du.get("hien_tai") or {}).get("dd_ho_ten") or ""
     anh_ky10 = (chu_ky or {}).get("giam_doc") if "dai_dien" not in set(du.get("loai") or []) else _anh_nguoi(du, chu_ky, (du.get("dai_dien") or [{}])[0])
-    if _chu_so_huu_moi_1tv(du):
-        # Đổi chủ sở hữu 1TV: Mẫu 10 (danh sách chủ sở hữu hưởng lợi) do CHỦ CŨ — người đại diện theo pháp luật tại thời điểm nộp hồ sơ — ký (Quyết định/Giấy UQ/Mẫu 12/13/15 mới do chủ mới ký)
-        _ht = du.get("hien_tai") or {}
-        _cu = ((_ht.get("chu_so_huu") or "").strip() or (_ht.get("dd_ho_ten") or "").strip())
-        if _cu:
-            ten_ky = _cu
-            anh_ky10 = (_anh_nguoi(du, chu_ky, {"ho_ten": _cu, "cccd": _ht.get("chu_so_huu_cccd") or ""})
-                        or ((chu_ky or {}).get("giam_doc") if _cu.upper() == (_ht.get("dd_ho_ten") or "").strip().upper() else None))
+    _m10 = _chu_so_huu_moi_1tv(du)
+    if _m10:
+        # Đổi chủ sở hữu 1TV: Mẫu 10 (danh sách chủ sở hữu hưởng lợi) do CHỦ SỞ HỮU MỚI (Chủ tịch công ty) ký — theo Thông báo sửa đổi, bổ sung của Phòng ĐKKD
+        # (Quyết định thì do chủ sở hữu CŨ — chủ hiện có trên hệ thống — ký, xem soan_quyet_dinh)
+        ten_ky = _m10["ho_ten"].strip()
+        anh_ky10 = _anh_nguoi(du, chu_ky, _m10)
     for tb in d.tables:
         c = next((c for r in tb.rows for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text), None)
         if c is not None:
@@ -2002,7 +2000,15 @@ def soan_quyet_dinh(du, chu_ky=None):
     nguoi_ky, anh_ky = (ht.get("chu_so_huu") or "").strip(), (chu_ky or {}).get("chu_so_huu")
     moi_qd = _chu_so_huu_moi_1tv(du)
     if moi_qd:
-        nguoi_ky, anh_ky = moi_qd["ho_ten"].strip(), _anh_nguoi(du, chu_ky, moi_qd)
+        # Đổi chủ sở hữu 1TV: Quyết định do chủ sở hữu CŨ (chủ hiện có trên hệ thống) ký — theo Thông báo sửa đổi, bổ sung của Phòng ĐKKD; Mẫu 10 do chủ mới ký
+        cu_ten = (ht.get("chu_so_huu") or "").strip() or (ht.get("dd_ho_ten") or "").strip()
+        if cu_ten:
+            nguoi_ky = cu_ten
+            anh_ky = (_anh_nguoi(du, chu_ky, {"ho_ten": cu_ten, "cccd": ht.get("chu_so_huu_cccd") or ""})
+                      or ((chu_ky or {}).get("giam_doc") if cu_ten.upper() == (ht.get("dd_ho_ten") or "").strip().upper() else None)
+                      or (chu_ky or {}).get("chu_so_huu"))
+        else:
+            nguoi_ky, anh_ky = moi_qd["ho_ten"].strip(), _anh_nguoi(du, chu_ky, moi_qd)
     if ct_ky and (ct_ky.get("ho_ten") or "").strip():                  # Chủ tịch HĐTV mới ký Quyết định (chữ ký lấy theo CCCD trong Kho chữ ký nếu người đó đã đồng ý)
         so = re.sub(r"\D", "", ct_ky.get("cccd") or "")
         nguoi_ky, anh_ky = ct_ky["ho_ten"].strip(), (chu_ky or {}).get("cccd:" + so) if len(so) >= 9 else None

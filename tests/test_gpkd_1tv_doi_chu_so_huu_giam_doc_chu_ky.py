@@ -4,7 +4,7 @@ sys.path.insert(0, _REPO_ROOT)
 import gpkd_soan as g
 from docx import Document
 
-# 1TV đổi chủ sở hữu + đổi giám đốc (theo bộ hồ sơ tự soạn): Quyết định/UQ/Mẫu 10/13/15 do chủ sở hữu MỚI ký; chủ cũ ký Hợp đồng chuyển nhượng + ô "Chủ sở hữu cũ" Mẫu 15.
+# 1TV đổi chủ sở hữu + đổi giám đốc (theo bộ hồ sơ tự soạn): UQ/Mẫu 10/13/15 do chủ sở hữu MỚI ký, Quyết định do chủ CŨ ký; chủ cũ ký Hợp đồng chuyển nhượng + ô "Chủ sở hữu cũ" Mẫu 15.
 PNG = "data:image/png;base64," + ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 cu = {"ho_ten": "NGUYỄN VĂN CŨ", "cccd": "079111111111"}
 moi = {"ho_ten": "TRẦN THỊ MỚI", "cccd": "079222222222", "ngay_sinh": "01/01/1990", "gioi_tinh": "Nữ", "so_nha": "1 A", "xa": "P1", "tinh": "TP.HCM",
@@ -55,13 +55,17 @@ print("PASS 5: Hợp đồng chuyển nhượng có chữ ký các bên.")
 dd, bb = doc("Mau13_")
 assert n_anh(bb) >= 1 and "TRẦN THỊ MỚI" in "\n".join(c.text for tb in dd.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in dd.paragraphs)
 print("PASS 6: Mẫu 13 do người mới ký (có ảnh).")
-# Mẫu 10 (danh sách chủ sở hữu hưởng lợi): CHỦ CŨ ký (theo hồ sơ thật bị Phòng ĐKKD yêu cầu/đối chiếu), có ảnh chữ ký của chủ cũ
+# Mẫu 10: CHỦ MỚI ký (có ảnh); Quyết định: CHỦ CŨ ký (theo Thông báo sửa đổi, bổ sung của Phòng ĐKKD)
 d10, b10 = doc("Mau10_")
-t10 = "\n".join(c.text for tb in d10.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in d10.paragraphs)
-assert "NGUYỄN VĂN CŨ" in t10 and n_anh(b10) >= 1, (t10[-300:], n_anh(b10))
-ky = [p.text for tb in d10.tables for r in tb.rows for c in r.cells for p in c.paragraphs if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in p.text]
-assert "TRẦN THỊ MỚI" not in "\n".join(c.text for tb in d10.tables for r in tb.rows[-1:] for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text), "chữ ký Mẫu 10 không được là chủ mới"
-print("PASS 6b: Mẫu 10 do chủ CŨ ký (có ảnh), không phải chủ mới.")
+c10 = "\n".join(c.text for tb in d10.tables for r in tb.rows for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text)
+assert "TRẦN THỊ MỚI" in c10 and "NGUYỄN VĂN CŨ" not in c10 and n_anh(b10) >= 1, (c10, n_anh(b10))
+print("PASS 6b: Mẫu 10 do chủ MỚI ký (có ảnh).")
+dq, bq = doc("Quyet_dinh")
+pq = [p.text for p in dq.paragraphs] + [c.text for tb in dq.tables for r in tb.rows for c in r.cells]
+cuoi = "\n".join(pq)
+tail = cuoi[cuoi.rfind("(Ký, ghi rõ họ và tên)"):]
+assert "NGUYỄN VĂN CŨ" in tail and "TRẦN THỊ MỚI" not in tail and n_anh(bq) >= 1, (tail, n_anh(bq))
+print("PASS 6c: Quyết định do chủ CŨ ký (có ảnh).")
 
 uq = [n for n in ten if "uy_quyen" in n.lower() or "Uy_quyen" in n]
 assert uq, ten
