@@ -410,12 +410,41 @@ def ten_hang_hd(x, san):
 THUE_PHI_VC = 8          # thuế suất GTGT của dòng "Phí vận chuyển" (dịch vụ vận chuyển 8%), khác thuế suất hàng hoá
 
 
-def _ts_dong(x, kct, ts):
-    """(kct, thuế suất) của 1 dòng: dòng Phí vận chuyển luôn 8%, dòng hàng theo thuế suất đã chọn."""
-    return (False, float(THUE_PHI_VC)) if x.get("phi_vc") else (kct, ts)
+def _doc_ts(v):
+    """'8', '8%', '0,5' -> (kct, ts); 'KCT'/'KKKNT' -> (True, 0.0)."""
+    t = str(v).strip().upper()
+    if t in ("KCT", "KKKNT"):
+        return True, 0.0
+    return False, float(t.replace("%", "").replace(",", ".") or 0)
 
 
-def sang_hoa_don_gtgt(dong, san="shopee", thue_suat=5, ngay_hd="", dvt="Cái", nguoi_mua=None, httt="Tiền mặt/Chuyển khoản"):
+def thue_theo_mat_hang(x, quy_tac):
+    """Thuế suất RIÊNG của 1 dòng hàng theo bảng quy tắc [{"khoa": "<từ khoá hoặc SKU>", "thue": "0|5|8|10|KCT"}] — khớp không phân biệt hoa/thường, dấu;
+    từ khoá nằm trong SKU hoặc tên hàng; quy tắc ĐẦU TIÊN khớp được dùng. Không khớp -> None (dùng thuế suất chung)."""
+    if not quy_tac:
+        return None
+    sku, ten = khong_dau(x.get("sku") or "").lower(), khong_dau(x.get("ten_hang") or "").lower()
+    for q in quy_tac:
+        k = khong_dau(str((q or {}).get("khoa") or "")).lower().strip()
+        if not k or str((q or {}).get("thue") or "").strip() == "":
+            continue
+        if k == sku or k in sku or k in ten:
+            try:
+                return _doc_ts((q or {}).get("thue"))
+            except ValueError:
+                continue
+    return None
+
+
+def _ts_dong(x, kct, ts, quy_tac=None):
+    """(kct, thuế suất) của 1 dòng: Phí vận chuyển luôn 8%; dòng hàng theo quy tắc thuế suất riêng của mặt hàng (nếu có), không thì thuế suất chung đã chọn."""
+    if x.get("phi_vc"):
+        return False, float(THUE_PHI_VC)
+    r = thue_theo_mat_hang(x, quy_tac)
+    return r if r else (kct, ts)
+
+
+def sang_hoa_don_gtgt(dong, san="shopee", thue_suat=5, ngay_hd="", dvt="Cái", nguoi_mua=None, httt="Tiền mặt/Chuyển khoản", quy_tac=None):
     """-> các hàng (A..S) của sheet 'Hóa đơn GTGT (3)': mỗi ĐƠN HÀNG = 1 hoá đơn (cột A số thứ tự tăng theo đơn), mỗi sản phẩm 1 dòng.
     Thành tiền (chưa thuế) = ROUND(tiền trên sàn / (1 + thuế suất)); Đơn giá = ROUND(Thành tiền / SL); Tiền thuế = ROUND(Thành tiền × thuế suất); cột S = mã đơn (tham chiếu)."""
     kct = str(thue_suat).strip().upper() in ("KCT", "KKKNT")
@@ -427,7 +456,7 @@ def sang_hoa_don_gtgt(dong, san="shopee", thue_suat=5, ngay_hd="", dvt="Cái", n
             stt += 1
             truoc = x["ma_don"]
         sl = float(x["so_luong"] or 0) or 1.0
-        kct_, ts_ = _ts_dong(x, kct, ts)
+        kct_, ts_ = _ts_dong(x, kct, ts, quy_tac)
         tien = round(float(x["thanh_tien"] or 0))
         thanh = round(tien / (1 + ts_ / 100.0))
         thue = 0 if kct_ else tien - thanh                              # thuế = tiền khách trả - thành tiền -> tổng cộng khớp ĐÚNG số tiền trên sàn (không lệch 1đ do làm tròn)
@@ -528,7 +557,7 @@ def so_chua_hd(so, dong):
     return len({x["ma_don"] for x in dong if x["ma_don"] in so["don"] and not so["don"][x["ma_don"]].get("so_hd")})
 
 
-def ghi_so_xuat(so, dong, san, thue_suat, ngay_hd, lo_id):
+def ghi_so_xuat(so, dong, san, thue_suat, ngay_hd, lo_id, quy_tac=None):
     """Ghi các đơn vừa xuất vào sổ (mỗi dòng: tên, sku, số lượng, tiền gồm VAT, thành tiền chưa thuế, tiền thuế)."""
     kct = str(thue_suat).strip().upper() in ("KCT", "KKKNT")
     ts = 0.0 if kct else float(str(thue_suat).replace("%", "").replace(",", ".") or 0)
@@ -540,7 +569,7 @@ def ghi_so_xuat(so, dong, san, thue_suat, ngay_hd, lo_id):
         d = so["don"].setdefault(x["ma_don"], {"lo": lo_id, "san": san, "ngay_hd": ngay_hd, "ngay_dat": x.get("ngay_dat") or x.get("ngay"), "ts": ts, "kct": kct,
                                                "dong": [], "tra": [], "da_dc": [], "so_hd": "", "ky_hieu": "", "ngay_so_hd": "", "can_dc": None,
                                                "ts_xuat": time.time()})
-        kct_, ts_ = _ts_dong(x, kct, ts)
+        kct_, ts_ = _ts_dong(x, kct, ts, quy_tac)
         tien = round(float(x["thanh_tien"] or 0))
         thanh = round(tien / (1 + ts_ / 100.0))
         d["dong"].append({"ten": x["ten_hang"], "sku": x.get("sku") or "", "sl": float(x["so_luong"] or 1) or 1.0, "tien": tien,

@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-10.570"
+APP_BUILD = "2026-12-10.571"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51611,7 +51611,7 @@ def _san_xuat_hd_nhieu(cid, cac_body, tc, bo_qua=None, xuat_lai=False):
         raise HTTPException(400, "Không có đơn MỚI để xuất (" + "; ".join(chi_tiet + list(bo_qua or [])) + ").")
     rows, stt = [], 0
     for m, san, moi, ngay_hd in phan:
-        r = m.sang_hoa_don_gtgt(moi, san, ts, ngay_hd, str(tc.get("dvt") or "Cái"))
+        r = m.sang_hoa_don_gtgt(moi, san, ts, ngay_hd, str(tc.get("dvt") or "Cái"), quy_tac=tc.get("quy_tac_thue"))
         for h in r:
             h[0] = h[0] + stt                                         # số thứ tự hoá đơn nối tiếp giữa các sàn
         if r:
@@ -51629,7 +51629,7 @@ def _san_xuat_hd_nhieu(cid, cac_body, tc, bo_qua=None, xuat_lai=False):
     for m, san, moi, ngay_hd in phan:
         with _SAN_SO_KHOA:
             so = _san_so_doc(cid, san)
-            m.ghi_so_xuat(so, moi, san, ts, ngay_hd, "hd" + datetime.datetime.now().strftime("%Y%m%d%H%M%S%f"))
+            m.ghi_so_xuat(so, moi, san, ts, ngay_hd, "hd" + datetime.datetime.now().strftime("%Y%m%d%H%M%S%f"), quy_tac=tc.get("quy_tac_thue"))
             _san_so_luu(cid, san, so)
     from urllib.parse import quote as _q
     try:

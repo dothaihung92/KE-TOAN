@@ -5634,7 +5634,9 @@ let xhdSan='shopee',xhdFile='',xhdB64=null,xhdNguon='pm';
 function xhdKey(){return 'xhdTc_'+(current||0)}
 function xhdNgay(d){const t=new Date();t.setDate(t.getDate()+d);return t.toISOString().slice(0,10)}
 function xhdTc(){const v=id=>((document.getElementById(id)||{}).value||'').trim(),c=id=>!!(document.getElementById(id)||{}).checked;
-  return {thue_suat:v('xhdThue')||'5',ngay_hd:'',dvt:'Cái',gom_vat:c('xhdGomVat')}}      // ngày hoá đơn = hôm nay, ĐVT = Cái
+  const qt=(document.getElementById('xhdQuyTac')||{}).value||'';      // mỗi dòng: từ khoá hoặc SKU = thuế suất (0/5/8/10/KCT)
+  const quy=qt.split('\n').map(l=>{const m=l.match(/^(.+?)\s*(?:=|:|->|→)\s*(KCT|KKKNT|[0-9]+(?:[.,][0-9]+)?)\s*%?\s*$/i);return m?{khoa:m[1].trim(),thue:m[2].trim()}:null}).filter(Boolean);
+  return {thue_suat:v('xhdThue')||'5',ngay_hd:'',dvt:'Cái',gom_vat:c('xhdGomVat'),quy_tac_text:qt,quy_tac_thue:quy}}      // ngày hoá đơn = hôm nay, ĐVT = Cái
 function xhdLuuTc(){try{localStorage.setItem(xhdKey(),JSON.stringify(xhdTc()))}catch(e){}}
 async function moXuatHdSan(san){
   if(!current){toast('Chọn công ty trước','err');return}
@@ -5696,6 +5698,8 @@ async function moXuatHdSan(san){
         <label class="chk" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="xhdGomVat" ${tc.gom_vat===false?'':'checked'} onchange="xhdLuuTc()"> Giá trên sàn đã gồm VAT</label>
         <label class="chk" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="xhdHoanThanh" checked onchange="xhdDoc()"> Bỏ đơn huỷ / trả hàng-hoàn tiền đã chấp thuận</label>
       </div>
+      <label style="font-size:12px;display:flex;flex-direction:column;gap:2px;margin-top:8px"><b>Thuế suất RIÊNG theo mặt hàng</b> (không bắt buộc — mặt hàng không khớp dòng nào dùng thuế suất chung ở trên; Phí vận chuyển luôn 8%)
+        <textarea id="xhdQuyTac" rows="4" oninput="xhdLuuTc()" placeholder="Mỗi dòng: từ khoá trong tên hàng hoặc SKU = thuế suất. Ví dụ:&#10;sách = 5&#10;SKU-A01 = 0&#10;kem dưỡng = 8&#10;nước mắm = KCT" style="padding:6px;border:1px solid var(--line);border-radius:8px;width:420px;max-width:100%;font-family:inherit">${ssEsc(tc.quy_tac_text||'')}</textarea></label>
     </fieldset>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" onclick="xhdDoc()">👁 Xem trước</button>
       <button class="btn" style="background:#2e5c8a" onclick="xhdXuat('hd')">📤 Hỗ trợ import Hoá Đơn Điện Tử</button></div>
