@@ -274,7 +274,7 @@ try:
 except server.HTTPException:
     pass
 server.san_tk_luu(1, {"san": "shopee", "user": "0900111222", "pass": "", "ten_shop": "eyeiyagi"})       # để trống mật khẩu = giữ mật khẩu cũ
-assert server._san_mo_khoa(server._san_tk_doc(1)["shopee"]["pass"]) == "mk!@#"
+assert server._san_mo_khoa(server._san_tk_ds(1, "shopee")[0]["pass"]) == "mk!@#"
 r = server.san_mo_trinh_duyet(1, {"san": "tiktok", "tu_ngay": "2026-11-04", "den_ngay": "2026-11-05"}); assert "&kt=" not in r["url"]     # sàn chưa lưu tài khoản: không kèm mã
 server.san_tk_xoa(1, "shopee"); assert not server.san_tk_xem(1, "shopee")["co"]
 print("PASS 17: tài khoản sàn theo công ty: lưu mã hoá, mã dùng 1 lần cho tiện ích tự đăng nhập.")

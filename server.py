@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-08.569"
+APP_BUILD = "2026-12-10.570"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -8146,7 +8146,7 @@ def _tra_cuu_thong_tin_nnt(mst):
         return None
     danh_sach_keys = _lay_danh_sach_xinvoice_keys()
     if not danh_sach_keys:
-        return None
+        return _tra_cuu_thong_tin_nnt_du_phong(mst_c)
     for k in danh_sach_keys:
         try:
             r = requests.get(f"https://api.xinvoice.vn/gdt-api/tax-payer/{mst_c}",
@@ -8163,7 +8163,24 @@ def _tra_cuu_thong_tin_nnt(mst):
                 }
         except Exception:
             continue
-    return None
+    return _tra_cuu_thong_tin_nnt_du_phong(mst_c)
+
+
+def _tra_cuu_thong_tin_nnt_du_phong(mst_c):
+    """DỰ PHÒNG KHÔNG CẦN KEY cho nút "Tự động điền" ở form Thêm công ty: máy chưa cấu hình API XInvoice (hoặc key hết hạn mức/lỗi) thì
+    tra Tên + Địa chỉ qua API công khai của VietQR (api.vietqr.io/v2/business/<MST>, miễn phí, không key). Không có Tên CQT -> ten_cqt rỗng
+    (người dùng nhập Mã/Tên CQT tay). Trả dict như _tra_cuu_thong_tin_nnt hoặc None."""
+    try:
+        r = requests.get(f"https://api.vietqr.io/v2/business/{mst_c}", headers={"Accept": "application/json"}, timeout=10)
+        if r.status_code != 200:
+            return None
+        j = r.json() or {}
+        d = j.get("data") or {}
+        if str(j.get("code") or "") != "00" or not isinstance(d, dict) or not str(d.get("name") or "").strip():
+            return None
+        return {"ten": str(d.get("name") or "").strip(), "dia_chi": str(d.get("address") or "").strip(), "ten_cqt": "", "trang_thai": ""}
+    except Exception:
+        return None
 
 
 def _ghi_nho_ma_cqt(ten_cqt, ma_cqt):
@@ -8336,8 +8353,8 @@ def tra_cuu_doanh_nghiep(mst: str):
     info = _tra_cuu_thong_tin_nnt(mst)
     if not info:
         raise HTTPException(
-            404, "Không tra cứu được thông tin công ty cho MST này — có thể chưa cấu hình API "
-                 "XInvoice (menu Hỗ Trợ Kê khai tự động), hoặc MST không hợp lệ/không có dữ liệu.")
+            404, "Không tra cứu được thông tin công ty cho MST này — MST không có dữ liệu, hoặc máy không kết nối được "
+                 "internet/nguồn tra cứu (VietQR, XInvoice). Có thể nhập tay Tên công ty, Địa chỉ rồi lưu.")
     ma_cqt = ""
     if info["ten_cqt"]:
         conn = db()
@@ -50344,9 +50361,9 @@ def san_mo_trinh_duyet(cid: int, body: dict = Body(...), request: Request = None
         tu, den = str(body.get("tu_ngay") or ""), str(body.get("den_ngay") or "")
         khoang = f"_{tu}_{den}" if _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", tu) and _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", den) else ""
         url += "#ketoan-xuat" + (f"={tu}_{den}" if khoang else "")        # tiện ích Chrome "Kế toán - Xuất đơn TMĐT" thấy dấu này thì tự bấm Xuất -> Tải về
-        tk = _san_tk_doc(cid).get(san) or {}
+        tk = _san_tk_chon(cid, san, body.get("tk_user"))
         if tk.get("user") and tk.get("pass"):                          # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
-            ma = _san_tk_ma_mot_lan(cid, san)
+            ma = _san_tk_ma_mot_lan(cid, san, tk.get("user"))
             url += f"&kt={ma}"
         url += f"&p={int((request.url.port if request is not None else 0) or 8686)}"      # cổng phần mềm: tiện ích hỏi file đã tải về / chép ra Desktop
     exe, ud = _san_chrome()
@@ -50431,28 +50448,58 @@ def _san_tk_doc(cid):
         return {}
 
 
-def _san_tk_ma_mot_lan(cid, san):
+def _san_tk_ma_mot_lan(cid, san, user=""):
     import secrets
     bay_gio = time.time()
     for k in [k for k, v in _SAN_TK_MA.items() if v[2] < bay_gio]:
         _SAN_TK_MA.pop(k, None)
     ma = secrets.token_urlsafe(18)
-    _SAN_TK_MA[ma] = (int(cid), san, bay_gio + 600)
+    _SAN_TK_MA[ma] = (int(cid), san, bay_gio + 600, str(user or ""))
     return ma
+
+
+def _san_tk_ds(cid, san):
+    """Danh sách TÀI KHOẢN sàn của công ty (1 công ty có thể có nhiều shop/tài khoản trên cùng 1 sàn). Dữ liệu cũ lưu 1 tài khoản dạng dict -> coi là danh sách 1 phần tử."""
+    v = _san_tk_doc(cid).get(san)
+    if isinstance(v, dict):
+        v = [v] if v else []
+    return [t for t in (v or []) if isinstance(t, dict) and t.get("user")]
+
+
+def _san_tk_chon(cid, san, user=""):
+    """Tài khoản theo tên đăng nhập (user); không truyền user -> tài khoản đầu tiên. Không có -> {}."""
+    ds = _san_tk_ds(cid, san)
+    user = str(user or "").strip()
+    if user:
+        return next((t for t in ds if t.get("user") == user), {})
+    return ds[0] if ds else {}
+
+
+def _san_tk_ghi(cid, san, ds):
+    toan = _san_tk_doc(cid)
+    if ds:
+        toan[san] = ds
+    else:
+        toan.pop(san, None)
+    with open(_san_tk_duong_dan(cid), "w", encoding="utf-8") as f:
+        json.dump(toan, f, ensure_ascii=False)
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan")
 def san_tk_xem(cid: int, san: str):
     _san_kiem(san)
-    t = _san_tk_doc(cid).get(san) or {}
-    return {"co": bool(t.get("user") and t.get("pass")), "user": t.get("user", ""), "ten_shop": t.get("ten_shop", "")}
+    ds = _san_tk_ds(cid, san)
+    ds = [t for t in ds if t.get("pass")]
+    t = ds[0] if ds else {}
+    return {"co": bool(ds), "user": t.get("user", ""), "ten_shop": t.get("ten_shop", ""),
+            "ds": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", "")} for x in ds]}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan/mat-khau")
-def san_tk_mat_khau(cid: int, san: str):
+def san_tk_mat_khau(cid: int, san: str, user: str = ""):
     """Mật khẩu sàn đã lưu (giải mã) để hiện trong ô mật khẩu của phần mềm trên chính máy này (ô vẫn che ●●●, bấm 👁 mới hiện)."""
     _san_kiem(san)
-    t = _san_tk_doc(cid).get(san) or {}
+    t = _san_tk_chon(cid, san, user)
     try:
         return {"pass": _san_mo_khoa(t.get("pass")) if t.get("pass") else ""}
     except Exception:
@@ -50461,33 +50508,33 @@ def san_tk_mat_khau(cid: int, san: str):
 
 @app.post("/api/san-tmdt/{cid}/tai-khoan")
 def san_tk_luu(cid: int, body: dict = Body(...)):
+    """Thêm / sửa 1 tài khoản sàn của công ty (khớp theo tên đăng nhập; chưa có thì THÊM — công ty có nhiều shop thì lưu nhiều tài khoản)."""
     san = str(body.get("san") or "")
     _san_kiem(san)
     user = str(body.get("user") or "").strip()[:120]
     if not user:
         raise HTTPException(400, "Nhập tên đăng nhập của tài khoản sàn")
-    ds = _san_tk_doc(cid)
-    cu = ds.get(san) or {}
+    ds = _san_tk_ds(cid, san)
+    cu = next((t for t in ds if t.get("user") == user), {})
     pw = str(body.get("pass") or "")
-    if not pw and cu.get("user") != user:
-        pw_luu = ""
-    else:
-        pw_luu = _san_bao_mat(pw) if pw else cu.get("pass", "")
+    pw_luu = _san_bao_mat(pw) if pw else cu.get("pass", "")
     if not pw_luu:
         raise HTTPException(400, "Nhập mật khẩu của tài khoản sàn")
-    ds[san] = {"user": user, "pass": pw_luu, "ten_shop": str(body.get("ten_shop") or "").strip()[:80]}
-    with open(_san_tk_duong_dan(cid), "w", encoding="utf-8") as f:
-        json.dump(ds, f, ensure_ascii=False)
-    return {"ok": True}
+    moi = {"user": user, "pass": pw_luu, "ten_shop": str(body.get("ten_shop") or "").strip()[:80]}
+    if cu:
+        ds = [moi if t.get("user") == user else t for t in ds]
+    else:
+        ds.append(moi)
+    _san_tk_ghi(cid, san, ds)
+    return {"ok": True, "so_tai_khoan": len(ds)}
 
 
 @app.delete("/api/san-tmdt/{cid}/tai-khoan")
-def san_tk_xoa(cid: int, san: str):
+def san_tk_xoa(cid: int, san: str, user: str = ""):
     _san_kiem(san)
-    ds = _san_tk_doc(cid)
-    ds.pop(san, None)
-    with open(_san_tk_duong_dan(cid), "w", encoding="utf-8") as f:
-        json.dump(ds, f, ensure_ascii=False)
+    user = (user or "").strip()
+    ds = [t for t in _san_tk_ds(cid, san) if user and t.get("user") != user]      # không truyền user = xoá hết
+    _san_tk_ghi(cid, san, ds)
     return {"ok": True}
 
 
@@ -50497,7 +50544,7 @@ def san_tk_mot_lan(t: str):
     v = _SAN_TK_MA.pop(str(t or ""), None)
     if not v or v[2] < time.time():
         raise HTTPException(404, "Mã hết hạn hoặc đã dùng")
-    tk = _san_tk_doc(v[0]).get(v[1]) or {}
+    tk = _san_tk_chon(v[0], v[1], v[3] if len(v) > 3 else "")
     try:
         pw = _san_mo_khoa(tk.get("pass"))
     except Exception:
