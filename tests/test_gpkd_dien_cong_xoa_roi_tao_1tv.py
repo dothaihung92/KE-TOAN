@@ -99,6 +99,11 @@ assert "/trong" in LOG and r2.get("ht") == "LÊ THỊ MỚI", (r2, LOG)
 PAGES["/cs_kh2"] = GOC
 r3 = chay(dl("", "", co_xoa=False), "/cs_kh2")
 assert "/trong" in LOG and r3.get("ht") == "LÊ THỊ MỚI" and r3.get("cc") == "036190003147", (r3, LOG)
+# 2c) vao_khoi dạng 'Thông tin về chủ sở hữu || Thông tin về thành viên' (phần mềm gộp tên khối cho cả 1TV lẫn 2TV) và nhóm không có xoa_roi_tao: vẫn Xóa rồi điền (ca báo lỗi 'Không thấy nút Tạo mới')
+PAGES["/cs_kh3"] = GOC
+d3 = dl("", "", co_xoa=False); d3["nhom"][0]["vao_khoi"] = "Thông tin về chủ sở hữu || Thông tin về thành viên"
+r4 = chay(d3, "/cs_kh3")
+assert "/trong" in LOG and r4.get("ht") == "LÊ THỊ MỚI" and not r4.get("ds"), (r4, LOG)
 # 3) không bao giờ bấm Lưu
 assert "/luu" not in LOG
 print("PASS: công ty 1 thành viên: không có 'Tạo mới' thì bấm 'Xóa' rồi điền form trống (kể cả khi trang hiện người khác); không bấm Lưu.")

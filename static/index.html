@@ -5164,7 +5164,7 @@ function ssNhomThanhVien(du,nhom,nhac){
     them.bang=(ten,bang,o_thu,v)=>tr.push({ten,nhan:bang,bang,o_thu,gia_tri:v,tien_to:false,khoi});
     vonO(them,s._v,x);
     them('Thời hạn góp vốn','^(thời (điểm|hạn) góp vốn|ngày góp vốn)',ssNgayVn(x.thoi_han));
-    if(tr.length){nhom.push(Object.assign({ten:'Thành viên — nhập vốn mới: '+(x.ho_ten||''),vao_khoi:khoi,tao_moi:true,truong:tr},hai?{xoa_cu:[{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}]}:{}));
+    if(tr.length){nhom.push(Object.assign({ten:'Thành viên — nhập vốn mới: '+(x.ho_ten||''),vao_khoi:khoi,tao_moi:true,truong:tr},hai?{xoa_cu:[{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}]}:{xoa_roi_tao:{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}}));      // 1TV: khối chủ sở hữu không có 'Tạo mới' -> bấm Xóa người cũ rồi nhập lại
       nhac.push(hai?('Nhập lại vốn của '+(x.ho_ten||'người này')+' ('+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'): phần mềm tự Xóa dòng CŨ của người này trước khi Tạo mới.'):('Sau khi Lưu dòng mới của '+(x.ho_ten||'người này')+' (vốn '+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'), bạn tự bấm Xóa dòng CŨ của người này trên cổng (phần mềm không xóa).'))}
   });
   ssTv.moi.forEach(x=>{

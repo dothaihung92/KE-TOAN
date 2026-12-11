@@ -414,7 +414,7 @@
         if (kn.loi.length) alert('Ngành nghề — phần mềm đã làm: ' + (kn.xong.join(', ') || '(chưa có)') + '\n\nCần bạn xử lý tay:\n- ' + kn.loi.join('\n- '));
         return 'nganh';
       }
-      if ((g.xoa_roi_tao || (g.tao_moi && g.vao_khoi === 'Thông tin về chủ sở hữu')) && !timBam(w.document, 'Tạo mới')) {      /* công ty 1 thành viên: khối chủ sở hữu không có nút Tạo mới — chỉ cần Xóa chủ cũ rồi nhập chủ mới */
+      if ((g.xoa_roi_tao || (g.tao_moi && String(g.vao_khoi).split(' || ').indexOf('Thông tin về chủ sở hữu') >= 0)) && !timBam(w.document, 'Tạo mới')) {      /* vao_khoi có thể là 'Thông tin về chủ sở hữu || Thông tin về thành viên' (1TV: menu là chủ sở hữu) */      /* công ty 1 thành viên: khối chủ sở hữu không có nút Tạo mới — chỉ cần Xóa chủ cũ rồi nhập chủ mới */
         var nutXoa = timNutXoaKhoi(w.document);
         if (nutXoa) {
           trangThai('Công ty 1 thành viên: bấm "Xóa" thông tin chủ sở hữu cũ' + ((g.xoa_roi_tao && g.xoa_roi_tao.ten) ? ' ("' + g.xoa_roi_tao.ten + '")' : '') + ' rồi nhập chủ sở hữu mới (cổng không có nút "Tạo mới")...');
