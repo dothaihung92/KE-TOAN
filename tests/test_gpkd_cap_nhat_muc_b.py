@@ -25,6 +25,11 @@ assert "2/ Họ và tên: VÕ THỊ HUỲNH NHƯ" in t and "Giới tính: Nữ" 
 assert not any(re.fullmatch(r"[…\.\s]+", x) for x in t for re in [__import__("re")]), "đoạn chấm của mục B đã được thay"
 for muc in ("ĐĂNG KÝ THAY ĐỔI TÊN", "ĐĂNG KÝ THAY ĐỔI ĐỊA CHỈ", "ĐĂNG KÝ THAY ĐỔI THÀNH VIÊN", "ĐĂNG KÝ THAY ĐỔI VỐN", "THÔNG BÁO THAY ĐỔI NGÀNH", "C. ĐỀ NGHỊ HIỆU ĐÍNH"):
     assert not any(x.startswith(muc) for x in t), muc
+# TNHH 1 thành viên: tiêu đề mục B ghi "chủ sở hữu và người đại diện theo pháp luật" (không có "thành viên")
+DU1 = json.loads(json.dumps(DU)); DU1["dn"]["loai_hinh"] = "Công ty trách nhiệm hữu hạn một thành viên"
+t1 = [p.text for p in g.soan_mau12(DU1, {}).paragraphs if p.text.strip()]
+assert "2. Cập nhật thông tin chủ sở hữu và người đại diện theo pháp luật:" in t1 and not any("và thành viên:" in x for x in t1), t1
+print("PASS 1b: TNHH 1TV -> mục B ghi 'Cập nhật thông tin chủ sở hữu và người đại diện theo pháp luật'; 2TV trở lên giữ 'đại diện pháp luật và thành viên'.")
 print("PASS 1: Mẫu 12 chỉ giữ mục B: '1. Cập nhật địa chỉ…' (3 dòng) + '2. Cập nhật thông tin đại diện pháp luật và thành viên' kèm từng người (đúng bộ hồ sơ mẫu).")
 
 # chỉ cập nhật địa chỉ / chỉ người
