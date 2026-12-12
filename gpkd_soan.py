@@ -1811,14 +1811,46 @@ def _dieu_doi_dai_dien_1tv(d, du):
     return 2
 
 
-def _dieu_bau_chu_tich(d, du, ct):
-    """Các Điều của Quyết định bầu Chủ tịch HĐTV (đổi chủ/thành viên 2TV) theo mẫu hồ sơ thực tế. Trả số Điều kế tiếp."""
+def _dieu_doi_dai_dien_hdtv(d, du, n, ngay):
+    """Điều 'Thay đổi người đại diện theo pháp luật' của Quyết định HĐTV (Điều 43 NĐ 168/2025/NĐ-CP): người cũ thôi, người mới kèm thông tin cá nhân. Trả số Điều kế tiếp."""
+    ht = du.get("hien_tai") or {}
+    tv = du.get("thanh_vien") or {}
+    moi = (du.get("dai_dien") or [{}])[0]
+    cu_dd = (ht.get("dd_ho_ten") or "").strip()
+    ten_moi = (moi.get("ho_ten") or "").strip().upper() or "……"
+    _doan(d, f"Điều {n}: ", dam=True, gach=True, sau=4).add_run("Thay đổi người đại diện theo pháp luật của Công ty")
+    y = ""
+    if cu_dd and cu_dd.upper() != ten_moi:
+        cu_obj = next((x for x in tv.get("ht") or [] if (x.get("ho_ten") or "").strip().upper() == cu_dd.upper()), {})
+        y += f"{_xung(cu_obj).capitalize()} {cu_dd.upper()}" + (f" (chức danh {ht['dd_chuc_danh']})" if (ht.get("dd_chuc_danh") or "").strip() else "") + " thôi làm người đại diện theo pháp luật của Công ty; "
+    y += f"{_xung(moi)} {ten_moi}, chức danh {moi.get('chuc_danh') or '……'}, là người đại diện theo pháp luật mới của Công ty kể từ ngày {ngay}, thông tin cá nhân như sau:"
+    _doan(d, y, can="deu", sau=2)
+    _doan(d, "Người đại diện theo pháp luật", dam=True, sau=2)
+    dia_chi = _dia_chi_nguoi(moi) or "……"
+    for dong in (f"- Họ tên: {ten_moi}", f"Sinh ngày: {_ngay_dd_mm_yyyy(moi.get('ngay_sinh')) or '……'}", f"Dân tộc: {moi.get('dan_toc') or 'Kinh'}",
+                 f"Quốc tịch: {moi.get('quoc_tich') or 'Việt Nam'}", "Loại giấy tờ chứng thực cá nhân:"):
+        _doan(d, dong, sau=0)
+    _bang_loai_giay_to(d, moi.get("cccd"))
+    for dong in (f"Số giấy tờ chứng thực cá nhân: {moi.get('cccd') or '……'}", f"Ngày cấp: {_ngay_dd_mm_yyyy(moi.get('ngay_cap')) or '……'}", f"Nơi cấp: {moi.get('noi_cap') or '……'}",
+                 "Ngày hết hạn (nếu có): ", f"Chỗ ở hiện tại: {dia_chi}", f"Chức vụ: {moi.get('chuc_danh') or '……'}"):
+        _doan(d, dong, sau=0)
+    _doan(d, "", sau=4)
+    return n + 1
+
+
+def _dieu_bau_chu_tich(d, du, ct, dd_dau=False):
+    """Các Điều của Quyết định bầu Chủ tịch HĐTV (đổi chủ/thành viên 2TV) theo mẫu hồ sơ thực tế. Trả số Điều kế tiếp.
+    dd_dau=True (có đổi người đại diện): Quyết định là 'thay đổi người đại diện theo pháp luật' (Điều 43 NĐ 168/2025) — Điều 1 đổi người đại diện, rồi bầu Chủ tịch HĐTV."""
     dn, ht = du.get("dn") or {}, du.get("hien_tai") or {}
     tv = du.get("thanh_vien") or {}
     loai = set(du.get("loai") or [])
     ngay = _ngay_dd_mm_yyyy(dn.get("ngay_lap") or "") or "……"
     ten_ct = (ct.get("ho_ten") or "").strip().upper()
-    _doan(d, "Điều 1: ", dam=True, gach=True, sau=4).add_run("Bầu Chủ tịch Hội đồng thành viên").bold = True
+    n0 = 1
+    if dd_dau and "dai_dien" in loai:
+        n0 = _dieu_doi_dai_dien_hdtv(d, du, 1, ngay)
+        loai = loai - {"dai_dien"}
+    _doan(d, f"Điều {n0}: ", dam=True, gach=True, sau=4).add_run("Bầu Chủ tịch Hội đồng thành viên").bold = True
     _doan(d, f"Bầu {_xung(ct)} {ten_ct} giữ chức vụ Chủ tịch Hội đồng thành viên Công ty kể từ ngày {ngay}, thông tin cá nhân như sau:", can="deu", sau=2)
     _doan(d, "Chủ tịch Hội đồng thành viên", dam=True, sau=2)
     for dong in (f"- Họ tên: {ten_ct}", f"Sinh ngày: {_ngay_dd_mm_yyyy(ct.get('ngay_sinh')) or '……'}", f"Dân tộc: {ct.get('dan_toc') or 'Kinh'}",
@@ -1829,7 +1861,7 @@ def _dieu_bau_chu_tich(d, du, ct):
                  "Ngày hết hạn (nếu có): ", f"Chỗ ở hiện tại: {_dia_chi_nguoi(ct) or '……'}", "Chức vụ: Chủ tịch Hội đồng thành viên"):
         _doan(d, dong, sau=0)
     _doan(d, "", sau=4)
-    n = 2
+    n = n0 + 1
     cu = (ht.get("chu_so_huu") or "").strip()
     if cu and cu.upper() != ten_ct:
         bo = [x for x in tv.get("ht") or [] if x.get("bo")]
@@ -1867,18 +1899,19 @@ def soan_quyet_dinh(du, chu_ky=None):
     bau_ct = bool(ct_moi and (ct_moi.get("ho_ten") or "").strip() and bool(loai & {"chu_so_huu", "dai_dien"}) and not (loai & (CAN_QUYET_DINH - {"chu_so_huu", "dai_dien"})))      # chỉ đổi chủ/thành viên + người đại diện: Quyết định bầu Chủ tịch HĐTV (theo mẫu hồ sơ thực tế)
     dd_1tv = (not la_hdtv) and chu == "CHỦ SỞ HỮU" and "một thành viên" in (dn.get("loai_hinh") or "").lower() and "dai_dien" in loai \
         and not (loai & (CAN_QUYET_DINH - {"dai_dien"})) and ((du.get("dai_dien") or [{}])[0].get("ho_ten") or "").strip()
-    if bau_ct:
+    dd_hdtv = bool(la_hdtv and "dai_dien" in loai and (du.get("dai_dien") or [{}])[0].get("ho_ten") and not (loai & (CAN_QUYET_DINH - {"chu_so_huu", "dai_dien"})))      # HĐTV có đổi người đại diện: Quyết định "thay đổi người đại diện theo pháp luật" (Điều 43 NĐ 168/2025 — Phòng ĐKKD không chấp nhận Quyết định "bầu Chủ tịch HĐTV" thay cho loại này)
+    if bau_ct or dd_hdtv:
         d.paragraphs[-3].runs[0].text = loai_vb
-        d.paragraphs[-2].runs[0].text = "Về việc bầu Chủ tịch Hội đồng thành viên"
+        d.paragraphs[-2].runs[0].text = "Về việc thay đổi người đại diện theo pháp luật" if dd_hdtv else "Về việc bầu Chủ tịch Hội đồng thành viên"
     if la_hdtv:
         _doan(d, "- Căn cứ Luật Doanh nghiệp năm 2020 được sửa đổi, bổ sung năm 2025" + (" (Điều 55, Điều 56);" if bau_ct else ";"), can="deu", thut=True)
-        _doan(d, "- Căn cứ Nghị định số 168/2025/NĐ-CP ngày 30 tháng 6 năm 2025 của Chính phủ về đăng ký doanh nghiệp;", can="deu", thut=True)
+        _doan(d, "- Căn cứ Nghị định số 168/2025/NĐ-CP ngày 30 tháng 6 năm 2025 của Chính phủ về đăng ký doanh nghiệp" + (" (Điều 43);" if dd_hdtv else ";"), can="deu", thut=True)
     if not bau_ct:
         _doan(d, f"- Căn cứ Điều lệ {ten} đã được thông qua ngày {ht.get('ngay_dieu_le') or '……'}" + (";" if la_hdtv else "."), can="deu", thut=True)
     _doan(d, loai_vb, dam=True, can="giua", sau=10)
     loai_goc = loai
     if bau_ct:
-        so_dieu = _dieu_bau_chu_tich(d, du, ct_moi)
+        so_dieu = _dieu_bau_chu_tich(d, du, ct_moi, dd_dau=dd_hdtv)
         loai = set()                                    # các mục thay đổi đã nằm trong các Điều ở trên
     elif dd_1tv:
         so_dieu = _dieu_doi_dai_dien_1tv(d, du)
