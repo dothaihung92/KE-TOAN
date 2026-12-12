@@ -111,10 +111,10 @@ du9["uy_quyen"] = {"ho_ten": "Đỗ Thái Hưng"}
 z9 = zipfile.ZipFile(io.BytesIO(g.tao_ho_so(du9)[0]))
 n9 = z9.namelist()
 q9 = tat_ca(docx.Document(io.BytesIO(z9.read(next(n for n in n9 if n.startswith("Quyet_dinh"))))))
-assert "Về việc bầu Chủ tịch Hội đồng thành viên" in q9 and "(Điều 55, Điều 56)" in q9 and "Căn cứ Điều lệ" not in q9
-assert "Điều 1: Bầu Chủ tịch Hội đồng thành viên" in q9 and "☒ Căn cước công dân" in q9 and "☐ Chứng minh nhân dân" in q9 and "Ngày hết hạn (nếu có):" in q9
-assert "Điều 2: Bà BÙI THỊ THANH PHỤNG thôi giữ chức vụ Chủ tịch Hội đồng thành viên Công ty kể từ ngày 02/10/2026 do đã chuyển nhượng toàn bộ phần vốn góp tại Công ty." in q9, q9
-assert "Điều 3: Thay đổi người đại diện theo pháp luật của Công ty: bà BÙI THỊ THANH PHỤNG (chức danh Tổng Giám đốc) thôi làm người đại diện theo pháp luật; bà HÀ THỊ TRÚC MAI, chức danh Tổng giám đốc, là người đại diện theo pháp luật mới" in q9, q9
+assert "Về việc thay đổi người đại diện theo pháp luật" in q9 and "(Điều 55, Điều 56)" in q9 and "(Điều 43)" in q9 and "Căn cứ Điều lệ" not in q9      # đổi người đại diện: Quyết định THAY ĐỔI NGƯỜI ĐẠI DIỆN (Phòng ĐKKD không nhận Quyết định bầu Chủ tịch thay cho loại này)
+assert "Điều 1: Thay đổi người đại diện theo pháp luật của Công ty" in q9 and "Điều 2: Bầu Chủ tịch Hội đồng thành viên" in q9 and "☒ Căn cước công dân" in q9 and "☐ Chứng minh nhân dân" in q9 and "Ngày hết hạn (nếu có):" in q9
+assert "Điều 3: Bà BÙI THỊ THANH PHỤNG thôi giữ chức vụ Chủ tịch Hội đồng thành viên Công ty kể từ ngày 02/10/2026 do đã chuyển nhượng toàn bộ phần vốn góp tại Công ty." in q9, q9
+assert "Bà BÙI THỊ THANH PHỤNG (chức danh Tổng Giám đốc) thôi làm người đại diện theo pháp luật của Công ty" in q9 and "HÀ THỊ TRÚC MAI, chức danh" in q9, q9
 assert "Điều 4: Giao cho bà HÀ THỊ TRÚC MAI (Chủ tịch Hội đồng thành viên, người đại diện theo pháp luật)" in q9 and "Như Điều 5 (để thực hiện)" in q9 and "Điều 6: Quyết định này có hiệu lực" in q9
 t12_9 = tat_ca(docx.Document(io.BytesIO(z9.read(next(n for n in n9 if n.startswith("Mau12"))))))
 assert "Mẫu số 12" not in t12_9 and "(Dùng trong trường hợp" not in t12_9 and "Kê khai trong trường hợp có nhà đầu tư nước ngoài" not in t12_9 and "(Cơ quan đăng ký kinh doanh cấp tỉnh)" not in t12_9
@@ -126,7 +126,7 @@ du9b = copy.deepcopy(du9)
 du9b["loai"] = ["chu_so_huu", "dai_dien", "cshhl"]          # tick thêm chủ sở hữu hưởng lợi: vẫn là Quyết định bầu Chủ tịch HĐTV
 z9b = zipfile.ZipFile(io.BytesIO(g.tao_ho_so(du9b)[0]))
 q9b = tat_ca(docx.Document(io.BytesIO(z9b.read(next(n for n in z9b.namelist() if n.startswith("Quyet_dinh"))))))
-assert "Về việc bầu Chủ tịch Hội đồng thành viên" in q9b and "Điều 1: Bầu Chủ tịch Hội đồng thành viên" in q9b
+assert "Về việc thay đổi người đại diện theo pháp luật" in q9b and "Điều 2: Bầu Chủ tịch Hội đồng thành viên" in q9b
 t12b = tat_ca(docx.Document(io.BytesIO(z9b.read(next(n for n in z9b.namelist() if n.startswith("Mau12"))))))
 assert "ĐĂNG KÝ THAY ĐỔI THÀNH VIÊN CÔNG TY TNHH" in t12b and "THÀNH VIÊN HỢP DANH CÔNG TY HỢP DANH" not in t12b, t12b[:1500]
 print("PASS 9: Quyết định bầu Chủ tịch HĐTV, Mẫu 12 và Mẫu 13 gọn như bộ hồ sơ thực tế; người ký là Chủ tịch HĐTV có hiện họ tên.")
