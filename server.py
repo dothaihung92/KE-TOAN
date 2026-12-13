@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-12.574"
+APP_BUILD = "2026-12-13.575"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -13245,7 +13245,20 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
         f = tinh(base)["chi_phi_luong"]
         if f > 0:
             (du_bh if d["dong_bh"] else khong_bh).append((base, f))
-    if not du_bh and not khong_bh:
+    # "Đưa cả người không đóng BHXH": người có trong Danh Sách (đang làm trong tháng) nhưng CHƯA có Lương cơ bản/phụ cấp và không đóng BHXH vẫn LUÔN có trong bảng lương
+    # tháng đó như lao động làm KHÔNG đủ công (< 14 ngày, số ngày ngẫu nhiên, khấu trừ 10% nếu tới ngưỡng); đơn giá = Lương cơ bản THẤP NHẤT trong danh sách (không có thì 4.960.000).
+    bb_tv, rate_mac_dinh = [], 0
+    if du_ca_khong_bh:
+        duong = [_luong_chuan_dong_nhap(r)["luong_cb"] for r in pool]
+        duong = [x for x in duong if x and x > 0]
+        rate_mac_dinh = min(duong) if duong else 4960000
+        for r in pool:
+            d = _luong_chuan_dong_nhap(r)
+            if d["dong_bh"] or tinh(dict(d, ngay_cong=0, ngay_lam="", dong_bh=1, thuong_bh=0, thuong_t13=0, tang_ca=0))["chi_phi_luong"] > 0:
+                continue
+            base = dict(d, luong_cb=rate_mac_dinh, ngay_cong=0, ngay_lam="", dong_bh=0, thuong_bh=0, thuong_t13=0, tang_ca=0)
+            (khong_bh if full_cong else bb_tv).append((base, tinh(base)["chi_phi_luong"]))
+    if not du_bh and not khong_bh and not bb_tv:
         raise HTTPException(400, "Danh Sách Nhân Viên chưa có ai có lương (lương cơ bản/phụ cấp) để phân bổ")
     canh_bao = []
     con = int(muc_tieu)
@@ -13258,10 +13271,14 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
         for b, f in khong_bh:
             chon.append({"row": dict(b, dong_bh=0), "loai": "day_du"})
             con -= f
+        if khong_bh:
+            canh_bao.append("Có người làm đủ công nhưng CHƯA tick 'Đóng BHXH' — theo luật chỉ được miễn khi không lương từ 14 ngày làm việc trở lên trong tháng; "
+                            "hãy tick trong Danh Sách Nhân Viên nếu cần.")
         khong_bh = []
-        canh_bao.append("Có người làm đủ công nhưng CHƯA tick 'Đóng BHXH' — theo luật chỉ được miễn khi không lương từ 14 ngày làm việc trở lên trong tháng; "
-                        "hãy tick trong Danh Sách Nhân Viên nếu cần.")
-    ung_vien_3 = khong_bh + du_bh[i:]                          # người còn lại: làm < 14 ngày
+    ung_vien_3 = bb_tv + khong_bh + du_bh[i:]                  # người còn lại: làm < 14 ngày (bb_tv: người chưa có lương cơ bản — luôn có trong bảng lương, đứng đầu danh sách)
+    if bb_tv:
+        canh_bao.append(f"{len(bb_tv)} người chưa có Lương cơ bản trong Danh Sách Nhân Viên ({', '.join((b['ten'] or b['ma']) for b, _f in bb_tv[:6])}{'…' if len(bb_tv) > 6 else ''}) được tính như lao động "
+                        f"làm dưới 14 ngày/tháng (không BHXH), đơn giá theo Lương cơ bản thấp nhất trong danh sách ({int(rate_mac_dinh):,} đ/tháng). Nhập Lương cơ bản vào Danh Sách Nhân Viên nếu muốn mức khác.".replace(",", "."))
 
     chi_tc = float(ty_le_tang_ca or 0) >= 100.0           # "Bù bằng tăng ca" 100%: CHỈ bù bằng tăng ca (tối đa 40 giờ/người/tháng), KHÔNG dồn phần dư vào thưởng bán hàng
 
@@ -13337,7 +13354,7 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
     e_thang = (ts.get("cong_chuan") or {}).get(thang) or ts["ngay_cong_chuan"]
     ngay_toi_da = max(0, _luong_ngay_lam_toi_da_mien_bh(e_thang))       # công chuẩn 26 -> tối đa 12 ngày; công chuẩn 24 -> 10 ngày
 
-    def them_thoi_vu(ds, gioi_han_thue):
+    def them_thoi_vu(ds, gioi_han_thue, n_bb=0):
         """3. Thêm người làm < 14 ngày (không BHXH) với SỐ NGÀY NGẪU NHIÊN mỗi người một khác (vd 10 ngày, 3 ngày...),
         phần còn thiếu bù thưởng bán hàng + tăng ca CHIA CHO TẤT CẢ những người này (không dồn 1 người).
         gioi_han_thue=True: chỉ nhận nếu mỗi người giữ được thu nhập chịu thuế dưới ngưỡng khấu trừ 10% (không phát
@@ -13370,7 +13387,7 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
             dm = d_max(idx)
             suc_cs += k_pt(idx, dm)["chi_phi_luong"]
             suc_ct += k_pt(idx, dm)["chi_phi_luong"] + (cho_thue(idx, dm) or 0)
-            if suc_cs >= con * (1 - rho) and (not gioi_han_thue or suc_ct >= con):
+            if len(chon_k) >= min(n_bb, len(idxs)) and suc_cs >= con * (1 - rho) and (not gioi_han_thue or suc_ct >= con):
                 break
         if gioi_han_thue and suc_ct < con:
             return False                                     # không đủ sức chứa dưới ngưỡng thuế -> chế độ khác
@@ -13409,8 +13426,8 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
         con = 0
         return True
     if con > 0 and ung_vien_3:
-        if not them_thoi_vu(ung_vien_3, True):                # ưu tiên: mỗi người dưới ngưỡng thuế
-            if not them_thoi_vu(ung_vien_3, False):           # không đủ sức chứa -> chấp nhận khấu trừ 10%
+        if not them_thoi_vu(ung_vien_3, True, len(bb_tv)):    # ưu tiên: mỗi người dưới ngưỡng thuế
+            if not them_thoi_vu(ung_vien_3, False, len(bb_tv)):           # không đủ sức chứa -> chấp nhận khấu trừ 10%
                 pass
     if con > 0:                                                  # 4. hết người: chia đều ngẫu nhiên vào thưởng + tăng ca
         if chon:
