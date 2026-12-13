@@ -6036,7 +6036,7 @@ async function xhdXuat(kieu,xuatLai){
 }
 /* ----- BẢNG LƯƠNG - BHXH: DANH SÁCH NHÂN VIÊN ----- */
 const NV_HEADERS=['STT','Mã NV','Họ và tên','Ngày sinh','Địa chỉ hiện đang cư trú','CCCD',
-                   'Ngày cấp','Tháng/Năm vào làm','Đóng BHXH','Tháng/Năm nghỉ việc','Chức vụ','Thử việc từ','Thử việc đến','Part-time','Lương theo giờ','Lương Cơ bản',
+                   'Ngày cấp','Tháng/Năm vào làm','Đóng BHXH','Tháng/Năm nghỉ việc','Chức vụ','Thử việc từ','Thử việc đến','Part-time','Lương theo giờ','Khoán việc','Lương Cơ bản',
                    'PC Tiền cơm','PC Xăng xe','PC Điện thoại','PC Trang phục'];
 let nvHeader=NV_HEADERS.slice(), nvRows=[], nvChon=null, nvFilters={}, nvChucDanh=[], nvChucDanhThem=[];     // nvChucDanh: các chức danh của Hệ thống thang bảng lương (Chức vụ chỉ chọn trong danh sách này)
 let nvTuBl=null;      // {thang, ma, ten}: đang xem Danh Sách Nhân Viên từ Bảng Lương (bấm tên người lao động)
@@ -6911,12 +6911,12 @@ function nvThemCotThuViec(){
   nvFilters={};
 }
 // Cột "Part-time" (tick) + "Lương theo giờ": lao động làm việc KHÔNG TRỌN THỜI GIAN — Bảng Lương tính lương = giờ làm thực tế × lương giờ (không phụ cấp); có hợp đồng part-time riêng.
-function nvLaCotPt(h){return String(h).trim().toLowerCase()==='part-time'}
+function nvLaCotPt(h){const t=String(h).trim().toLowerCase();return t==='part-time'||t==='khoán việc'}      // cột tick: Part-time, Khoán việc (HĐ khoán việc: không BHXH, khấu trừ 10% TNCN)
 function nvThemCotPartTime(){
   const co=t=>nvHeader.some(x=>String(x).trim().toLowerCase()===t.toLowerCase());
-  ['Part-time','Lương theo giờ'].forEach(t=>{
+  ['Part-time','Lương theo giờ','Khoán việc'].forEach(t=>{
     if(co(t))return;
-    let vt=nvHeader.findIndex(x=>String(x).trim().toLowerCase()===(t==='Part-time'?'thử việc đến':'part-time'));
+    let vt=nvHeader.findIndex(x=>String(x).trim().toLowerCase()===(t==='Part-time'?'thử việc đến':t==='Khoán việc'?'lương theo giờ':'part-time'));
     if(vt<0)vt=nvHeader.findIndex(x=>String(x).trim().toLowerCase()==='lương cơ bản')-1;
     vt=vt>=0?vt+1:nvHeader.length;
     nvHeader.splice(vt,0,t);
@@ -8551,7 +8551,7 @@ function blDungChamCongIn(rows,nam,t,tuyChon){
   const ht=mau.map(x=>`<th class="${x.cn?'cn':''}">${BL_THU[x.thu]}</th>`).join('');
   const hd=mau.map(x=>`<th class="${x.cn?'cn':''}">${x.d}</th>`).join('');
   const than=rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${xkEsc(r.ten||r.ma||'')}</td>`+cc[i].ngay.map(x=>`<td class="c${x.cn?' cn':''}${x.dau==='L'?' le':''}${x.tc>0?' tc':''}">${blDauHienThi(x)}</td>`).join('')+
-    `<td class="c dam">${blDinhDang(cc[i].tong,1)}</td>${coTc?`<td class="c">${cc[i].gio>0?blSoGio(cc[i].gio):''}</td>`:''}<td class="gc">${r.thoi_vu?'Thời vụ (không BHXH)':''}${cc[i].suy?'Part-time *':(cc[i].pt?'Part-time':'')}</td></tr>`).join('');
+    `<td class="c dam">${blDinhDang(cc[i].tong,1)}</td>${coTc?`<td class="c">${cc[i].gio>0?blSoGio(cc[i].gio):''}</td>`:''}<td class="gc">${r.khoan_viec?'Khoán việc (khấu trừ 10%)':r.thoi_vu?'Thời vụ (không BHXH)':''}${cc[i].suy?'Part-time *':(cc[i].pt?'Part-time':'')}</td></tr>`).join('');
   const d1=`01/${mm}/${nam}`,d2=`${String(dim).padStart(2,'0')}/${mm}/${nam}`;
   const html=`${blKhungTren(tuyChon,`BẢNG CHẤM CÔNG THÁNG TỪ ${d1}  ĐẾN ${d2}`,`THÁNG ${mm} NĂM ${nam}`)}
     <table class="bang cham" style="width:${rong}px"><colgroup><col style="width:26px"><col style="width:156px">${mau.map(()=>`<col style="width:${wDay}px">`).join('')}<col style="width:44px">${coTc?'<col style="width:44px">':''}<col style="width:96px"></colgroup>

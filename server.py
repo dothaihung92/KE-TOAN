@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-13.575"
+APP_BUILD = "2026-12-13.576"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -12320,7 +12320,7 @@ _LUONG_THAM_SO_MAC_DINH = {
 _LUONG_CAC_TRUONG_NHAP = (
     "ma", "ten", "chuc_vu", "luong_cb", "ngay_cong", "ngay_lam", "tien_com", "muc_xang", "di_lai",
     "muc_dt", "trang_phuc", "thuong_bh", "thuong_t13", "tang_ca", "so_npt", "dong_bh", "thu_viec", "thue_tay", "ghi_chu",
-    "part_time", "luong_gio", "gio_lam", "gio_ngay")
+    "part_time", "luong_gio", "gio_lam", "gio_ngay", "khoan_viec")
 # Thuế TNCN theo Luật Thuế thu nhập cá nhân 2025 (áp dụng cho kỳ tính thuế từ 1/1/2026): giảm trừ bản thân 15.500.000, mỗi người
 # phụ thuộc 6.200.000 và biểu lũy tiến từng phần 5 bậc (đến 10tr 5%, đến 30tr 10%, đến 60tr 20%, đến 100tr 30%,
 # trên 100tr 35%). Khi tính lương từ tháng 1/2026 phần mềm tự áp dụng bộ này; năm 2025 trở về trước vẫn tính theo
@@ -12576,7 +12576,7 @@ def _luong_chuan_dong_nhap(r, ts=None):
             kq[k] = "" if v is None or str(v).strip() == "" else _luong_so(v)
         elif k == "dong_bh":
             kq[k] = _luong_co_dong_bh(r.get(k))
-        elif k == "part_time":      # tick Part-time: trống/thiếu = KHÔNG (khác dong_bh: trống = có)
+        elif k in ("part_time", "khoan_viec"):      # tick Part-time / Khoán việc: trống/thiếu = KHÔNG (khác dong_bh: trống = có)
             kq[k] = 1 if _nv_co_tick(r.get(k)) else 0
         elif k == "gio_lam":        # số giờ làm THỰC TẾ trong tháng của người part-time (trống = chưa nhập -> 0 giờ)
             v = r.get(k)
@@ -12618,7 +12618,8 @@ def _luong_tinh_dong(r, ts, thang=None):
     tien_com, trang_phuc, di_lai = tl(d["tien_com"]), tl(d["trang_phuc"]), tl(d["di_lai"])
     gio_tc = d["tang_ca"] / (d["luong_cb"] / e / 8.0 * ts["he_so_tang_ca"]) if (d["tang_ca"] and d["luong_cb"] and e) else 0.0
     # Chỉ lao động được TICK "Đóng BHXH" mới tính BH (phần công ty + phần người lao động); không tick -> 0.
-    co_bh = 1.0 if d["dong_bh"] else 0.0
+    khoan = bool(d.get("khoan_viec") and not pt)      # HỢP ĐỒNG KHOÁN VIỆC (dịch vụ): không đóng BHXH, khấu trừ 10% thuế TNCN trên khoản chi trả từ ngưỡng, không giảm trừ gia cảnh
+    co_bh = 0.0 if khoan else (1.0 if d["dong_bh"] else 0.0)
     bh_dn = {k: d["luong_cb"] * ts["bh_dn"][k] / 100.0 * co_bh for k in ("bhxh", "bhyt", "bhtn")}
     bh_nld = {k: d["luong_cb"] * ts["bh_nld"][k] / 100.0 * co_bh for k in ("bhxh", "bhyt", "bhtn")}
     tong_bh_nld = sum(bh_nld.values())
@@ -12633,7 +12634,7 @@ def _luong_tinh_dong(r, ts, thang=None):
     # Thử việc theo HĐ THỬ VIỆC RIÊNG: không thuộc diện BHXH bắt buộc; dưới 3 tháng (thu_viec=1) -> khấu trừ 10% như người không/ký hợp đồng dưới 3 tháng;
     # từ 3 tháng (thu_viec=2) -> tính lũy tiến như lao động thường.
     pt10 = bool(pt and not d["dong_bh"] and luong_pt > 0 and ts.get("pt_thue_10", True))      # part-time dưới ngưỡng BHXH: khấu trừ 10% mọi khoản chi trả
-    thoi_vu = ((not d["dong_bh"]) and (_luong_mien_bh_ngay(e, g) or d["thu_viec"] == 1) and not pt) or pt10
+    thoi_vu = ((not d["dong_bh"]) and (_luong_mien_bh_ngay(e, g) or d["thu_viec"] == 1) and not pt) or pt10 or khoan
     if thoi_vu:
         gt_npt = gt_ban_than = 0.0
         tn_tinh_thue = tong_chiu_thue
@@ -12662,7 +12663,8 @@ def _luong_tinh_dong(r, ts, thang=None):
         "giam_tru_ban_than": gt_ban_than, "tien_giam_tru_npt": gt_npt,
         "tn_tinh_thue": tn_tinh_thue, "thue_tncn": thue, "thue_tru_luong": thue_tru, "thue_da_chinh": thue_da_chinh,
         "thoi_vu": thoi_vu,                                           # không đóng BHXH + làm < 14 ngày: khấu trừ 10%
-        "canh_bao_bh": (not d["dong_bh"]) and not d["thu_viec"] and not pt and not _luong_mien_bh_ngay(e, g),   # không lương < 14 ngày làm việc mà không đóng BHXH
+        "khoan_viec": khoan,
+        "canh_bao_bh": (not d["dong_bh"]) and not d["thu_viec"] and not pt and not khoan and not _luong_mien_bh_ngay(e, g),   # không lương < 14 ngày làm việc mà không đóng BHXH
         "luong_pt": luong_pt, "pt_phai_dong_bh": pt_phai_dong,        # part-time đạt ngưỡng -> đã tự tính BHXH (phải ký/ghi nhận phụ lục, đăng ký tham gia)
     })
     kq["ngay_cong_hd"] = e      # giá trị đang dùng để tính (ô nhập giữ nguyên: 0/trống = theo lịch tháng)
@@ -13111,7 +13113,8 @@ def _luong_dong_tu_nhan_vien(header, rows, ngay_cong_chuan=0, nam=None, thang=No
             "tien_com": lay(r, "PC Tiền cơm"), "muc_xang": lay(r, "PC Xăng xe"),
             "muc_dt": lay(r, "PC Điện thoại"),
             "trang_phuc": lay(r, "PC Trang phục"), "ghi_chu": "CK",
-            "part_time": 1 if _nv_co_tick(lay(r, "Part-time")) else 0, "luong_gio": lay(r, "Lương theo giờ")}))
+            "part_time": 1 if _nv_co_tick(lay(r, "Part-time")) else 0, "luong_gio": lay(r, "Lương theo giờ"),
+            "khoan_viec": 1 if _nv_co_tick(lay(r, "Khoán việc")) else 0}))
         if npt and nam and thang:         # có danh sách người phụ thuộc -> số NPT giảm trừ theo danh sách ở tháng này
             kq[-1]["so_npt"] = float(_luong_so_npt_thang(npt, kq[-1]["ma"], kq[-1]["ten"], nam, thang))
     return kq
@@ -13150,7 +13153,7 @@ _LUONG_GIO_TANG_CA_TOI_DA = 40      # Bộ luật Lao động: tăng ca tối đ
 _LUONG_TRAN_PC_KHONG_THUE = {"tien_com": 730000.0, "trang_phuc": 5000000.0 / 12, "muc_dt": 1000000.0}
 
 
-def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, chon, canh_bao, tran_pc=None, dung_het=False, bat_buoc_bh=False, bat_buoc_ca_khong_bh=False):
+def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, chon, canh_bao, tran_pc=None, dung_het=False, bat_buoc_bh=False, bat_buoc_ca_khong_bh=False, kv=None):
     """Chế độ "làm full ngày công" của kế hoạch chi phí lương (xem _luong_ke_hoach_thang). Điền `chon` (danh sách {"row","loai"}), trả về số tiền
     còn thiếu (luôn 0: phần vượt được dồn vào thưởng + cảnh báo)."""
     tran = dict(_LUONG_TRAN_PC_KHONG_THUE)
@@ -13163,10 +13166,11 @@ def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, c
     tran = {k: v // 1000 * 1000 for k, v in tran.items()}          # mức trần tròn nghìn đồng (vd 416.000)
     khoa_pc = [k for k in ("tien_com", "trang_phuc", "muc_dt", "muc_xang") if k in tran]
     gt_bt = _luong_thue_ap_dung(ts, thang)["giam_tru_ban_than"]
-    ung = [(dict(b), f) for b, f in du_bh] + [(dict(b, dong_bh=0), f) for b, f in khong_bh]      # người được đóng BHXH đứng trước
+    kv = kv or []
+    ung = [(dict(b), f) for b, f in kv] + [(dict(b), f) for b, f in du_bh] + [(dict(b, dong_bh=0), f) for b, f in khong_bh]      # HĐ khoán việc (luôn có), rồi người được đóng BHXH
     tong_goc = suc_chua = 0.0
     info = []
-    n_bb = len(ung) if bat_buoc_ca_khong_bh else (len(du_bh) if bat_buoc_bh else 0)          # "luôn đưa đủ": người tick Đóng BHXH (và, nếu chọn, cả người có ngày vào làm nhưng KHÔNG đóng BHXH) PHẢI có trong bảng lương tháng, dù vượt mục tiêu
+    n_bb = len(kv) + (len(du_bh) + len(khong_bh) if bat_buoc_ca_khong_bh else (len(du_bh) if bat_buoc_bh else 0))          # "luôn đưa đủ": người tick Đóng BHXH (và, nếu chọn, cả người có ngày vào làm nhưng KHÔNG đóng BHXH) PHẢI có trong bảng lương tháng, dù vượt mục tiêu
     for idx, (row, f) in enumerate(ung):
         if idx >= n_bb and tong_goc + f > con:
             continue
@@ -13242,9 +13246,23 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
     for r in pool:
         d = _luong_chuan_dong_nhap(r)
         base = dict(d, ngay_cong=0, ngay_lam="", dong_bh=1, thuong_bh=0, thuong_t13=0, tang_ca=0)
+        if d.get("khoan_viec"):
+            continue                                               # người HĐ khoán việc: xử lý riêng bên dưới (luôn có trong bảng lương, khấu trừ 10%)
         f = tinh(base)["chi_phi_luong"]
         if f > 0:
             (du_bh if d["dong_bh"] else khong_bh).append((base, f))
+    kv = []
+    for r in pool:
+        d = _luong_chuan_dong_nhap(r)
+        if d.get("khoan_viec"):
+            base = dict(d, ngay_cong=0, ngay_lam="", dong_bh=0, thuong_bh=0, thuong_t13=0, tang_ca=0)
+            f = tinh(base)["chi_phi_luong"]
+            if f <= 0:
+                duong_kv = [_luong_chuan_dong_nhap(x)["luong_cb"] for x in pool]
+                duong_kv = [x for x in duong_kv if x and x > 0]
+                base["luong_cb"] = min(duong_kv) if duong_kv else 4960000
+                f = tinh(base)["chi_phi_luong"]
+            kv.append((base, f))
     # "Đưa cả người không đóng BHXH": người có trong Danh Sách (đang làm trong tháng) nhưng CHƯA có Lương cơ bản/phụ cấp và không đóng BHXH vẫn LUÔN có trong bảng lương
     # tháng đó như lao động làm KHÔNG đủ công (< 14 ngày, số ngày ngẫu nhiên, khấu trừ 10% nếu tới ngưỡng); đơn giá = Lương cơ bản THẤP NHẤT trong danh sách (không có thì 4.960.000).
     bb_tv, rate_mac_dinh = [], 0
@@ -13258,11 +13276,17 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
                 continue
             base = dict(d, luong_cb=rate_mac_dinh, ngay_cong=0, ngay_lam="", dong_bh=0, thuong_bh=0, thuong_t13=0, tang_ca=0)
             (khong_bh if full_cong else bb_tv).append((base, tinh(base)["chi_phi_luong"]))
-    if not du_bh and not khong_bh and not bb_tv:
+    if not du_bh and not khong_bh and not bb_tv and not kv:
         raise HTTPException(400, "Danh Sách Nhân Viên chưa có ai có lương (lương cơ bản/phụ cấp) để phân bổ")
     canh_bao = []
     con = int(muc_tieu)
     chon, i = [], 0
+    if kv and not full_cong:                                       # HĐ khoán việc: LUÔN có trong bảng lương mỗi tháng (đủ mức, không BHXH, khấu trừ 10%)
+        for b, f in kv:
+            chon.append({"row": dict(b), "loai": "day_du"})
+            con -= f
+    if kv:
+        canh_bao.append(f"{len(kv)} người ký HĐ khoán việc ({', '.join((b['ten'] or b['ma']) for b, _f in kv[:6])}{'…' if len(kv) > 6 else ''}): không đóng BHXH, khấu trừ 10% thuế TNCN trên khoản chi trả từ ngưỡng.")
     while not full_cong and i < len(du_bh) and (du_bhxh or du_bh[i][1] <= con):   # 1. được đóng BHXH, đủ công (du_bhxh: LUÔN đưa đủ mọi người có BHXH)
         chon.append({"row": dict(du_bh[i][0]), "loai": "day_du"})
         con -= du_bh[i][1]
@@ -13334,7 +13358,7 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
                 du -= them
         return phan
     if full_cong:
-        con = _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, chon, canh_bao, tran_pc, dung_het, bat_buoc_bh=du_bhxh, bat_buoc_ca_khong_bh=du_ca_khong_bh)
+        con = _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, chon, canh_bao, tran_pc, dung_het, bat_buoc_bh=du_bhxh, bat_buoc_ca_khong_bh=du_ca_khong_bh, kv=kv)
     vuot = 0
     if con < 0:      # chỉ xảy ra khi du_bhxh: lương đủ công của những người có BHXH đã lớn hơn mục tiêu của tháng -> giữ đủ họ trong bảng lương, tổng vượt mục tiêu + cảnh báo
         vuot = -int(con)
@@ -14311,7 +14335,7 @@ def _luong_xuat_excel(nam, ts, thang_nhap):
             e = d["ngay_cong"] or (ts.get("cong_chuan") or {}).get(t) or ts["ngay_cong_chuan"]
             g_lam = d["ngay_lam"] if d["ngay_lam"] != "" else e
             pt10 = bool(d["part_time"] and not d["dong_bh"] and d["luong_cb"] > 0 and ts.get("pt_thue_10", True))
-            thoi_vu = ((not d["dong_bh"]) and _luong_mien_bh_ngay(e, g_lam) and not d["part_time"]) or pt10
+            thoi_vu = ((not d["dong_bh"]) and _luong_mien_bh_ngay(e, g_lam) and not d["part_time"]) or pt10 or bool(d.get("khoan_viec") and not d["part_time"])
             ws[f"{L['ma']}{r}"] = d["ma"]
             ws[f"{L['ten']}{r}"] = d["ten"]
             ws[f"{L['chuc_vu']}{r}"] = d["chuc_vu"]
@@ -14726,7 +14750,7 @@ def _luong_xuat_excel_mau(nam, thang, tuy_chon):
                     gio_tong = ch.get("gio") or 0
                     ctc = ws.cell(rr, c_tc, gio_tong if gio_tong > 0 else None)
                     ctc.alignment, ctc.number_format = giua, "General"
-                ws.cell(rr, c_gc, "Part-time *" if ch.get("suy") else ("Part-time" if ch.get("pt") else ("Thời vụ (không BHXH)" if r.get("thoi_vu") else None))).alignment = trai
+                ws.cell(rr, c_gc, "Part-time *" if ch.get("suy") else ("Part-time" if ch.get("pt") else ("Khoán việc (khấu trừ 10%)" if r.get("khoan_viec") else "Thời vụ (không BHXH)" if r.get("thoi_vu") else None))).alignment = trai
                 for cc in range(c1, c2 + 1):
                     x = ws.cell(rr, cc)
                     x.border = vien
@@ -18352,7 +18376,7 @@ async def nhap_lieu_import_bang_ke(cid: int, request: Request, loai: str = "in")
 
 
 NV_HEADERS = ["STT", "Mã NV", "Họ và tên", "Ngày sinh", "Địa chỉ hiện đang cư trú", "CCCD",
-              "Ngày cấp", "Tháng/Năm vào làm", "Đóng BHXH", "Tháng/Năm nghỉ việc", "Chức vụ", "Thử việc từ", "Thử việc đến", "Part-time", "Lương theo giờ", "Lương Cơ bản",
+              "Ngày cấp", "Tháng/Năm vào làm", "Đóng BHXH", "Tháng/Năm nghỉ việc", "Chức vụ", "Thử việc từ", "Thử việc đến", "Part-time", "Lương theo giờ", "Khoán việc", "Lương Cơ bản",
               "PC Tiền cơm", "PC Xăng xe", "PC Điện thoại", "PC Trang phục"]
 
 # Từ khoá nhận diện cột nguồn (không dấu, thường) -> cột đích cố định NV_HEADERS.
@@ -18364,6 +18388,7 @@ _NV_TU_KHOA = [
     ("Thử việc đến", ["thu viec den", "ket thuc thu viec", "ngay ket thuc thu viec"]),
     ("Part-time", ["part-time", "part time", "parttime", "ban thoi gian", "khong tron thoi gian"]),
     ("Lương theo giờ", ["luong theo gio", "luong gio", "don gia gio"]),
+    ("Khoán việc", ["khoan viec", "hop dong khoan", "hd khoan"]),
     ("PC Tiền cơm", ["tien com", "phu cap com", "pc com"]),
     ("PC Xăng xe", ["xang xe", "phu cap xang", "pc xang"]),
     ("", ["phu cap chuc vu", "pc chuc vu"]),        # nuốt cột phụ cấp chức vụ của file nguồn (không đưa vào danh sách)
