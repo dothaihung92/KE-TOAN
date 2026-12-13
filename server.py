@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-13.576"
+APP_BUILD = "2026-12-13.577"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -12611,6 +12611,10 @@ def _luong_tinh_dong(r, ts, thang=None):
                  thuong_bh=0.0, thuong_t13=0.0,            # part-time: chỉ có lương theo giờ — không phụ cấp, không thưởng, không tăng ca
                  dong_bh=1 if pt_phai_dong else 0, thu_viec=0)
         e, g = 1.0, 1.0           # lương đã tính theo giờ: không chia theo ngày công
+    # HỢP ĐỒNG KHOÁN VIỆC (tick "Khoán việc"): KHÔNG phụ cấp nào cả, không đóng BHXH, không giảm trừ gia cảnh; thuế TNCN khấu trừ = 10% x thu nhập (lương + thưởng + tăng ca) — thực lãnh = thu nhập - thuế.
+    khoan = bool(d.get("khoan_viec") and not pt)
+    if khoan:
+        d = dict(d, tien_com=0.0, muc_xang=0.0, di_lai=0.0, muc_dt=0.0, trang_phuc=0.0, dong_bh=0, thu_viec=0)
     luong = tl(d["luong_cb"])
     # MỌI phụ cấp tính theo ngày đi làm: đủ công mới nhận đủ, nghỉ vài ngày thì phụ cấp giảm theo (mức/công chuẩn x ngày làm).
     xang = tl(d["muc_xang"])
@@ -12618,7 +12622,6 @@ def _luong_tinh_dong(r, ts, thang=None):
     tien_com, trang_phuc, di_lai = tl(d["tien_com"]), tl(d["trang_phuc"]), tl(d["di_lai"])
     gio_tc = d["tang_ca"] / (d["luong_cb"] / e / 8.0 * ts["he_so_tang_ca"]) if (d["tang_ca"] and d["luong_cb"] and e) else 0.0
     # Chỉ lao động được TICK "Đóng BHXH" mới tính BH (phần công ty + phần người lao động); không tick -> 0.
-    khoan = bool(d.get("khoan_viec") and not pt)      # HỢP ĐỒNG KHOÁN VIỆC (dịch vụ): không đóng BHXH, khấu trừ 10% thuế TNCN trên khoản chi trả từ ngưỡng, không giảm trừ gia cảnh
     co_bh = 0.0 if khoan else (1.0 if d["dong_bh"] else 0.0)
     bh_dn = {k: d["luong_cb"] * ts["bh_dn"][k] / 100.0 * co_bh for k in ("bhxh", "bhyt", "bhtn")}
     bh_nld = {k: d["luong_cb"] * ts["bh_nld"][k] / 100.0 * co_bh for k in ("bhxh", "bhyt", "bhtn")}
@@ -12638,7 +12641,7 @@ def _luong_tinh_dong(r, ts, thang=None):
     if thoi_vu:
         gt_npt = gt_ban_than = 0.0
         tn_tinh_thue = tong_chiu_thue
-        thue = _luong_lam_tron(tong_chiu_thue * 0.10) if (tong_chiu_thue >= ts.get("nguong_khau_tru_10", 2000000.0) or pt10) else 0
+        thue = _luong_lam_tron(tong_chiu_thue * 0.10) if (tong_chiu_thue >= ts.get("nguong_khau_tru_10", 2000000.0) or pt10 or khoan) else 0
     else:
         gt_npt = npt * tt["giam_tru_npt"]
         gt_ban_than = tt["giam_tru_ban_than"]
@@ -13174,7 +13177,7 @@ def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, c
     for idx, (row, f) in enumerate(ung):
         if idx >= n_bb and tong_goc + f > con:
             continue
-        caps = [int(max(0.0, tran[k] - row[k])) for k in khoa_pc]
+        caps = [0 if row.get("khoan_viec") else int(max(0.0, tran[k] - row[k])) for k in khoa_pc]      # HĐ khoán việc: không phụ cấp
         head = int(max(0.0, gt_bt - tinh(row)["tn_chiu_thue"] - 1))     # chỗ trống thu nhập chịu thuế (<= giảm trừ bản thân)
         chon.append({"row": row, "loai": "day_du"})
         info.append((caps, head))

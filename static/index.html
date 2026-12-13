@@ -7604,6 +7604,7 @@ const BL_COT=[
   {k:'thuong_bh',t:'Thưởng bán hàng',nhap:1,so:1,tong:1},
   {k:'thuong_t13',t:'Thưởng T13',nhap:1,so:1,tong:1},{k:'tang_ca',t:'Tăng ca (tiền)',nhap:1,so:1,tong:1},
   {k:'dong_bh',t:'Đóng BHXH (tick)',nhap:1,tick:1,w:70},
+  {k:'khoan_viec',t:'Khoán việc (tick)',nhap:1,tickKv:1,w:70},
   {k:'bhxh_dn',t:'DN chịu BHXH',so:1,tong:1},{k:'bhyt_dn',t:'DN chịu BHYT',so:1,tong:1},{k:'bhtn_dn',t:'DN chịu BHTN',so:1,tong:1},
   {k:'bhxh_nld',t:'Trừ BHXH',so:1,tong:1},{k:'bhyt_nld',t:'Trừ BHYT',so:1,tong:1},{k:'bhtn_nld',t:'Trừ BHTN',so:1,tong:1},
   {k:'tt_luong',t:'TT Lương (thực lãnh)',so:1,tong:1,dam:1},{k:'chi_phi_luong',t:'Chi phí lương',so:1,tong:1,dam:1},
@@ -7775,6 +7776,7 @@ function blVeBang(){
       if(Number(r.part_time)&&BL_PT_TRONG.includes(c.k))h+=`<td style="padding:4px 8px;border:1px solid #e3e3e3;background:#f1f1f1"></td>`;
       else if(c.tickCk)h+=`<td style="padding:4px 8px;border:1px solid #e3e3e3;background:#fbfff9;text-align:center"><input type="checkbox" ${blLaCk(v)?'checked':''} onchange="blDoiCk(${ri},this.checked)" title="Tick = người này nhận lương bằng chuyển khoản; bỏ tick = nhận tiền mặt" style="width:17px;height:17px;cursor:pointer"></td>`;
       else if(c.k==='ten'&&(r.ten||r.ma))h+=`<td data-r="${ri}" data-k="ten" onclick="blMoNvCuaNguoi(${ri})" title="Bấm để mở Danh Sách Nhân Viên (dòng của người này viền đỏ)" style="padding:4px 8px;border:1px solid #e3e3e3;background:#fbfff9;white-space:nowrap;cursor:pointer;${co(c,1)}">${noiDung} <span style="color:#1f6b4a;font-size:11px">▾</span></td>`;
+      else if(c.tickKv)h+=`<td style="padding:4px 8px;border:1px solid #e3e3e3;background:#fff4e8;text-align:center"><input type="checkbox" ${(Number(v)||v===true)?'checked':''} onchange="blDoiKv(${ri},this.checked)" title="Tick = hợp đồng khoán việc: KHÔNG phụ cấp, không BHXH; thuế TNCN khấu trừ = 10% × thu nhập, thực lãnh = thu nhập − thuế" style="width:17px;height:17px;cursor:pointer"></td>`;
       else if(c.tickPt)h+=`<td style="padding:4px 8px;border:1px solid #e3e3e3;background:#fff8ee;text-align:center"><input type="checkbox" ${Number(v)?'checked':''} onchange="blDoiPt(${ri},this.checked)" title="Tick = lao động part-time: lương = Giờ làm thực tế × Lương theo giờ, không phụ cấp; dưới ngưỡng thì không đóng BHXH, từ ngưỡng trở lên tự tính BHXH" style="width:17px;height:17px;cursor:pointer"></td>`;
       else if(c.tick)h+=`<td style="padding:4px 8px;border:1px solid #e3e3e3;background:#fbfff9;text-align:center"><input type="checkbox" ${(v===0||v==='0'||v===false)?'':'checked'} onchange="blDoiBH(${ri},this.checked)" title="Tick = có đóng BHXH/BHYT/BHTN; bỏ tick = không tính BH" style="width:17px;height:17px;cursor:pointer"></td>`;
       else if(c.tayThue){const tay=v!==''&&v!=null;h+=`<td contenteditable="true" data-r="${ri}" data-k="${c.k}" onblur="blSuaO(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" title="${tay?'Đã chỉnh tay — xóa số trong ô để tính tự động lại':'Tự tính — gõ số để tự chỉnh thuế TNCN của người này'}" style="padding:4px 8px;border:1px solid ${tay?'#93b4f0':'#e3e3e3'};background:${tay?'#eef4ff':'#fbfff9'};white-space:nowrap;text-align:right;font-weight:700;${tay?'color:#1d4ed8;':''}">${noiDung}${tay?' ✎':''}</td>`}
@@ -7864,7 +7866,7 @@ async function blTinhLai(t){
     const kq=await api('/api/bang-luong-tinh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tham_so:blTS,rows,nam:blNam,thang:t})});
     if(seq!==blSeq)return;               // có lần sửa mới hơn — bỏ kết quả cũ
     // dòng part-time: server trả lương/phụ cấp đã quy đổi theo giờ — giữ NGUYÊN các ô nhập gốc (để bỏ tick part-time lại vẫn đúng)
-    (kq.rows||[]).forEach((r,i)=>{const o=rows[i];if(o&&Number(r.part_time))['luong_cb','tien_com','muc_xang','di_lai','muc_dt','trang_phuc','tang_ca','thuong_bh','thuong_t13','dong_bh','thu_viec'].forEach(k=>{if(k in o)r[k]=o[k]})});
+    (kq.rows||[]).forEach((r,i)=>{const o=rows[i];if(o&&(Number(r.part_time)||Number(r.khoan_viec)))['luong_cb','tien_com','muc_xang','di_lai','muc_dt','trang_phuc','tang_ca','thuong_bh','thuong_t13','dong_bh','thu_viec'].forEach(k=>{if(k in o)r[k]=o[k]})});
     blDL[t]=blSapXepPartTime(kq.rows);blTS=kq.tham_so||blTS;      // người part-time xếp dưới cùng
     if(blThang===t)blVeBang();
   }catch(e){toast('Lỗi tính lương: '+e.message,'err')}
@@ -8030,6 +8032,10 @@ function blDoiPt(ri,co){
   const rows=blDL[blThang];if(!rows||!rows[ri])return;
   rows[ri].part_time=co?1:0;blBan=true;blVeInfo();blTinhLai(blThang);
 }
+function blDoiKv(ri,co){
+  const rows=blDL[blThang];if(!rows||!rows[ri])return;
+  rows[ri].khoan_viec=co?1:0;blBan=true;blVeInfo();blTinhLai(blThang);
+}
 function blDoiBH(ri,co){
   const rows=blDL[blThang];if(!rows||!rows[ri])return;
   rows[ri].dong_bh=co?1:0;blBan=true;blVeInfo();blTinhLai(blThang);
@@ -8178,7 +8184,7 @@ async function blNapNhanVien(){
       for(let i=co.length-1;i>=0;i--){if(daNghi.has((co[i].ma||co[i].ten||'').toString().trim().toLowerCase())){co.splice(i,1);bo++}}
     }
     // Nhân viên đã có trong tháng: cập nhật lại Lương cơ bản + các phụ cấp theo Danh Sách Nhân Viên (số liệu gốc lấy từ đó).
-    const truongNv=['chuc_vu','luong_cb','tien_com','muc_xang','muc_dt','trang_phuc'].concat(d.npt_co_ds?['so_npt']:[]);      // có danh sách người phụ thuộc -> số NPT theo danh sách
+    const truongNv=['chuc_vu','luong_cb','tien_com','muc_xang','muc_dt','trang_phuc','khoan_viec'].concat(d.npt_co_ds?['so_npt']:[]);      // có danh sách người phụ thuộc -> số NPT theo danh sách
     const cuaKey=new Map(co.map(r=>[(r.ma||r.ten||'').toString().trim().toLowerCase(),r]));
     d.rows.forEach(r=>{
       const key=(r.ma||r.ten||'').toString().trim().toLowerCase();
