@@ -7866,7 +7866,7 @@ async function blTinhLai(t){
     const kq=await api('/api/bang-luong-tinh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tham_so:blTS,rows,nam:blNam,thang:t})});
     if(seq!==blSeq)return;               // có lần sửa mới hơn — bỏ kết quả cũ
     // dòng part-time: server trả lương/phụ cấp đã quy đổi theo giờ — giữ NGUYÊN các ô nhập gốc (để bỏ tick part-time lại vẫn đúng)
-    (kq.rows||[]).forEach((r,i)=>{const o=rows[i];if(o&&(Number(r.part_time)||Number(r.khoan_viec)))['luong_cb','tien_com','muc_xang','di_lai','muc_dt','trang_phuc','tang_ca','thuong_bh','thuong_t13','dong_bh','thu_viec'].forEach(k=>{if(k in o)r[k]=o[k]})});
+    (kq.rows||[]).forEach((r,i)=>{const o=rows[i];if(o&&(Number(r.part_time)||Number(r.khoan_viec)))['luong_cb','tien_com','muc_xang','di_lai','muc_dt','trang_phuc','tang_ca','thuong_bh','thuong_t13','dong_bh','thu_viec'].forEach(k=>{if(k in o&&!(!Number(r.part_time)&&['tang_ca','thuong_bh','thuong_t13'].includes(k)))r[k]=o[k]})});      // khoán việc: thưởng bán hàng/T13/tăng ca về 0 (server), các mức phụ cấp giữ nguyên để bỏ tick còn đúng
     blDL[t]=blSapXepPartTime(kq.rows);blTS=kq.tham_so||blTS;      // người part-time xếp dưới cùng
     if(blThang===t)blVeBang();
   }catch(e){toast('Lỗi tính lương: '+e.message,'err')}

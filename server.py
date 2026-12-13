@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-13.577"
+APP_BUILD = "2026-12-13.578"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -12614,7 +12614,7 @@ def _luong_tinh_dong(r, ts, thang=None):
     # HỢP ĐỒNG KHOÁN VIỆC (tick "Khoán việc"): KHÔNG phụ cấp nào cả, không đóng BHXH, không giảm trừ gia cảnh; thuế TNCN khấu trừ = 10% x thu nhập (lương + thưởng + tăng ca) — thực lãnh = thu nhập - thuế.
     khoan = bool(d.get("khoan_viec") and not pt)
     if khoan:
-        d = dict(d, tien_com=0.0, muc_xang=0.0, di_lai=0.0, muc_dt=0.0, trang_phuc=0.0, dong_bh=0, thu_viec=0)
+        d = dict(d, tien_com=0.0, muc_xang=0.0, di_lai=0.0, muc_dt=0.0, trang_phuc=0.0, dong_bh=0, thu_viec=0, thuong_bh=0.0, thuong_t13=0.0, tang_ca=0.0)      # khoán việc: chỉ có tiền lương — không phụ cấp, thưởng bán hàng, thưởng T13, tăng ca
     luong = tl(d["luong_cb"])
     # MỌI phụ cấp tính theo ngày đi làm: đủ công mới nhận đủ, nghỉ vài ngày thì phụ cấp giảm theo (mức/công chuẩn x ngày làm).
     xang = tl(d["muc_xang"])
@@ -13178,7 +13178,7 @@ def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, c
         if idx >= n_bb and tong_goc + f > con:
             continue
         caps = [0 if row.get("khoan_viec") else int(max(0.0, tran[k] - row[k])) for k in khoa_pc]      # HĐ khoán việc: không phụ cấp
-        head = int(max(0.0, gt_bt - tinh(row)["tn_chiu_thue"] - 1))     # chỗ trống thu nhập chịu thuế (<= giảm trừ bản thân)
+        head = 0 if row.get("khoan_viec") else int(max(0.0, gt_bt - tinh(row)["tn_chiu_thue"] - 1))     # chỗ trống thu nhập chịu thuế (<= giảm trừ bản thân); HĐ khoán việc: không thưởng/tăng ca
         chon.append({"row": row, "loai": "day_du"})
         info.append((caps, head))
         tong_goc += f
@@ -13210,8 +13210,12 @@ def _luong_ke_hoach_full_cong(du_bh, khong_bh, con, tinh, ts, thang, chia, bu, c
             for c, a in zip(chon, chia(x_bt, heads)):
                 bu(c, a)
                 con -= a
+    nh_c = [c for c in chon if not c["row"].get("khoan_viec")]
+    if con > 0 and not nh_c:
+        canh_bao.append(f"Tháng {int(thang)}: chỉ có người HĐ khoán việc (không thưởng/tăng ca) nên còn THIẾU {con:,.0f} đ so với mục tiêu.".replace(",", "."))
+        con = 0
     if con > 0:                                                   # (c) hết sức chứa: dồn vượt ngưỡng + cảnh báo
-        for c, a in zip(chon, chia(con, [None] * len(chon))):
+        for c, a in zip(nh_c, chia(con, [None] * len(nh_c))):
             bu(c, a)
         so_thieu = f"{con:,.0f}".replace(",", ".")
         canh_bao.append(f"Tháng {int(thang)}: {len(chon)} người chưa đủ sức chứa — còn {so_thieu} đ phải dồn vào thưởng/tăng ca, vượt ngưỡng chịu thuế "
@@ -13307,6 +13311,8 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
         canh_bao.append(f"{len(bb_tv)} người chưa có Lương cơ bản trong Danh Sách Nhân Viên ({', '.join((b['ten'] or b['ma']) for b, _f in bb_tv[:6])}{'…' if len(bb_tv) > 6 else ''}) được tính như lao động "
                         f"làm dưới 14 ngày/tháng (không BHXH), đơn giá theo Lương cơ bản thấp nhất trong danh sách ({int(rate_mac_dinh):,} đ/tháng). Nhập Lương cơ bản vào Danh Sách Nhân Viên nếu muốn mức khác.".replace(",", "."))
 
+    def nhan():
+        return [c for c in chon if not c["row"].get("khoan_viec")]      # người nhận phần bù (thưởng bán hàng/tăng ca): trừ HĐ khoán việc
     chi_tc = float(ty_le_tang_ca or 0) >= 100.0           # "Bù bằng tăng ca" 100%: CHỈ bù bằng tăng ca (tối đa 40 giờ/người/tháng), KHÔNG dồn phần dư vào thưởng bán hàng
 
     def tc_room(row):
@@ -13316,8 +13322,8 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
     def bu(c, so_tien):
         """Cộng `so_tien` vào tăng ca (tối đa 40 giờ) + thưởng bán hàng của người c; tỷ lệ tăng ca mỗi người một khác.
         Tỷ lệ 100%: chỉ cộng tăng ca trong phạm vi 40 giờ, phần không bù được bị bỏ (cuối tháng báo còn thiếu)."""
-        if so_tien <= 0:
-            return
+        if so_tien <= 0 or c["row"].get("khoan_viec"):
+            return                                                # HĐ khoán việc: không thưởng bán hàng / tăng ca
         row = c["row"]
         if chi_tc:
             row["tang_ca"] += min(int(so_tien), tc_room(row))
@@ -13369,12 +13375,12 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
         canh_bao.append(f"Tháng {int(thang)}: mục tiêu {int(muc_tieu):,} đ thấp hơn lương đủ công của {n_bh} người có tick Đóng BHXH — đã đưa ĐỦ họ vào bảng lương nên chi phí lương tháng này "
                         f"VƯỢT mục tiêu {vuot:,} đ. Tăng tổng chi phí lương, hoặc bỏ tick “Luôn đưa đủ người có BHXH” nếu muốn phần mềm chọn bớt người.".replace(",", "."))
         con = 0
-    if chon and con > 0:                                          # 2. bù trong ngưỡng không phải nộp thuế
-        cho_trong = [max(0.0, -tinh(c["row"])["tn_tinh_thue"]) for c in chon]
+    if nhan() and con > 0:                                        # 2. bù trong ngưỡng không phải nộp thuế
+        cho_trong = [max(0.0, -tinh(c["row"])["tn_tinh_thue"]) for c in nhan()]
         x = int(min(con, sum(cho_trong)))
         if x > 0:
             phan = chia(x, cho_trong)
-            for c, a in zip(chon, phan):
+            for c, a in zip(nhan(), phan):
                 bu(c, a)
             con -= sum(phan)
     nguong = ts.get("nguong_khau_tru_10", 2000000.0)
@@ -13457,8 +13463,11 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
             if not them_thoi_vu(ung_vien_3, False, len(bb_tv)):           # không đủ sức chứa -> chấp nhận khấu trừ 10%
                 pass
     if con > 0:                                                  # 4. hết người: chia đều ngẫu nhiên vào thưởng + tăng ca
-        if chon:
-            for c, a in zip(chon, chia(con, [None] * len(chon))):
+        if chon and not nhan():                                   # chỉ có người HĐ khoán việc: không có ai nhận thưởng/tăng ca
+            canh_bao.append(f"Tháng {int(thang)}: chỉ có người HĐ khoán việc (không thưởng/tăng ca) nên còn THIẾU {con:,.0f} đ so với mục tiêu — thêm nhân viên khác vào Danh Sách Nhân Viên.".replace(",", "."))
+            con = 0
+        elif chon:
+            for c, a in zip(nhan(), chia(con, [None] * len(nhan()))):
                 bu(c, a)
             canh_bao.append(f"Tháng {int(thang)}: Danh Sách Nhân Viên không đủ người — còn {con:,.0f} đ phải bù thêm vào thưởng/"
                             "tăng ca của những người đang làm, vượt ngưỡng nộp thuế TNCN. "
@@ -13468,13 +13477,13 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
             raise HTTPException(400, f"Tháng {int(thang)}: mục tiêu {int(muc_tieu):,} đ nhỏ hơn cả 1 ngày công của nhân viên rẻ nhất".replace(",", "."))
     # khớp CHÍNH XÁC tổng (chi_phí từng dòng đã làm tròn): dồn chênh lệch vài đồng vào thưởng bán hàng
     # (tỷ lệ tăng ca 100%: chênh lệch chỉ được điều chỉnh bằng TĂNG CA trong phạm vi 40 giờ; còn thiếu thì báo, không dồn vào thưởng)
-    for _ in range(0 if vuot else 3):
+    for _ in range(0 if (vuot or not nhan()) else 3):
         tong = sum(tinh(c["row"])["chi_phi_luong"] for c in chon)
         lech = int(muc_tieu) - tong
         if lech == 0:
             break
         if chi_tc:
-            for c in reversed(chon):
+            for c in reversed(nhan()):
                 if lech > 0:
                     them = min(lech, tc_room(c["row"]))
                 else:
@@ -13485,7 +13494,7 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
                 if lech == 0:
                     break
             continue
-        cuoi = next((c for c in reversed(chon) if c["row"]["thuong_bh"] or c["row"]["tang_ca"]), chon[-1])
+        cuoi = next((c for c in reversed(nhan()) if c["row"]["thuong_bh"] or c["row"]["tang_ca"]), nhan()[-1])
         cuoi["row"]["thuong_bh"] += lech
     if chi_tc and not vuot:
         thieu = int(muc_tieu) - sum(tinh(c["row"])["chi_phi_luong"] for c in chon)
