@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-15.579"
+APP_BUILD = "2026-12-15.580"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -13373,9 +13373,9 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
     vuot = 0
     if con < 0:      # chỉ xảy ra khi du_bhxh: lương đủ công của những người có BHXH đã lớn hơn mục tiêu của tháng -> giữ đủ họ trong bảng lương, tổng vượt mục tiêu + cảnh báo
         vuot = -int(con)
-        n_bh = sum(1 for c in chon if c["row"].get("dong_bh"))
-        canh_bao.append(f"Tháng {int(thang)}: mục tiêu {int(muc_tieu):,} đ thấp hơn lương đủ công của {n_bh} người có tick Đóng BHXH — đã đưa ĐỦ họ vào bảng lương nên chi phí lương tháng này "
-                        f"VƯỢT mục tiêu {vuot:,} đ. Tăng tổng chi phí lương, hoặc bỏ tick “Luôn đưa đủ người có BHXH” nếu muốn phần mềm chọn bớt người.".replace(",", "."))
+        n_bh = len(chon)
+        canh_bao.append(f"Tháng {int(thang)}: mục tiêu {int(muc_tieu):,} đ thấp hơn lương đủ công của {n_bh} người BẮT BUỘC có trong bảng lương (người tick Đóng BHXH, người khoán việc, hoặc mọi người nếu tick “Đưa cả người không đóng BHXH”) — "
+                        f"đã đưa ĐỦ họ vào nên chi phí lương tháng này VƯỢT mục tiêu {vuot:,} đ. Tăng tổng chi phí lương, hoặc bỏ tick “Luôn đưa đủ người có BHXH” / “Đưa cả người không đóng BHXH” để phần mềm chọn bớt người hoặc cho làm ít ngày.".replace(",", "."))
         con = 0
     if nhan() and con > 0:                                        # 2. bù trong ngưỡng không phải nộp thuế
         cho_trong = [max(0.0, -tinh(c["row"])["tn_tinh_thue"]) for c in nhan()]
