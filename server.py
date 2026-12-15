@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-13.578"
+APP_BUILD = "2026-12-15.579"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -13267,16 +13267,18 @@ def _luong_ke_hoach_thang(pool, muc_tieu, ts, thang, ty_le_tang_ca=50.0, rng=Non
             if f <= 0:
                 duong_kv = [_luong_chuan_dong_nhap(x)["luong_cb"] for x in pool]
                 duong_kv = [x for x in duong_kv if x and x > 0]
-                base["luong_cb"] = min(duong_kv) if duong_kv else 4960000
+                base["luong_cb"] = min(duong_kv) if duong_kv else (ts.get("_luong_toi_thieu") or 4960000)
                 f = tinh(base)["chi_phi_luong"]
             kv.append((base, f))
     # "Đưa cả người không đóng BHXH": người có trong Danh Sách (đang làm trong tháng) nhưng CHƯA có Lương cơ bản/phụ cấp và không đóng BHXH vẫn LUÔN có trong bảng lương
-    # tháng đó như lao động làm KHÔNG đủ công (< 14 ngày, số ngày ngẫu nhiên, khấu trừ 10% nếu tới ngưỡng); đơn giá = Lương cơ bản THẤP NHẤT trong danh sách (không có thì 4.960.000).
+    # tháng đó như lao động làm KHÔNG đủ công (< 14 ngày, số ngày ngẫu nhiên, khấu trừ 10% nếu tới ngưỡng); đơn giá = Lương cơ bản THẤP NHẤT trong danh sách (không có thì lương tối thiểu vùng I của năm).
     bb_tv, rate_mac_dinh = [], 0
+    if not (du_bh or khong_bh or kv):          # cả danh sách chưa ai có Lương cơ bản/phụ cấp (và không BHXH): vẫn đưa họ vào bảng lương thay vì báo lỗi
+        du_ca_khong_bh = True
     if du_ca_khong_bh:
         duong = [_luong_chuan_dong_nhap(r)["luong_cb"] for r in pool]
         duong = [x for x in duong if x and x > 0]
-        rate_mac_dinh = min(duong) if duong else 4960000
+        rate_mac_dinh = min(duong) if duong else (ts.get("_luong_toi_thieu") or 4960000)      # chưa ai có lương: lương tối thiểu vùng I của năm
         for r in pool:
             d = _luong_chuan_dong_nhap(r)
             if d["dong_bh"] or tinh(dict(d, ngay_cong=0, ngay_lam="", dong_bh=1, thuong_bh=0, thuong_t13=0, tang_ca=0))["chi_phi_luong"] > 0:
@@ -13975,7 +13977,7 @@ def _luong_ke_hoach(pool, nam, tu_thang, den_thang, muc_tieu, ts, ty_le_tang_ca=
             ck[t] = int(_luong_lam_tron(_luong_so(v)))
     if muc_tieu <= 0 and not ck:
         raise HTTPException(400, "Hãy nhập tổng chi phí lương lớn hơn 0 (hoặc import file thanh toán lương chuyển khoản)")
-    ts = _luong_chuan_tham_so(ts, nam)
+    ts = dict(_luong_chuan_tham_so(ts, nam), _luong_toi_thieu=vbld.luong_toi_thieu_vung(nam, 1))      # lương tối thiểu vùng I của năm: đơn giá mặc định cho người chưa có Lương cơ bản
     thang_kq, tom, canh_bao, nguoi, ck_kq = {}, {"day_du": 0, "thoi_vu": 0}, [], set(), {}
     tong_chi_phi = tong_thue = 0
 
@@ -14076,7 +14078,7 @@ def _luong_ke_hoach(pool, nam, tu_thang, den_thang, muc_tieu, ts, ty_le_tang_ca=
             raise HTTPException(400, f"Các tháng khác trong năm đã có {int(da_co_ngoai):,} đ, đã đạt/vượt mục tiêu {muc_tieu:,} đ".replace(",", "."))
     if thang_tu_do and callable(pool):
         # Tháng chưa có ai vào làm (Danh Sách NV: tháng thử việc/vào làm sau tháng đó) -> không lập bảng lương tháng đó; mục tiêu chia cho các tháng còn lại.
-        trong = [t for t in thang_tu_do if not any(_luong_so(r.get("luong_cb")) > 0 for r in (pool(t) or []))]
+        trong = [t for t in thang_tu_do if not (pool(t) or [])]
         if trong:
             thang_tu_do = [t for t in thang_tu_do if t not in trong]
             canh_bao.append("Tháng " + ", ".join(str(int(t)) for t in trong) + ": chưa có nhân viên vào làm (theo Thử việc từ / Tháng/Năm vào làm) — không lập bảng lương tháng này.")
