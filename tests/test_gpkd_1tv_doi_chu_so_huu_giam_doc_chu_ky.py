@@ -55,6 +55,11 @@ print("PASS 5: Hợp đồng chuyển nhượng có chữ ký các bên.")
 dd, bb = doc("Mau13_")
 assert n_anh(bb) >= 1 and "TRẦN THỊ MỚI" in "\n".join(c.text for tb in dd.tables for r in tb.rows for c in r.cells) + "\n".join(p.text for p in dd.paragraphs)
 print("PASS 6: Mẫu 13 do người mới ký (có ảnh).")
+# dòng "Số định danh cá nhân của Chủ tịch … (chỉ kê khai khi ủy quyền)": số của chủ sở hữu MỚI, không phải chủ cũ
+t13 = "\n".join(p.text for p in dd.paragraphs) + "\n".join(c.text for tb in dd.tables for r in tb.rows for c in r.cells)
+assert g._cccd_chu_tich(du) == "079222222222"
+assert "079222222222" in t13 and "079111111111" not in t13, t13[:1500]
+print("PASS 6a: Mẫu 13 — số định danh của Chủ tịch công ty là của chủ sở hữu MỚI.")
 # Mẫu 10: CHỦ MỚI ký (có ảnh); Quyết định: CHỦ CŨ ký (theo Thông báo sửa đổi, bổ sung của Phòng ĐKKD)
 d10, b10 = doc("Mau10_")
 c10 = "\n".join(c.text for tb in d10.tables for r in tb.rows for c in r.cells if "NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT/" in c.text)

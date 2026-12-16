@@ -526,6 +526,9 @@ def _cccd_chu_tich(du):
     ct = _tra_khoa_nguoi(du.get("thanh_vien"), du.get("chu_tich_moi")) if du.get("chu_tich_moi") else None
     if ct and (ct.get("cccd") or "").strip():
         return ct["cccd"].strip()
+    moi1 = _chu_so_huu_moi_1tv(du)          # TNHH 1TV đổi chủ sở hữu: Chủ tịch công ty = chủ sở hữu MỚI (không phải chủ cũ)
+    if moi1 and (moi1.get("cccd") or "").strip():
+        return moi1["cccd"].strip()
     ht = du.get("hien_tai") or {}
     if (ht.get("chu_so_huu_cccd") or "").strip():
         return ht["chu_so_huu_cccd"].strip()
