@@ -62,6 +62,8 @@ FILES = [
     "static/doi_chieu_ngan_hang.html",
     "templates/htkk_01gtgt_template.xml",
     "templates/htkk_05tncn_template.xml",
+    "templates/htkk_01gtgt_tt89_template.xml",      # mẫu 01/GTGT Thông tư 89/2026 (từ kỳ Q4/2026)
+    "templates/htkk_05tncn_tt89_template.xml",      # mẫu 05/KK-TNCN Thông tư 89/2026 (từ kỳ Q4/2026)
     "templates/cqt_catalogue.txt",
     "templates/cqt_dia_ban.txt",
     "license_core.py",

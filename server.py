@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-17.582"
+APP_BUILD = "2026-12-17.583"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -43244,6 +43244,29 @@ def export_htkk(cid: int, response: Response, ky: str = "", nguoi_ky: str = "", 
         raise HTTPException(500, f"Lỗi kết xuất XML GTGT: {type(e).__name__}: {str(e)[:200]}")
 
 
+NGAY_AP_DUNG_TT89 = datetime.date(2026, 10, 1)      # Thông tư 89/2026/TT-BTC: tờ khai 01/GTGT, 05/KK-TNCN mẫu mới từ kỳ Q4/2026 (tháng 10/2026); kỳ trước vẫn mẫu TT80/2021
+
+
+def _dung_mau_tt89(ngay_bat_dau_ky):
+    """Kỳ kê khai bắt đầu từ 01/10/2026 (Q4/2026, tháng 10/2026 trở đi) -> dùng mẫu XML TT89/2026; trước đó -> mẫu TT80/2021."""
+    d = ngay_bat_dau_ky
+    if isinstance(d, str):
+        try:
+            d = datetime.datetime.strptime(d.strip(), "%d/%m/%Y").date()
+        except Exception:
+            return False
+    return bool(d and d >= NGAY_AP_DUNG_TT89)
+
+
+def _ghi_nnt_tt89(xml, set_tag, esc, ma_cqt, ten_cqt):
+    """Khối <NNT> mẫu TT89: phường/xã (mã + tên CQT nơi nộp như tờ khai 05/KK-TNCN cũ), tỉnh = 3 số đầu mã CQT, tên tỉnh suy từ tên CQT
+    — không để sót giá trị của công ty mẫu dùng tạo template."""
+    for tag, v in (("tenXaNNT", ten_cqt), ("maXaNNT", ma_cqt), ("maTinhNNT", str(ma_cqt or "")[:3]),
+                   ("tenTinhNNT", _luong_tinh_tu_ten_cqt(ten_cqt) if ten_cqt else "")):
+        xml = set_tag(xml, tag, esc(v))
+    return xml
+
+
 def _export_htkk_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str = "", den: str = "",
                 luu_ket_xuat: int = 0, mo_file: int = 1):
     """
@@ -43481,7 +43504,8 @@ def _export_htkk_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str = "", 
 
     # ===== DÙNG TEMPLATE XML THẬT, chỉ thay giá trị các thẻ (giữ nguyên cấu trúc) =====
     import re as _re
-    tpl_path = os.path.join(BASE_DIR, "templates", "htkk_01gtgt_template.xml")
+    tt89 = _dung_mau_tt89(d_tu)            # kỳ từ Q4/2026 (tháng 10/2026): mẫu XML TT89/2026 (maTKhai 2032, thêm các thẻ _Cqt/_Ghichu, ct32b, ct34a)
+    tpl_path = os.path.join(BASE_DIR, "templates", "htkk_01gtgt_tt89_template.xml" if tt89 else "htkk_01gtgt_template.xml")
     with open(tpl_path, encoding="utf-8-sig") as f:
         xml = f.read()
 
@@ -43531,6 +43555,8 @@ def _export_htkk_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str = "", 
         xml = set_tag(xml, "tenCQTNoiNop", esc(ten_cqt))
     else:
         canh_bao_cqt.append("tên CQT nơi nộp")
+    if tt89:
+        xml = _ghi_nnt_tt89(xml, set_tag, esc, ma_cqt, ten_cqt)
     if nguoi_ky:
         xml = set_tag(xml, "nguoiKy", esc(nguoi_ky))
         xml = set_tag(xml, "ngayKy", datetime.date.today().isoformat())
@@ -43690,7 +43716,7 @@ def _export_htkk_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str = "", 
     mst_file = str(comp["mst"] or "").strip()
     if len(mst_file) == 10:
         mst_file = mst_file + "000"
-    fname = f"{mst_file}-01_GTGT_TT80-{ky_fname}-L00.xml"
+    fname = f"{mst_file}-01_GTGT_{'TT89' if tt89 else 'TT80'}-{ky_fname}-L00.xml"
     path = os.path.join(DOWNLOAD_DIR, fname)
     with open(path, "w", encoding="utf-8") as f:
         f.write("\ufeff" + xml)
@@ -43893,7 +43919,8 @@ def _export_htkk_tncn_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str =
             except Exception:
                 pass
 
-    tpl_path = os.path.join(BASE_DIR, "templates", "htkk_05tncn_template.xml")
+    tt89 = _dung_mau_tt89(tu_ngay_kkhai)     # kỳ từ Q4/2026: mẫu XML TT89/2026 (maTKhai 2036, chỉ tiêu ct14–ct45)
+    tpl_path = os.path.join(BASE_DIR, "templates", "htkk_05tncn_tt89_template.xml" if tt89 else "htkk_05tncn_template.xml")
     with open(tpl_path, encoding="utf-8-sig") as f:
         xml = f.read()
 
@@ -43943,10 +43970,13 @@ def _export_htkk_tncn_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str =
     # thêm trường khai báo riêng cho phường/xã, mà dùng LUÔN mã/tên CQT nơi
     # nộp đã khai báo sẵn (cùng 1 nơi với maCQTNoiNop/tenCQTNoiNop ở trên)
     # để tránh còn sót giá trị mẫu sai của công ty khác.
-    if ma_cqt:
-        xml = set_tag(xml, "maXaNNT", esc(ma_cqt))
-    if ten_cqt:
-        xml = set_tag(xml, "tenXaNNT", esc(ten_cqt))
+    if tt89:
+        xml = _ghi_nnt_tt89(xml, set_tag, esc, ma_cqt, ten_cqt)
+    else:
+        if ma_cqt:
+            xml = set_tag(xml, "maXaNNT", esc(ma_cqt))
+        if ten_cqt:
+            xml = set_tag(xml, "tenXaNNT", esc(ten_cqt))
     if nguoi_ky:
         xml = set_tag(xml, "nguoiKy", esc(nguoi_ky))
         xml = set_tag(xml, "ngayKy", homnay.isoformat())
@@ -43954,6 +43984,12 @@ def _export_htkk_tncn_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str =
     # Số liệu lấy từ BẢNG LƯƠNG ĐÃ LƯU của các tháng trong kỳ; kỳ không có
     # dòng lương nào có thu nhập -> tờ khai "không phát sinh" (mọi chỉ tiêu = 0).
     ct_luong, ghi_chu_luong = _tncn_05kk_tu_bang_luong(cid, tu_ngay_kkhai, den_ngay_kkhai)
+    if tt89 and ct_luong:
+        # Mẫu 05/KK-TNCN TT89 đánh số chỉ tiêu MỚI (ct14–ct45) — chưa có bảng đối chiếu chỉ tiêu nên KHÔNG đoán: kỳ có phát sinh lương thì dừng,
+        # tránh khai sai số liệu; kỳ không phát sinh vẫn xuất đúng mẫu mới (mọi chỉ tiêu = 0).
+        raise HTTPException(400, "Kỳ từ Q4/2026 dùng mẫu 05/KK-TNCN theo Thông tư 89/2026 (chỉ tiêu đánh số lại ct14–ct45). Phần mềm chưa có "
+                                 "bảng đối chiếu chỉ tiêu mới nên chưa kết xuất được kỳ CÓ phát sinh lương — tránh khai sai. Hãy lập tờ khai trên HTKK, "
+                                 "hoặc gửi mẫu tờ khai TT89 có số liệu để cập nhật phần mềm.")
     for tag in ("ct15", "ct16", "ct17", "ct18", "ct19", "ct20", "ct21", "ct22",
                 "ct23", "ct24", "ct25", "ct25_1", "ct26", "ct27", "ct28",
                 "ct29", "ct30", "ct31", "ct32"):
@@ -43966,7 +44002,7 @@ def _export_htkk_tncn_impl(cid: int, ky: str = "", nguoi_ky: str = "", tu: str =
     mst_file = str(comp["mst"] or "").strip()
     if len(mst_file) == 10:
         mst_file = mst_file + "000"
-    fname = f"{mst_file}-05_KK_TNCN_TT80-{ky_fname}-L00.xml"
+    fname = f"{mst_file}-05_KK_TNCN_{'TT89' if tt89 else 'TT80'}-{ky_fname}-L00.xml"
     path = os.path.join(DOWNLOAD_DIR, fname)
     with open(path, "w", encoding="utf-8") as f:
         f.write("﻿" + xml)

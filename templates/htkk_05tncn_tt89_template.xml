@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HSoThueDTu xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue">
+  <HSoKhaiThue id="ID_1">
+    <TTinChung>
+      <TTinDVu>
+        <maDVu>HTKK</maDVu>
+        <tenDVu>HỖ TRỢ KÊ KHAI THUẾ</tenDVu>
+        <pbanDVu>5.8.6</pbanDVu>
+        <ttinNhaCCapDVu>90A5C6932CAAE58DC6137FB60627045E</ttinNhaCCapDVu>
+      </TTinDVu>
+      <TTinTKhaiThue>
+        <TKhaiThue>
+          <maTKhai>2036</maTKhai>
+          <tenTKhai>TK khấu trừ thuế thu nhập cá nhân Mẫu 05/KK-TNCN (TT89/2026)</tenTKhai>
+          <moTaBMau>(Kèm theo Thông tư số 89/2026/TT-BTC ngày 30 tháng 6 năm 2026 của Bộ trưởng Bộ Tài chính)</moTaBMau>
+          <pbanTKhaiXML>3.0.9</pbanTKhaiXML>
+          <loaiTKhai>C</loaiTKhai>
+          <soLan>0</soLan>
+          <KyKKhaiThue>
+            <kieuKy>Q</kieuKy>
+            <kyKKhai>4/2026</kyKKhai>
+            <kyKKhaiTuNgay>01/10/2026</kyKKhaiTuNgay>
+            <kyKKhaiDenNgay>31/12/2026</kyKKhaiDenNgay>
+            <kyKKhaiTuThang />
+            <kyKKhaiDenThang />
+          </KyKKhaiThue>
+          <maCQTNoiNop>10105</maCQTNoiNop>
+          <tenCQTNoiNop>Thuế cơ sở 1 Thành phố Hà Nội</tenCQTNoiNop>
+          <ngayLapTKhai>2026-12-17</ngayLapTKhai>
+          <GiaHan>
+            <maLyDoGiaHan />
+            <lyDoGiaHan />
+          </GiaHan>
+          <nguoiKy>TRẦN KHẮC TUẤN</nguoiKy>
+          <ngayKy>2026-12-17</ngayKy>
+          <nganhNgheKD />
+        </TKhaiThue>
+        <NNT>
+          <mst>0111149693</mst>
+          <tenNNT>CÔNG TY TNHH NHÂN LỰC TT</tenNNT>
+          <dchiNNT>Tầng 10, Toà nhà Pacific Place, 83B Lý Thường Kiệt</dchiNNT>
+          <tenXaNNT>Phường Cửa Nam</tenXaNNT>
+          <maXaNNT>10105002</maXaNNT>
+          <maHuyenNNT>
+          </maHuyenNNT>
+          <tenHuyenNNT>
+          </tenHuyenNNT>
+          <maTinhNNT>101</maTinhNNT>
+          <tenTinhNNT>Thành phố Hà Nội</tenTinhNNT>
+          <dthoaiNNT />
+          <faxNNT />
+          <emailNNT />
+        </NNT>
+      </TTinTKhaiThue>
+    </TTinChung>
+    <CTieuTKhaiChinh>
+      <mst_cu>0111149693</mst_cu>
+      <ct14>0</ct14>
+      <ct15>0</ct15>
+      <ct16>0</ct16>
+      <ct17>0</ct17>
+      <ct18>0</ct18>
+      <ct19>0</ct19>
+      <ct20>0</ct20>
+      <ct21>0</ct21>
+      <ct22>0</ct22>
+      <ct23>0</ct23>
+      <ct24>0</ct24>
+      <ct25>0</ct25>
+      <ct26>0</ct26>
+      <ct27>0</ct27>
+      <ct28>0</ct28>
+      <ct29>0</ct29>
+      <ct30>0</ct30>
+      <ct31>0</ct31>
+      <ct32>0</ct32>
+      <ct33>0</ct33>
+      <ct34>0</ct34>
+      <ct35>0</ct35>
+      <ct36>0</ct36>
+      <ct37>0</ct37>
+      <ct38>0</ct38>
+      <ct39>0</ct39>
+      <ct40>0</ct40>
+      <ct41>0</ct41>
+      <ct42>0</ct42>
+      <ct43>0</ct43>
+      <ct44>0</ct44>
+      <ct45>0</ct45>
+    </CTieuTKhaiChinh>
+  </HSoKhaiThue>
+</HSoThueDTu>
