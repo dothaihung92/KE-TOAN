@@ -1135,7 +1135,14 @@ async function docLoiTuResponse(r){
   return `Lỗi kết xuất (mã ${r.status})`;
 }
 async function api(path,opts={}){
-  const r=await fetch(path,opts);
+  // opts.timeout (ms): request treo quá lâu (máy chủ bận/kết nối kẹt) thì HUỶ và báo lỗi để vòng gọi lại tự thử lại — không đứng chờ mãi
+  // (ca thật: "Đang lấy nốt chi tiết dòng hàng" đứng im cho tới khi chuyển công ty rồi quay lại).
+  let hen=null;
+  if(opts.timeout&&typeof AbortController!=='undefined'&&!opts.signal){const ac=new AbortController();hen=setTimeout(()=>ac.abort(),opts.timeout);opts=Object.assign({},opts,{signal:ac.signal})}
+  let r;
+  try{r=await fetch(path,opts)}
+  catch(e){if(e&&e.name==='AbortError')throw new Error('Hết thời gian chờ máy chủ phản hồi');throw e}
+  finally{if(hen)clearTimeout(hen)}
   if(!r.ok){
     const e=await r.json().catch(()=>({detail:r.statusText}));
     if(r.status===403&&!path.startsWith('/api/license/'))licenseKiemTraLai();
@@ -3459,7 +3466,7 @@ async function watchFetchProgress(fetchCid){
     }
     let st;
     try{
-      st=await api(`/api/fetch-status/${fetchCid}?cursor=${cursor}`);
+      st=await api(`/api/fetch-status/${fetchCid}?cursor=${cursor}`,{timeout:20000});      // treo quá 20 giây -> thử lại (không đứng im)
     }catch(err){await new Promise(r=>setTimeout(r,800));continue;}  // mất mạng tạm thời -> thử lại
     cursor=st.cursor;running=st.running;
     for(const m of (st.messages||[])){
@@ -14461,7 +14468,7 @@ if(typeof document!=='undefined'&&document.body)qcNap();
 let tcCapDangHien=null, tcCapDangGui=false;
 async function tcCapKiemTra(){
   if(tcCapDangGui)return;
-  let ds=[];try{ds=(await api('/api/tra-cuu-captcha')).ds||[]}catch(e){return}
+  let ds=[];try{ds=(await api('/api/tra-cuu-captcha',{timeout:15000})).ds||[]}catch(e){return}
   const box=document.getElementById('tcCapBox');
   if(!ds.length){if(box)box.remove();tcCapDangHien=null;return}
   const c=ds[0];
@@ -14471,7 +14478,7 @@ async function tcCapKiemTra(){
   // Nếu phần mềm đã đọc được mã → gửi thẳng, không hiện hộp thoại
   if(c.goi_y){
     tcCapDangHien=c; tcCapDangGui=true;
-    try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,cvalue:c.goi_y})})}
+    try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,cvalue:c.goi_y}),timeout:15000})}
     catch(e){toast(e.message||String(e),'err')}
     tcCapDangGui=false;tcCapDangHien=null;
     delete window.__tcCapDaGoi[c.cid];
@@ -14484,7 +14491,7 @@ async function tcCapKiemTra(){
   soLanThu[c.cid]=(soLanThu[c.cid]||0)+1;
   if(soLanThu[c.cid]<=20){
     tcCapDangGui=true;
-    try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,lam_moi:1})})}
+    try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,lam_moi:1}),timeout:15000})}
     catch(e){toast(e.message||String(e),'err')}
     tcCapDangGui=false;
     setTimeout(tcCapKiemTra,500);return;
@@ -14534,7 +14541,7 @@ async function tcCapGui(lamMoi){
   const o=document.getElementById('tcCapO'),v=o?o.value.trim():'';
   if(!lamMoi&&!v)lamMoi=true;      // ô trống (chưa đọc được mã) -> Enter = lấy mã khác để phần mềm đọc lại
   tcCapDangGui=true;
-  try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lamMoi?{id:c.id,lam_moi:1}:{id:c.id,cvalue:v})})}
+  try{await api('/api/tra-cuu-captcha/'+c.cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lamMoi?{id:c.id,lam_moi:1}:{id:c.id,cvalue:v}),timeout:15000})}
   catch(e){toast(e.message||String(e),'err')}
   tcCapDangGui=false;tcCapDangHien=null;
   if(!lamMoi&&window.__tcCapDaGoi)delete window.__tcCapDaGoi[c.cid];   // đã xác nhận: lần hỏi sau của công ty này lại kêu

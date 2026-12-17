@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-16.581"
+APP_BUILD = "2026-12-17.582"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -3505,6 +3505,11 @@ def delete_company(cid: int):
 
 # ---------- ĐĂNG NHẬP THUẾ ----------
 @app.get("/api/tra-cuu-captcha")
+async def tra_cuu_captcha_dang_cho_api():
+    # async: đọc/ghi dữ liệu trong bộ nhớ, không xếp hàng chờ luồng xử lý chung khi máy chủ đang bận (thanh tiến độ/hộp captcha không bị đứng)
+    return tra_cuu_captcha_dang_cho()
+
+
 def tra_cuu_captcha_dang_cho():
     """Các hộp captcha TRA CỨU đang chờ người dùng xác nhận (tra cứu 1 công ty lẫn hàng loạt)."""
     return {"ds": [{"cid": cid, "id": e["id"], "ten": e.get("ten") or "", "anh": e["anh"], "goi_y": e.get("goi_y") or "",
@@ -3513,6 +3518,11 @@ def tra_cuu_captcha_dang_cho():
 
 
 @app.post("/api/tra-cuu-captcha/{cid}")
+async def tra_cuu_captcha_tra_loi_api(cid: int, body: dict = Body(...)):
+    # async: đọc/ghi dữ liệu trong bộ nhớ, không xếp hàng chờ luồng xử lý chung khi máy chủ đang bận (thanh tiến độ/hộp captcha không bị đứng)
+    return tra_cuu_captcha_tra_loi(cid, body)
+
+
 def tra_cuu_captcha_tra_loi(cid: int, body: dict = Body(...)):
     """Người dùng xác nhận mã captcha tra cứu ({"id","cvalue"}) hoặc xin mã khác ({"id","lam_moi":1})."""
     e = CAPTCHA_TRA_CUU.get(cid)
@@ -11963,9 +11973,16 @@ def fetch_set_song_song(cid: int, body: dict = Body(...)):
 
 
 @app.get("/api/fetch-status/{cid}")
+async def fetch_status_api(cid: int, cursor: int = 0):
+    # async: đọc/ghi dữ liệu trong bộ nhớ, không xếp hàng chờ luồng xử lý chung khi máy chủ đang bận (thanh tiến độ/hộp captcha không bị đứng)
+    return fetch_status(cid, cursor)
+
+
 def fetch_status(cid: int, cursor: int = 0):
     """Trả về các thông báo tiến độ MỚI kể từ cursor. Trình duyệt poll endpoint này.
-    Chạy nền nên thu nhỏ cửa sổ vẫn không mất dữ liệu."""
+    Chạy nền nên thu nhỏ cửa sổ vẫn không mất dữ liệu.
+    async (chỉ đọc dữ liệu trong bộ nhớ, không chặn): KHÔNG phải xếp hàng chờ luồng xử lý chung — lúc máy chủ đang bận nhiều việc nặng
+    (tra cứu nhiều luồng, xuất Excel...) các yêu cầu đồng bộ khác có thể chiếm hết luồng làm thanh tiến độ đứng im."""
     job = FETCH_JOBS.get(cid)
     if not job:
         return {"running": False, "messages": [], "cursor": 0, "no_job": True}
