@@ -1255,13 +1255,9 @@ def unicodedata_nfc(t):
 
 
 def _nguoi_ky_mau6(du, chu_ky):
-    """Người ký Mẫu 6 (Danh sách thành viên công ty TNHH 2 thành viên trở lên) -> (họ tên, ảnh chữ ký). Hồ sơ có ĐỔI người đại diện theo pháp luật (giám đốc):
-    người ký là GIÁM ĐỐC MỚI (chữ ký lấy theo CCCD trong Kho chữ ký nếu đã được đồng ý); không đổi thì người đại diện hiện tại (hoặc chủ tịch/chủ sở hữu)."""
+    """Người ký Mẫu 6 (Danh sách thành viên công ty TNHH 2 thành viên trở lên) -> (họ tên, ảnh chữ ký): người đại diện theo pháp luật (giám đốc) HIỆN TẠI = giám đốc CŨ
+    khi hồ sơ có đổi người đại diện (theo hồ sơ thật: giám đốc cũ ký Mẫu 6, giám đốc mới ký các giấy tờ khác); ảnh chữ ký của giám đốc hiện tại trong Kho chữ ký."""
     ht = du.get("hien_tai") or {}
-    if "dai_dien" in set(du.get("loai") or []):
-        moi = (du.get("dai_dien") or [{}])[0] or {}
-        if (moi.get("ho_ten") or "").strip():
-            return moi["ho_ten"].strip(), _anh_nguoi(du, chu_ky, moi)
     ten = (ht.get("dd_ho_ten") or ht.get("chu_so_huu") or "").strip()
     return ten, (chu_ky or {}).get("giam_doc")
 

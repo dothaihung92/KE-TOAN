@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpkd_soan as g
 from docx import Document
 
-# Công ty TNHH 2 thành viên trở lên đổi thành viên + đổi giám đốc: Mẫu 6 (danh sách thành viên) do GIÁM ĐỐC MỚI ký (theo hồ sơ thật của PHẨM LỢI).
+# Công ty TNHH 2 thành viên trở lên đổi thành viên + đổi giám đốc: Mẫu 6 (danh sách thành viên) do GIÁM ĐỐC CŨ ký (người đại diện hiện tại; theo yêu cầu sửa hồ sơ PHẨM LỢI).
 PNG = "data:image/png;base64," + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 DU = {"loai": ["chu_so_huu", "dai_dien"],
       "dn": {"ten": "CÔNG TY TNHH THƯƠNG MẠI PHẨM LỢI", "ma_so": "0317009837", "loai_hinh": "Công ty trách nhiệm hữu hạn hai thành viên trở lên",
@@ -22,13 +22,13 @@ def n_anh(d):
     b = io.BytesIO(); d.save(b)
     return zipfile.ZipFile(io.BytesIO(b.getvalue())).read("word/document.xml").decode("utf8").count("<w:drawing")
 
-assert g._nguoi_ky_mau6(DU, ck) == ("ĐẶNG HOÀ TRÍ", PNG)
+assert g._nguoi_ky_mau6(DU, ck) == ("LẠC TƯ KHIẾT", PNG)
 d = g.soan_phu_luc_i6(DU, ck)
 t = noi_dung(d)
 ky = [c.text for tb in d.tables for r in tb.rows[-1:] for c in r.cells if "NGƯỜI ĐẠI DIỆN" in c.text]
-assert ky and "ĐẶNG HOÀ TRÍ" in ky[0] and "LẠC TƯ KHIẾT" not in ky[0], (ky, t[-400:])
+assert ky and "LẠC TƯ KHIẾT" in ky[0] and "ĐẶNG HOÀ TRÍ" not in ky[0], (ky, t[-400:])
 assert n_anh(d) >= 1
-print("PASS 1: đổi giám đốc -> Mẫu 6 do giám đốc MỚI ký (họ tên + ảnh theo CCCD), không phải giám đốc cũ.")
+print("PASS 1: đổi giám đốc -> Mẫu 6 do giám đốc CŨ ký (họ tên + ảnh giám đốc hiện tại), không phải giám đốc mới.")
 
 # không đổi giám đốc: vẫn người đại diện hiện tại + ảnh giám đốc
 du2 = dict(DU, loai=["chu_so_huu"])
@@ -41,5 +41,6 @@ zb, _, _ = g.tao_ho_so(DU, ck)
 z = zipfile.ZipFile(io.BytesIO(zb))
 m6 = next(n for n in z.namelist() if n.startswith("Mau6_"))
 dm = Document(io.BytesIO(z.read(m6)))
-assert "ĐẶNG HOÀ TRÍ" in "\n".join(c.text for tb in dm.tables for r in tb.rows[-1:] for c in r.cells)
-print("PASS 2: không đổi giám đốc giữ người ký cũ; gói hồ sơ có Mẫu 6 do giám đốc mới ký.")
+ky_m6 = "\n".join(c.text for tb in dm.tables for r in tb.rows[-1:] for c in r.cells if "NGƯỜI ĐẠI DIỆN" in c.text)
+assert "LẠC TƯ KHIẾT" in ky_m6 and "ĐẶNG HOÀ TRÍ" not in ky_m6
+print("PASS 2: không đổi giám đốc giữ người ký cũ; gói hồ sơ có Mẫu 6 do giám đốc cũ ký.")
