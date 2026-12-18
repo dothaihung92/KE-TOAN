@@ -1901,7 +1901,9 @@ def soan_quyet_dinh(du, chu_ky=None):
     dd_hdtv = bool(la_hdtv and "dai_dien" in loai and (du.get("dai_dien") or [{}])[0].get("ho_ten") and not (loai & (CAN_QUYET_DINH - {"chu_so_huu", "dai_dien"})))      # HĐTV có đổi người đại diện: Quyết định "thay đổi người đại diện theo pháp luật" (Điều 43 NĐ 168/2025 — Phòng ĐKKD không chấp nhận Quyết định "bầu Chủ tịch HĐTV" thay cho loại này)
     if bau_ct or dd_hdtv:
         d.paragraphs[-3].runs[0].text = loai_vb
-        d.paragraphs[-2].runs[0].text = "Về việc thay đổi người đại diện theo pháp luật" if dd_hdtv else "Về việc bầu Chủ tịch Hội đồng thành viên"
+        # Phòng ĐKKD yêu cầu kê khai chính xác tiêu đề: có cả bầu Chủ tịch HĐTV và đổi người đại diện -> "về việc bầu chủ tịch hội đồng thành viên và thay đổi người đại diện theo pháp luật"
+        d.paragraphs[-2].runs[0].text = ("Về việc bầu Chủ tịch Hội đồng thành viên và thay đổi người đại diện theo pháp luật" if (dd_hdtv and bau_ct)
+                                         else "Về việc thay đổi người đại diện theo pháp luật" if dd_hdtv else "Về việc bầu Chủ tịch Hội đồng thành viên")
     if la_hdtv:
         _doan(d, "- Căn cứ Luật Doanh nghiệp năm 2020 được sửa đổi, bổ sung năm 2025" + (" (Điều 55, Điều 56);" if bau_ct else ";"), can="deu", thut=True)
         _doan(d, "- Căn cứ Nghị định số 168/2025/NĐ-CP ngày 30 tháng 6 năm 2025 của Chính phủ về đăng ký doanh nghiệp" + (" (Điều 43);" if dd_hdtv else ";"), can="deu", thut=True)
@@ -1910,7 +1912,7 @@ def soan_quyet_dinh(du, chu_ky=None):
     _doan(d, loai_vb, dam=True, can="giua", sau=10)
     loai_goc = loai
     if bau_ct:
-        so_dieu = _dieu_bau_chu_tich(d, du, ct_moi, dd_dau=dd_hdtv)
+        so_dieu = _dieu_bau_chu_tich(d, du, ct_moi)      # thứ tự Điều theo tiêu đề: bầu Chủ tịch HĐTV trước, rồi thay đổi người đại diện
         loai = set()                                    # các mục thay đổi đã nằm trong các Điều ở trên
     elif dd_1tv:
         so_dieu = _dieu_doi_dai_dien_1tv(d, du)

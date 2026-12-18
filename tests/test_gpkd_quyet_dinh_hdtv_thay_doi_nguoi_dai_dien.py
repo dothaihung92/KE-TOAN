@@ -11,12 +11,14 @@ du = {"loai": ["chu_so_huu", "dai_dien"], "dn": {"ten": "CÔNG TY TNHH THƯƠNG 
       "dai_dien": [moi], "chu_tich_moi": "m0", "thanh_vien": {"ht": [{"ho_ten": "LẠC TƯ KHIẾT", "cccd": "1", "gioi_tinh": "Nữ", "von": "1.000.000", "bo": True}], "moi": [dict(moi, von="1.000.000")]}}
 t = lambda d: [p.text for p in d.paragraphs if p.text.strip()]
 tx = t(g.soan_quyet_dinh(du, {}))
-assert "Về việc thay đổi người đại diện theo pháp luật" in tx and not any("Về việc bầu Chủ tịch" in x for x in tx), tx[:8]
+assert "Về việc bầu Chủ tịch Hội đồng thành viên và thay đổi người đại diện theo pháp luật" in tx, tx[:8]
 assert any("(Điều 43)" in x for x in tx)
-i1 = next(i for i, x in enumerate(tx) if x.startswith("Điều 1:")); i2 = next(i for i, x in enumerate(tx) if x.startswith("Điều 2:"))
-assert "Thay đổi người đại diện theo pháp luật của Công ty" in tx[i1] and "thôi làm người đại diện" in tx[i1 + 1] and "ĐẶNG HOÀ TRÍ" in tx[i1 + 1], tx[i1:i1 + 2]
-assert "Bầu" in tx[i2] and "Chủ tịch Hội đồng thành viên" in tx[i2], tx[i2]
-print("PASS 1: TNHH 2TV đổi người đại diện -> Quyết định 'thay đổi người đại diện theo pháp luật' (Điều 1 đổi đại diện, Điều 2 bầu Chủ tịch), căn cứ Điều 43 NĐ 168/2025.")
+assert "Điều 1: Bầu Chủ tịch Hội đồng thành viên" in "\n".join(tx) and any("Thay đổi người đại diện theo pháp luật của Công ty" in x and x.startswith("Điều ") for x in tx)
+assert any("thôi làm người đại diện" in x and "ĐẶNG HOÀ TRÍ" in x for x in tx)
+# chỉ đổi người đại diện (không chọn Chủ tịch mới): tiêu đề "thay đổi người đại diện theo pháp luật"
+tx_dd = t(g.soan_quyet_dinh(dict(du, chu_tich_moi=""), {}))
+assert "Về việc thay đổi người đại diện theo pháp luật" in tx_dd
+print("PASS 1: TNHH 2TV đổi người đại diện -> Quyết định 'bầu Chủ tịch HĐTV và thay đổi người đại diện theo pháp luật' (tiêu đề có cả bầu Chủ tịch HĐTV khi có chọn Chủ tịch mới), căn cứ Điều 43 NĐ 168/2025.")
 # không đổi người đại diện: vẫn quyết định bầu Chủ tịch như cũ
 du2 = dict(du, loai=["chu_so_huu"]); tx2 = t(g.soan_quyet_dinh(du2, {}))
 assert "Về việc bầu Chủ tịch Hội đồng thành viên" in tx2 and not any("(Điều 43)" in x for x in tx2)
