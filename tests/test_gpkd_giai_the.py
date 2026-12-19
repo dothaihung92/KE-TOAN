@@ -43,12 +43,23 @@ du2 = dict(DU, dn=dict(DU["dn"], loai_hinh="Công ty TNHH hai thành viên trở
            giai_the={"so_qd": "02/QĐ-HĐTV", "ngay_qd": "25/08/2026", "ly_do": "Hết thời hạn hoạt động", "hop_dong": "Hợp đồng thuê văn phòng thanh lý trước 30/09/2026",
                      "no": "Nợ phải trả người bán 20.000.000 đồng, thanh toán trước 30/09/2026", "lao_dong": "3 người", "tai_san": "Thanh lý máy tính, chia theo tỷ lệ vốn góp"})
 f2, cb2, _t = tao(du2, {"chu_so_huu": None})
-assert any(n.startswith("2_Giay_uy_quyen") for n in f2), sorted(f2)
+assert any("Giay_uy_quyen" in n for n in f2), sorted(f2)
 q2 = van_ban(next(v for k, v in f2.items() if k.startswith("1_")))
 for s in ("Số: 02/QĐ-HĐTV", "HỘI ĐỒNG THÀNH VIÊN", "Điều 2: Lý do giải thể: Hết thời hạn hoạt động", "Hợp đồng thuê văn phòng thanh lý", "Nợ phải trả người bán 20.000.000 đồng",
           "Doanh nghiệp sử dụng 3 lao động.", "Thanh lý máy tính", "TM. HỘI ĐỒNG THÀNH VIÊN", "CHỦ TỊCH HỘI ĐỒNG THÀNH VIÊN", "các thành viên công ty phải liên đới"):
     assert s in q2, (s, q2[:2500])
 assert any("Biên bản họp" in c for c in cb2) or any("2 thành viên" in c for c in cb2), cb2
+# công ty 2 TV: bước 1 gồm Quyết định HĐTV (Chủ tịch HĐTV ký) + Biên bản họp HĐTV + Giấy ủy quyền (theo yêu cầu của Phòng ĐKKD)
+assert sorted(f2) == ["00_Danh_muc_ho_so_giai_the.docx", "1_Quyet_dinh_giai_the_doanh_nghiep_0300000001.docx", "2_Bien_ban_hop_hoi_dong_thanh_vien_giai_the_0300000001.docx",
+                      "3_Giay_uy_quyen_nop_ho_so_0300000001.docx"], sorted(f2)
+bb = van_ban(f2["2_Bien_ban_hop_hoi_dong_thanh_vien_giai_the_0300000001.docx"])
+for s in ("BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", "Về việc giải thể doanh nghiệp", "CÔNG TY TNHH GIẢ ABC", "Chủ tọa cuộc họp", "Thư ký cuộc họp", "Hết thời hạn hoạt động", "THƯ KÝ", "CHỦ TỌA"):
+    assert s in bb, (s, bb[:1500])
+# 2 thành viên không tạo giấy ủy quyền riêng khi 1TV (không thay đổi): 1 TV vẫn như cũ
+assert not any(k.startswith("2_Bien_ban") for k in f)
+# 2 TV không đánh dấu tao_uy_quyen: vẫn kèm Giấy ủy quyền
+f2b, _c, _t = tao(dict(du2, tao_uy_quyen=False), {"chu_so_huu": None})
+assert any(k.startswith("3_Giay_uy_quyen") for k in f2b) and any(k.startswith("2_Bien_ban") for k in f2b), sorted(f2b)
 print("PASS 2: công ty 2 TV: Quyết định của HĐTV, nội dung tuỳ chỉnh, ký TM. HĐTV, kèm Giấy ủy quyền, cảnh báo biên bản họp.")
 
 # thiếu thông tin -> cảnh báo, ô trống giữ dấu chấm (không lỗi)
