@@ -59,6 +59,9 @@ for s in ("BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", "chúng tôi gồm:", 
           "C. Biểu quyết:", "đạt tỷ lệ 100% trên tổng số phiếu biểu quyết", "Số phiếu không tán thành: 0 phiếu", "D. Hội đồng thành viên quyết định", "Buổi họp kết thúc cùng ngày.",
           "người ghi biên bản và chủ tọa cuộc họp"):
     assert s in bb, (s, bb[:2500])
+# thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ (uy_quyen.ho_ten)
+assert "TRẦN THỊ B" in bb.split("Thư ký")[0][-300:] or "TRẦN THỊ B" in bb, bb[:1500]
+assert "– Thư ký" in bb and bb.count("TRẦN THỊ B") >= 2, bb.count("TRẦN THỊ B")      # dòng thành phần dự họp + dưới phần ký
 # có danh sách thành viên + giờ họp + thư ký: ghi vốn, tỷ lệ, thư ký như bản biên bản mẫu
 du3 = dict(du2, thanh_vien={"ht": [{"ho_ten": "Nguyễn Văn A", "von": "800.000.000"}, {"ho_ten": "Trần Thị B", "von": "200.000.000"}]},
            giai_the=dict(du2["giai_the"], gio_hop="21 giờ 14 phút", thu_ky="Đỗ Thái Hưng"))

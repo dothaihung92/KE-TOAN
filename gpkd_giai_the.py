@@ -133,7 +133,7 @@ def _thanh_vien_giai_the(du):
 
 def soan_bien_ban_hop_giai_the(du, chu_ky=None):
     """Biên bản họp HỘI ĐỒNG THÀNH VIÊN về việc giải thể (công ty TNHH 2 thành viên trở lên) — theo bản biên bản thực tế người dùng cung cấp (BB_HOP):
-    thành phần dự họp (kèm vốn góp/tỷ lệ), A. Lấy ý kiến thông qua các nội dung (8 mục như Quyết định), B. Ý kiến đóng góp, C. Biểu quyết, D. Quyết định; ký bởi
+    thành phần dự họp (kèm vốn góp/tỷ lệ; thư ký = người được ủy quyền làm hồ sơ), A. Lấy ý kiến thông qua các nội dung (8 mục như Quyết định), B. Ý kiến đóng góp, C. Biểu quyết, D. Quyết định; ký bởi
     người ghi biên bản (thư ký) và chủ tọa. Ô chưa biết (giờ họp, giấy chứng nhận phần vốn góp, thư ký) để dấu chấm — KHÔNG bịa; phần mềm không ký thay."""
     dn, ht, gt = du.get("dn") or {}, du.get("hien_tai") or {}, du.get("giai_the") or {}
     tt = thong_tin(du)
@@ -143,7 +143,7 @@ def soan_bien_ban_hop_giai_the(du, chu_ky=None):
     ngay_cap = g._ngay_dd_mm_yyyy(ht.get("ngay_cap_gcn") or "")
     noi_cap = (ht.get("noi_cap_gcn") or "").strip() or "Phòng Đăng ký kinh doanh"
     chu_toa = (tt["nguoi"] or "").strip()
-    thu_ky = (gt.get("thu_ky") or "").strip()
+    thu_ky = (gt.get("thu_ky") or "").strip() or ((du.get("uy_quyen") or {}).get("ho_ten") or "").strip()      # thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ
     gio = (gt.get("gio_hop") or "").strip() or "…… giờ …… phút"
     so_bb = (gt.get("so_bb") or "").strip() or "01"
     d = g._van_ban_moi()
