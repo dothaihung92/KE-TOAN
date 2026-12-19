@@ -53,8 +53,20 @@ assert any("Biên bản họp" in c for c in cb2) or any("2 thành viên" in c f
 assert sorted(f2) == ["00_Danh_muc_ho_so_giai_the.docx", "1_Quyet_dinh_giai_the_doanh_nghiep_0300000001.docx", "2_Bien_ban_hop_hoi_dong_thanh_vien_giai_the_0300000001.docx",
                       "3_Giay_uy_quyen_nop_ho_so_0300000001.docx"], sorted(f2)
 bb = van_ban(f2["2_Bien_ban_hop_hoi_dong_thanh_vien_giai_the_0300000001.docx"])
-for s in ("BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", "Về việc giải thể doanh nghiệp", "CÔNG TY TNHH GIẢ ABC", "Chủ tọa cuộc họp", "Thư ký cuộc họp", "Hết thời hạn hoạt động", "THƯ KÝ", "CHỦ TỌA"):
-    assert s in bb, (s, bb[:1500])
+for s in ("BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", "chúng tôi gồm:", "CÔNG TY TNHH GIẢ ABC", "Chủ tịch hội đồng thành viên – Chủ tọa cuộc họp", "Vắng mặt: 0", "đủ điều kiện tiến hành họp hội đồng thành viên",
+          "A. Lấy ý kiến thông qua các nội dung:", "2. Lý do giải thể: Hết thời hạn hoạt động", "Hợp đồng thuê văn phòng thanh lý", "Doanh nghiệp sử dụng 3 lao động.",
+          "7. Các thành viên phải liên đới", "8. Nghị quyết, quyết định này phải được đăng", "B. Ý kiến đóng góp của thành viên dự họp:", "Hoàn toàn đồng ý với nội dung giải thể của công ty.",
+          "C. Biểu quyết:", "đạt tỷ lệ 100% trên tổng số phiếu biểu quyết", "Số phiếu không tán thành: 0 phiếu", "D. Hội đồng thành viên quyết định", "Buổi họp kết thúc cùng ngày.",
+          "người ghi biên bản và chủ tọa cuộc họp"):
+    assert s in bb, (s, bb[:2500])
+# có danh sách thành viên + giờ họp + thư ký: ghi vốn, tỷ lệ, thư ký như bản biên bản mẫu
+du3 = dict(du2, thanh_vien={"ht": [{"ho_ten": "Nguyễn Văn A", "von": "800.000.000"}, {"ho_ten": "Trần Thị B", "von": "200.000.000"}]},
+           giai_the=dict(du2["giai_the"], gio_hop="21 giờ 14 phút", thu_ky="Đỗ Thái Hưng"))
+f3b, _c, _t = tao(du3, {"chu_so_huu": None})
+bb3 = van_ban(next(v for k, v in f3b.items() if k.startswith("2_Bien_ban")))
+for s in ("vào lúc 21 giờ 14 phút", "NGUYỄN VĂN A", "800.000.000VND chiếm tỷ lệ 80,000 % vốn điều lệ", "Thành viên góp vốn sở hữu 200.000.000VND chiếm tỷ lệ 20,000 %", "ĐỖ THÁI HƯNG", "Thư ký",
+          "Số phiếu tán thành: 2 phiếu/2 phiếu"):
+    assert s in bb3, (s, bb3[:2000])
 # 2 thành viên không tạo giấy ủy quyền riêng khi 1TV (không thay đổi): 1 TV vẫn như cũ
 assert not any(k.startswith("2_Bien_ban") for k in f)
 # 2 TV không đánh dấu tao_uy_quyen: vẫn kèm Giấy ủy quyền
@@ -66,4 +78,21 @@ print("PASS 2: công ty 2 TV: Quyết định của HĐTV, nội dung tuỳ ch�
 f3, cb3, _t = tao({"loai": ["giai_the"], "dn": {"ten": "CÔNG TY GIẢ"}})
 assert any("Số quyết định" in c for c in cb3) and any("ngày cấp" in c for c in cb3), cb3
 print("PASS 3: thiếu thông tin vẫn soạn được, có cảnh báo.")
+
+# công ty 2 TV xuất PDF: Quyết định + Biên bản họp GỘP CHUNG 1 file PDF (cần LibreOffice/Word + pymupdf; máy không có thì bỏ qua)
+if g._timn_trinh_chuyen_pdf():
+    zb, _tn, cbp = g.tao_ho_so(du3, {"chu_so_huu": None}, True)
+    zf = zipfile.ZipFile(io.BytesIO(zb))
+    pdfs = [n for n in zf.namelist() if n.lower().endswith(".pdf")]
+    gop = [n for n in pdfs if "Quyet_dinh_va_Bien_ban_hop" in n]
+    assert len(gop) == 1, (pdfs, cbp)
+    assert not [n for n in pdfs if n.split("/")[-1].startswith(("1_Quyet_dinh_giai_the", "2_Bien_ban"))], pdfs       # không còn PDF rời của 2 file này
+    try:
+        import pymupdf
+    except ImportError:
+        import fitz as pymupdf
+    nd = pymupdf.open(stream=zf.read(gop[0]), filetype="pdf")
+    txt_pages = len(nd)
+    assert txt_pages >= 3, txt_pages
+    print("PASS 4: công ty 2 TV: Quyết định + Biên bản họp HĐTV gộp 1 file PDF (%d trang)." % txt_pages)
 print("\nALL DONE")

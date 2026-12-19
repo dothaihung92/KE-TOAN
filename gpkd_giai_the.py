@@ -123,67 +123,126 @@ def soan_quyet_dinh_giai_the(du, chu_ky=None):
     return d
 
 
+def _thanh_vien_giai_the(du):
+    """Danh sách thành viên đang còn (không bị gạch) lấy từ hồ sơ: bảng thành viên đã nhập, không có thì thành viên gom từ hồ sơ hiện tại."""
+    tv = [x for x in ((du.get("thanh_vien") or {}).get("ht") or []) if (x.get("ho_ten") or "").strip() and not x.get("bo")]
+    if not tv:
+        tv = [x for x in ((du.get("hien_tai") or {}).get("thanh_vien") or []) if (x.get("ho_ten") or "").strip() and not x.get("bo")]
+    return tv
+
+
 def soan_bien_ban_hop_giai_the(du, chu_ky=None):
-    """Biên bản họp HỘI ĐỒNG THÀNH VIÊN về việc giải thể doanh nghiệp (công ty TNHH 2 thành viên trở lên) — Phòng ĐKKD yêu cầu bước 1 phải kèm Quyết định của HĐTV
-    (Chủ tịch HĐTV ký) + Biên bản họp HĐTV + Giấy ủy quyền. Bố cục chuẩn, các ô chưa biết (giờ họp, thư ký, tỷ lệ biểu quyết...) để dấu chấm — KHÔNG bịa; phần mềm không ký thay."""
-    dn, ht = du.get("dn") or {}, du.get("hien_tai") or {}
+    """Biên bản họp HỘI ĐỒNG THÀNH VIÊN về việc giải thể (công ty TNHH 2 thành viên trở lên) — theo bản biên bản thực tế người dùng cung cấp (BB_HOP):
+    thành phần dự họp (kèm vốn góp/tỷ lệ), A. Lấy ý kiến thông qua các nội dung (8 mục như Quyết định), B. Ý kiến đóng góp, C. Biểu quyết, D. Quyết định; ký bởi
+    người ghi biên bản (thư ký) và chủ tọa. Ô chưa biết (giờ họp, giấy chứng nhận phần vốn góp, thư ký) để dấu chấm — KHÔNG bịa; phần mềm không ký thay."""
+    dn, ht, gt = du.get("dn") or {}, du.get("hien_tai") or {}, du.get("giai_the") or {}
     tt = thong_tin(du)
     ten = (dn.get("ten") or "").strip().upper() or "……"
     ma = (dn.get("ma_so") or "").strip() or "……"
     ngay = tt["ngay"] or "……"
+    ngay_cap = g._ngay_dd_mm_yyyy(ht.get("ngay_cap_gcn") or "")
+    noi_cap = (ht.get("noi_cap_gcn") or "").strip() or "Phòng Đăng ký kinh doanh"
+    chu_toa = (tt["nguoi"] or "").strip()
+    thu_ky = (gt.get("thu_ky") or "").strip()
+    gio = (gt.get("gio_hop") or "").strip() or "…… giờ …… phút"
+    so_bb = (gt.get("so_bb") or "").strip() or "01"
     d = g._van_ban_moi()
-    g._bang_quoc_hieu(d, dict(dn, ngay_lap=tt["ngay"]), "")
-    g._doan(d, "BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", dam=True, can="giua", sau=0)
-    g._doan(d, "Về việc giải thể doanh nghiệp", dam=True, can="giua", sau=6)
-    g._doan(d, f"Hôm nay, ngày {ngay}, vào lúc …… giờ …… phút, tại trụ sở chính của công ty: {tt['dia_chi'] or '……'}, Hội đồng thành viên {ten} "
-               f"(Mã số doanh nghiệp {ma}) đã tiến hành họp để xem xét việc giải thể doanh nghiệp.", can="deu", thut=True, sau=4)
-    g._doan(d, "I. Thành phần tham dự", dam=True, sau=2)
-    nguoi = (tt["nguoi"] or "").upper() or "……"
-    tv = [x for x in ((du.get("thanh_vien") or {}).get("ht") or []) if not x.get("bo") and (x.get("ho_ten") or "").strip()]
-    tb = d.add_table(rows=1, cols=4)
-    tb.style = "Table Grid"
-    for c, t in zip(tb.rows[0].cells, ("STT", "Họ và tên thành viên", "Phần vốn góp / Tỷ lệ (%)", "Ký tên")):
-        c.paragraphs[0].add_run(t).bold = True
-    dong = [(x["ho_ten"].strip().upper(), ((f"{x['von']:,}".replace(",", ".") + " VNĐ") if isinstance(x.get("von"), int) else str(x.get("von") or "")) + (f" / {x['ty_le']}" if x.get("ty_le") else "")) for x in tv] \
-        or [(nguoi, "")] + [("……", "")] * 1
-    for i, (hoten, von) in enumerate(dong, 1):
+    g._bang_quoc_hieu(d, dict(dn, ngay_lap=tt["ngay"]), so_bb)
+    g._doan(d, "BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", dam=True, can="giua", sau=6)
+    g._doan(d, f"Hôm nay, vào lúc {gio}, ngày {ngay}, tại địa chỉ {tt['dia_chi'] or '……'}, chúng tôi gồm:", can="deu", thut=True, sau=4)
+    tv = _thanh_vien_giai_the(du)
+    tong = sum(g._gia_tri_von(x) for x in tv)
+    # chủ tọa (Chủ tịch HĐTV) đứng đầu danh sách; chưa có danh sách thành viên thì chỉ ghi chủ tọa
+    tv.sort(key=lambda x: 0 if (x.get("ho_ten") or "").strip().upper() == chu_toa.upper() else 1)
+    if not tv and chu_toa:
+        tv = [{"ho_ten": chu_toa}]
+    tb = d.add_table(rows=0, cols=2)
+    for x in tv:
+        ten_tv = (x.get("ho_ten") or "").strip().upper()
+        la_ct = ten_tv == chu_toa.upper() and chu_toa
+        von = g._gia_tri_von(x)
+        pct = f"{von * 100 / tong:.3f}".replace(".", ",") if (von and tong) else "……"
         cs = tb.add_row().cells
-        cs[0].paragraphs[0].add_run(str(i))
-        cs[1].paragraphs[0].add_run(hoten)
-        cs[2].paragraphs[0].add_run(von)
-    g._doan(d, "", sau=2)
-    g._doan(d, f"Chủ tọa cuộc họp: Ông/bà {nguoi} — Chủ tịch Hội đồng thành viên.", sau=2)
-    g._doan(d, "Thư ký cuộc họp: Ông/bà …………………………………", sau=2)
-    g._doan(d, "Các thành viên dự họp đại diện cho …… % vốn điều lệ, đủ điều kiện tiến hành họp theo quy định của Luật Doanh nghiệp và Điều lệ công ty.", can="deu", sau=6)
-    g._doan(d, "II. Nội dung và kết quả cuộc họp", dam=True, sau=2)
-    g._doan(d, f"1. Chủ tọa nêu lý do giải thể doanh nghiệp: {tt['ly_do']}.", can="deu", thut=True, sau=2)
-    g._doan(d, f"2. Hội đồng thành viên đã thảo luận và biểu quyết việc giải thể {ten}: số thành viên tán thành …… (đại diện …… % tổng số vốn góp của các thành viên dự họp), "
-               "không tán thành ……, không có ý kiến ……. Hội đồng thành viên đã thông qua việc giải thể doanh nghiệp.", can="deu", thut=True, sau=2)
-    g._doan(d, "3. Hội đồng thành viên thống nhất nội dung Quyết định giải thể doanh nghiệp, gồm: lý do giải thể; thời hạn, thủ tục thanh lý hợp đồng đã ký kết và thanh toán "
-               "các khoản nợ; phương án xử lý nghĩa vụ phát sinh từ hợp đồng lao động; thanh lý tài sản sau khi thanh toán hết nợ và chi phí giải thể; trách nhiệm của Chủ tịch Hội đồng "
-               "thành viên và các thành viên công ty.", can="deu", thut=True, sau=2)
-    g._doan(d, f"4. Giao cho Ông/bà {nguoi} (Chủ tịch Hội đồng thành viên) ký Quyết định giải thể và thực hiện các thủ tục giải thể doanh nghiệp theo quy định của pháp luật.", can="deu", thut=True, sau=6)
-    g._doan(d, "Cuộc họp kết thúc vào lúc …… giờ …… phút cùng ngày. Biên bản được lập thành …… bản có giá trị như nhau, đã được các thành viên dự họp thông qua và cùng ký tên dưới đây.",
-            can="deu", thut=True, sau=8)
+        cs[0].paragraphs[0].add_run(ten_tv)
+        mo = ("– Chủ tịch hội đồng thành viên – Chủ tọa cuộc họp sở hữu" if la_ct else "– Thành viên góp vốn sở hữu") + \
+             f" {(f'{von:,}'.replace(',', '.') + 'VND') if von else '……VND'} chiếm tỷ lệ {pct} % vốn điều lệ. Giấy chứng nhận phần vốn góp số ……, Cấp ngày ……"
+        cs[1].paragraphs[0].add_run(mo)
+        cs[1].add_paragraph("")
+    cs = tb.add_row().cells
+    cs[0].paragraphs[0].add_run((thu_ky or "……………………").upper())
+    cs[1].paragraphs[0].add_run("– Thư ký")
+    for r in tb.rows:
+        r.cells[0].width, r.cells[1].width = g.Cm(5), g.Cm(11)
+    g._doan(d, "", sau=0)
+    g._doan(d, "- Vắng mặt: 0", sau=2)
+    g._doan(d, f"Ông/Bà {(chu_toa or '……').upper()} (chủ tọa cuộc họp) tuyên bố số thành viên dự họp đạt 100% vốn điều lệ đủ điều kiện tiến hành họp hội đồng thành viên.",
+            can="deu", thut=True, sau=6)
+    g._doan(d, "A. Lấy ý kiến thông qua các nội dung:", dam=True, sau=2)
+    g._doan(d, f"1. Giải thể {ten}", sau=0)
+    g._doan(d, f"- Mã số doanh nghiệp {ma} ngày cấp {_ngay_ghi(ngay_cap)} nơi cấp {noi_cap}", thut=True, sau=0)
+    g._doan(d, f"- Địa chỉ trụ sở: {tt['dia_chi'] or '……'}", thut=True, sau=2)
+    g._doan(d, f"2. Lý do giải thể: {tt['ly_do']}", sau=2)
+    g._doan(d, "3. Thời hạn, thủ tục thanh lý các hợp đồng đã ký kết:", sau=0)
+    if tt["hop_dong"]:
+        g._doan(d, tt["hop_dong"], thut=True, sau=0)
+    g._doan(d, "- Kể từ thời điểm quyết định giải thể, doanh nghiệp không ký kết hợp đồng mới không phải là hợp đồng nhằm thực hiện giải thể doanh nghiệp.", thut=True, can="deu", sau=0)
+    g._doan(d, "- Không được chấm dứt thực hiện các hợp đồng đã có hiệu lực.", thut=True, sau=2)
+    g._doan(d, "4. Thời hạn, thủ tục thanh toán các khoản nợ:", sau=0)
+    g._doan(d, tt["no"], thut=True, sau=0)
+    g._doan(d, "- Kể từ thời điểm quyết định giải thể, doanh nghiệp không huy động vốn dưới mọi hình thức.", thut=True, can="deu", sau=2)
+    g._doan(d, "5. Xử lý các nghĩa vụ phát sinh từ hợp đồng lao động:", sau=0)
+    g._doan(d, f"Doanh nghiệp sử dụng {tt['lao_dong']} lao động.", thut=True, sau=2)
+    g._doan(d, "6. Thanh lý tài sản sau khi thanh toán hết các khoản nợ và chi phí giải thể doanh nghiệp", sau=0)
+    g._doan(d, tt["tai_san"], thut=True, sau=2)
+    g._doan(d, "7. Các thành viên phải liên đới chịu trách nhiệm thanh toán quyền lợi của người lao động chưa được giải quyết, số thuế chưa nộp, số nợ chưa thanh toán "
+               "và chịu trách nhiệm cá nhân trước pháp luật về những hệ quả phát sinh của doanh nghiệp trong thời hạn 05 năm kể từ ngày nộp hồ sơ giải thể doanh nghiệp đến Cơ quan đăng ký kinh doanh.",
+            can="deu", sau=2)
+    g._doan(d, "8. Nghị quyết, quyết định này phải được đăng trên Cổng thông tin quốc gia về đăng ký doanh nghiệp và được niêm yết công khai tại trụ sở chính của doanh nghiệp "
+               "và trụ sở các đơn vị phụ thuộc của doanh nghiệp, được gửi đến các chủ nợ kèm phương án giải quyết nợ, được gửi đến người lao động, được gửi đến người có quyền "
+               "và nghĩa vụ, lợi ích có liên quan, gửi đến cơ quan Nhà Nước.", can="deu", sau=6)
+    p = g._doan(d, "B. Ý kiến đóng góp của thành viên dự họp: ", dam=True, sau=4)
+    p.add_run("Hoàn toàn đồng ý với nội dung giải thể của công ty.").bold = False
+    g._doan(d, "C. Biểu quyết:", dam=True, sau=2)
+    n = max(len(tv), 1) if tv else None
+    phieu = f"{n} phiếu/{n} phiếu" if n else "…… phiếu/…… phiếu"
+    g._doan(d, f"- Số phiếu tán thành: {phieu}, đạt tỷ lệ 100% trên tổng số phiếu biểu quyết của thành viên dự họp.", can="deu", sau=0)
+    g._doan(d, "- Số phiếu không tán thành: 0 phiếu", sau=0)
+    g._doan(d, "- Không có ý kiến: 0 phiếu", sau=4)
+    dai_dien = (ht.get("dd_ho_ten") or "").strip() or chu_toa
+    p = g._doan(d, "D. Hội đồng thành viên quyết định ", dam=True, can="deu", sau=4)
+    p.add_run(f"thông qua việc giải thể của công ty. Giao Ông/Bà {(dai_dien or '……').upper()} đại diện pháp luật của công ty, tiến hành các thủ tục đăng ký kinh doanh "
+              "theo quy định của pháp luật.").bold = False
+    g._doan(d, "Buổi họp kết thúc cùng ngày.", sau=2)
+    p = g._doan(d, "(Họ, tên, chữ ký của người ghi biên bản và chủ tọa cuộc họp)", sau=4)
+    for r_ in p.runs:
+        r_.italic = True
     tk = d.add_table(rows=1, cols=2)
-    a, b = tk.rows[0].cells
-    for cell, tieu, ten_k in ((a, "THƯ KÝ", ""), (b, "CHỦ TỌA", nguoi)):
-        p = cell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.add_run(tieu).bold = True
-        p2 = cell.add_paragraph()
-        p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p2.add_run("(Ký, ghi rõ họ và tên)").italic = True
+    for cell, ten_k, la_ct in ((tk.rows[0].cells[0], thu_ky, False), (tk.rows[0].cells[1], chu_toa, True)):
         g._dong_trong_ky(cell)
-        if ten_k:
-            pk = cell.add_paragraph()
-            pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            pk.add_run(ten_k).bold = True
+        pk = cell.add_paragraph()
+        pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pk.add_run((ten_k or "").upper()).bold = True
+        if la_ct and ten_k:
             so = re.sub(r"\D", "", ht.get("chu_so_huu_cccd") or "")
             ck = chu_ky or {}
             g._gan_chu_ky(pk, (ck.get("cccd:" + so) if len(so) >= 9 else None) or ck.get("chu_so_huu"))
-    g._giu_mot_trang(tk, 2)
+    g._giu_mot_trang(tk, 0)
     return d
+
+
+def _pdf_gop_qd_bb(tep_qd, tep_bb):
+    """Quyết định + Biên bản họp -> 1 file PDF (đổi từng file docx sang PDF dạng scan rồi nối). Ném lỗi nếu máy chưa có Word/LibreOffice hoặc pymupdf."""
+    try:
+        import pymupdf
+    except ImportError:
+        import fitz as pymupdf
+    trinh = g._timn_trinh_chuyen_pdf()
+    if not trinh:
+        raise RuntimeError("Máy chưa có Microsoft Word hoặc LibreOffice để đổi sang PDF")
+    kq = pymupdf.open()
+    for nd in (tep_qd, tep_bb):
+        kq.insert_pdf(pymupdf.open(stream=g.pdf_vien_scan(g.docx_sang_pdf(nd, trinh)), filetype="pdf"))
+    return kq.tobytes(deflate=True)
 
 
 def soan_danh_muc_giai_the(du, ds_file, canh_bao):
@@ -261,7 +320,16 @@ def tao_ho_so_giai_the(du, chu_ky=None, xuat_pdf=False):
     tep.append(("00_Danh_muc_ho_so_giai_the.docx", g._luu_bytes(dm)))
     if chu_ky and any(chu_ky.values()):
         canh_bao.append("Đã gắn chữ ký từ Kho chữ ký (chỉ chữ ký đã được người đó xác nhận đồng ý). Người ký vẫn cần kiểm tra nội dung trước khi nộp.")
-    return g.dong_goi_zip(tep, xuat_pdf, canh_bao), f"Ho_so_giai_the_{ma}.zip", canh_bao
+    khong_pdf = ()
+    if la_hdtv and xuat_pdf:      # TNHH 2 thành viên: Quyết định + Biên bản họp HĐTV GỘP CHUNG 1 file PDF (theo yêu cầu)
+        try:
+            nd = dict(tep)
+            gop = _pdf_gop_qd_bb(nd[ten_qd], nd[f"2_Bien_ban_hop_hoi_dong_thanh_vien_giai_the_{ma}.docx"])
+            tep.append((f"PDF/1_Quyet_dinh_va_Bien_ban_hop_giai_the_{ma}_scan.pdf", gop))
+            khong_pdf = ("1_", "2_Bien_ban")        # đã gộp, không xuất PDF rời cho 2 file này
+        except Exception as e:
+            canh_bao.append("Chưa gộp được Quyết định + Biên bản họp thành 1 PDF: " + str(e)[:160] + " — vẫn xuất PDF rời từng file.")
+    return g.dong_goi_zip(tep, xuat_pdf, canh_bao, khong_pdf), f"Ho_so_giai_the_{ma}.zip", canh_bao
 
 
 # ───────────────────────── BƯỚC 2: Thông báo về việc giải thể + Danh sách chủ nợ + Báo cáo thanh lý tài sản ─────────────────────────
