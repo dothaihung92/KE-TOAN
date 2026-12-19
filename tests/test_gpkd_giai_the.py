@@ -62,11 +62,24 @@ for s in ("BIÊN BẢN HỌP HỘI ĐỒNG THÀNH VIÊN", "chúng tôi gồm:", 
 # thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ (uy_quyen.ho_ten)
 assert "TRẦN THỊ B" in bb.split("Thư ký")[0][-300:] or "TRẦN THỊ B" in bb, bb[:1500]
 assert "– Thư ký" in bb and bb.count("TRẦN THỊ B") >= 2, bb.count("TRẦN THỊ B")      # dòng thành phần dự họp + dưới phần ký
+# giờ họp mặc định = thời điểm hiện tại; cấp ngày = thời điểm góp vốn (thoi_han) trên GPKD; chữ ký thư ký = bên nhận ủy quyền (ben_b)
+import re as _re
+dm_ = dict(du2, thanh_vien={"ht": [{"ho_ten": "Nguyễn Văn A", "von": "800.000.000", "thoi_han": "2021-05-15"}, {"ho_ten": "Trần Thị B", "von": "200.000.000", "thoi_han": "15/05/2021"}]})
+dm_["giai_the"] = {k: v for k, v in du2["giai_the"].items() if k not in ("gio_hop", "thu_ky")}
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+z_, _n, _c = g.tao_ho_so(dm_, {"ben_b": PNG})
+zz = zipfile.ZipFile(io.BytesIO(z_))
+nm = next(n for n in zz.namelist() if n.startswith("2_Bien_ban"))
+bb_ = van_ban(docx.Document(io.BytesIO(zz.read(nm))))
+assert _re.search(r"vào lúc \d{2} giờ \d{2} phút", bb_), bb_[:300]
+assert bb_.count("Cấp ngày 15/05/2021") == 2, bb_[:1200]
+assert zz.read(nm).count(b"") and zipfile.ZipFile(io.BytesIO(zz.read(nm))).read("word/document.xml").decode("utf8").count("<w:drawing") >= 1      # thư ký có ảnh chữ ký ben_b
 # có danh sách thành viên + giờ họp + thư ký: ghi vốn, tỷ lệ, thư ký như bản biên bản mẫu
 du3 = dict(du2, thanh_vien={"ht": [{"ho_ten": "Nguyễn Văn A", "von": "800.000.000"}, {"ho_ten": "Trần Thị B", "von": "200.000.000"}]},
            giai_the=dict(du2["giai_the"], gio_hop="21 giờ 14 phút", thu_ky="Đỗ Thái Hưng"))
 f3b, _c, _t = tao(du3, {"chu_so_huu": None})
 bb3 = van_ban(next(v for k, v in f3b.items() if k.startswith("2_Bien_ban")))
+assert "Giấy chứng nhận phần vốn góp số 01, Cấp ngày ……" in bb3      # số mặc định 01; chưa có thời điểm góp vốn -> dấu chấm
 for s in ("vào lúc 21 giờ 14 phút", "NGUYỄN VĂN A", "800.000.000VND chiếm tỷ lệ 80,000 % vốn điều lệ", "Thành viên góp vốn sở hữu 200.000.000VND chiếm tỷ lệ 20,000 %", "ĐỖ THÁI HƯNG", "Thư ký",
           "Số phiếu tán thành: 2 phiếu/2 phiếu"):
     assert s in bb3, (s, bb3[:2000])

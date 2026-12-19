@@ -143,8 +143,10 @@ def soan_bien_ban_hop_giai_the(du, chu_ky=None):
     ngay_cap = g._ngay_dd_mm_yyyy(ht.get("ngay_cap_gcn") or "")
     noi_cap = (ht.get("noi_cap_gcn") or "").strip() or "Phòng Đăng ký kinh doanh"
     chu_toa = (tt["nguoi"] or "").strip()
-    thu_ky = (gt.get("thu_ky") or "").strip() or ((du.get("uy_quyen") or {}).get("ho_ten") or "").strip()      # thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ
-    gio = (gt.get("gio_hop") or "").strip() or "…… giờ …… phút"
+    thu_ky_nhap = (gt.get("thu_ky") or "").strip()
+    thu_ky = thu_ky_nhap or ((du.get("uy_quyen") or {}).get("ho_ten") or "").strip()      # thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ
+    import datetime as _dt
+    gio = (gt.get("gio_hop") or "").strip() or _dt.datetime.now().strftime("%H giờ %M phút")      # mặc định: thời điểm hiện tại lúc soạn
     so_bb = (gt.get("so_bb") or "").strip() or "01"
     d = g._van_ban_moi()
     g._bang_quoc_hieu(d, dict(dn, ngay_lap=tt["ngay"]), so_bb)
@@ -165,9 +167,8 @@ def soan_bien_ban_hop_giai_the(du, chu_ky=None):
         cs = tb.add_row().cells
         cs[0].paragraphs[0].add_run(ten_tv)
         mo = ("– Chủ tịch hội đồng thành viên – Chủ tọa cuộc họp sở hữu" if la_ct else "– Thành viên góp vốn sở hữu") + \
-             f" {(f'{von:,}'.replace(',', '.') + 'VND') if von else '……VND'} chiếm tỷ lệ {pct} % vốn điều lệ. Giấy chứng nhận phần vốn góp số ……, Cấp ngày ……"
+             f" {(f'{von:,}'.replace(',', '.') + 'VND') if von else '……VND'} chiếm tỷ lệ {pct} % vốn điều lệ. Giấy chứng nhận phần vốn góp số 01, Cấp ngày {g._ngay_dd_mm_yyyy(x.get('thoi_han')) or '……'}"      # số mặc định 01; ngày cấp = thời điểm góp vốn trên GPKD
         cs[1].paragraphs[0].add_run(mo)
-        cs[1].add_paragraph("")
     cs = tb.add_row().cells
     cs[0].paragraphs[0].add_run((thu_ky or "……………………").upper())
     cs[1].paragraphs[0].add_run("– Thư ký")
@@ -217,16 +218,18 @@ def soan_bien_ban_hop_giai_the(du, chu_ky=None):
     for r_ in p.runs:
         r_.italic = True
     tk = d.add_table(rows=1, cols=2)
-    for cell, ten_k, la_ct in ((tk.rows[0].cells[0], thu_ky, False), (tk.rows[0].cells[1], chu_toa, True)):
+    for cell, ten_k, la_ct in ((tk.rows[0].cells[0], thu_ky, "tk"), (tk.rows[0].cells[1], chu_toa, "ct")):
         g._dong_trong_ky(cell)
         pk = cell.add_paragraph()
         pk.alignment = WD_ALIGN_PARAGRAPH.CENTER
         pk.add_run((ten_k or "").upper()).bold = True
-        if la_ct and ten_k:
+        ck = chu_ky or {}
+        if la_ct == "ct" and ten_k:
             so = re.sub(r"\D", "", ht.get("chu_so_huu_cccd") or "")
-            ck = chu_ky or {}
             g._gan_chu_ky(pk, (ck.get("cccd:" + so) if len(so) >= 9 else None) or ck.get("chu_so_huu"))
-    g._giu_mot_trang(tk, 0)
+        elif la_ct == "tk" and ten_k and not thu_ky_nhap:      # thư ký = người được ủy quyền: chữ ký của bên nhận ủy quyền trong Kho chữ ký
+            g._gan_chu_ky(pk, ck.get("ben_b"))
+    g._giu_mot_trang(tk, 6)      # "(Họ, tên, chữ ký…)", "Buổi họp kết thúc…", đoạn D… đi cùng khối chữ ký — không tách chữ ký xuống trang riêng
     return d
 
 
