@@ -145,8 +145,7 @@ def soan_bien_ban_hop_giai_the(du, chu_ky=None):
     chu_toa = (tt["nguoi"] or "").strip()
     thu_ky_nhap = (gt.get("thu_ky") or "").strip()
     thu_ky = thu_ky_nhap or ((du.get("uy_quyen") or {}).get("ho_ten") or "").strip()      # thư ký (người ghi biên bản) mặc định = người được ủy quyền làm hồ sơ
-    import datetime as _dt
-    gio = (gt.get("gio_hop") or "").strip() or _dt.datetime.now().strftime("%H giờ %M phút")      # mặc định: thời điểm hiện tại lúc soạn
+    gio = (gt.get("gio_hop") or "").strip() or "10 giờ 00 phút"      # mặc định luôn 10 giờ 00 phút (sửa được ở ô "giờ họp")
     so_bb = (gt.get("so_bb") or "").strip() or "01"
     d = g._van_ban_moi()
     g._bang_quoc_hieu(d, dict(dn, ngay_lap=tt["ngay"]), so_bb)
