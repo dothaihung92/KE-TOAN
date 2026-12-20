@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-20.591"
+APP_BUILD = "2026-12-20.592"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50445,11 +50445,31 @@ def san_chrome_ho_so():
             for k, v in cache.items():
                 ds.append({"thu_muc": k, "ten": v.get("name") or k, "email": v.get("user_name") or "", "ten_gg": v.get("gaia_name") or ""})
             cuoi = info.get("last_used") or ""
-            ds.sort(key=lambda x: (x["thu_muc"] != cuoi, x["thu_muc"]))
-            for x in ds:
-                x["dung_gan_nhat"] = x["thu_muc"] == cuoi
+        except Exception:
+            cuoi = ""
+        # Hồ sơ MỚI tạo có thể CHƯA được Chrome ghi vào 'Local State' (Chrome chỉ ghi định kỳ/khi thoát) -> quét thêm các thư mục Default / Profile N trên ổ đĩa,
+        # đọc tên hồ sơ từ file 'Preferences' của từng thư mục (ca thật: tạo hồ sơ riêng cho từng shop nhưng danh sách trong phần mềm không hiện).
+        try:
+            import re as _re_hs
+            co = {x["thu_muc"] for x in ds}
+            for ten_tm in sorted(os.listdir(ud)):
+                if ten_tm in co or not _re_hs.fullmatch(r"Default|Profile \d{1,3}", ten_tm):
+                    continue
+                pref = os.path.join(ud, ten_tm, "Preferences")
+                if not os.path.isfile(pref):
+                    continue
+                try:
+                    with open(pref, encoding="utf-8") as f:
+                        pj = json.load(f)
+                except Exception:
+                    pj = {}
+                tk_goc = (pj.get("account_info") or [{}])[0] if isinstance(pj.get("account_info"), list) and pj.get("account_info") else {}
+                ds.append({"thu_muc": ten_tm, "ten": ((pj.get("profile") or {}).get("name") or ten_tm), "email": tk_goc.get("email") or "", "ten_gg": tk_goc.get("full_name") or ""})
         except Exception:
             pass
+        ds.sort(key=lambda x: (x["thu_muc"] != cuoi, x["thu_muc"]))
+        for x in ds:
+            x["dung_gan_nhat"] = x["thu_muc"] == cuoi
     return {"co_chrome": bool(exe), "ho_so": ds}
 
 
