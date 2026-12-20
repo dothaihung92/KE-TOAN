@@ -215,7 +215,10 @@ async function __ketoanLazada(){      // Lazada: Đơn đặt hàng -> Tất c�
       if(!timLich().length)await __moLaiLich();
       if(ix===1||lan>0)await focusO(ix);
       const ok=await chonNgayLich(y,mo,d);await sl(800);
-      if(ok&&giaTri().includes(iso))return true}
+      // kiểm tra ĐÚNG ô (bắt đầu = ô ngày thứ 1, kết thúc = ô ngày thứ 2): trước đây chỉ kiểm tra "có ngày đó ở đâu đó trong các ô" nên khi lịch gán nhầm ngày kết thúc vào ô BẮT ĐẦU
+      // (ca thật: ô bắt đầu thành 2026-12-20, ô kết thúc trống) vẫn bị coi là đã chọn xong
+      const oDung=((oBang()[ix]||{}).value||'')===iso;
+      if(ok&&oDung)return true}
     return false};
   if(!timLich().length){await kichBen(oBd);await sl(1200)}
   if(!daDung()){
@@ -223,7 +226,7 @@ async function __ketoanLazada(){      // Lazada: Đơn đặt hàng -> Tất c�
     if(!ok1||!ok2){const co=sao('Lịch Lazada ('+(ok1?denI:tuI)+') — ô ngày: '+giaTri()+'\n'+moTaLich());loi('Chưa tự chọn được ngày '+(ok1?'kết thúc '+denI:'bắt đầu '+tuI)+' trong lịch Lazada (các ô ngày đang: '+(giaTri().trim()||'trống')+').'+(co?'\nĐã COPY cấu trúc lịch — dán (Ctrl+V) cho người hỗ trợ.':''));return}}
   const ok=timNut(/^OK$/);if(ok){kich(ok);await sl(2500)}
   const v=oNgay().map(i=>i.value).join(' ');
-  if(!(v.includes(tuI)&&v.includes(denI))){loi('Ô Ngày đặt hàng của Lazada chưa đúng '+tuI+' – '+denI+' (đang: '+(oBd.value||'trống')+'). Hãy tự chọn ngày, bấm OK rồi bấm nút ▶ Xuất đơn (Kế toán).');return}
+  if(!(v.includes(tuI)&&v.includes(denI))){const co=sao('Lịch Lazada sau OK — ô ngày: '+oNgay().map(i=>'['+(i.placeholder||'')+']='+i.value).join(' | ')+'\n'+moTaLich());loi('Ô Ngày đặt hàng của Lazada chưa đúng '+tuI+' – '+denI+' (đang: '+(oBd.value||'trống')+'). Hãy tự chọn ngày, bấm OK rồi bấm nút ▶ Xuất đơn (Kế toán).'+(co?'\nĐã COPY cấu trúc lịch — dán (Ctrl+V) cho người hỗ trợ.':''));return}
   // 2) Xuất khẩu -> Export All -> OK (KHÔNG mở Export History)
   // Lazada BỎ QUA bấm giả lập ở menu Xuất khẩu -> mọi bước dưới đây đều bấm bằng CHUỘT THẬT; nút Xuất khẩu dạng bật/tắt nên chỉ bấm khi menu CHƯA mở, và chờ menu hiện (có hiệu ứng trễ)
   const RXK=/^(Xuất khẩu|Export)$/i,REA=/^(Export All|Xuất tất cả|Xuất toàn bộ)$/i;
