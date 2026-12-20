@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-20.592"
+APP_BUILD = "2026-12-20.593"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50694,6 +50694,110 @@ _SAN_DL_NHAN = {}       # sàn -> {tên file: đường dẫn} file đơn hàng 
 _SAN_TEN_SAN = {"shopee": "Shopee", "tiktok": "TikTok", "lazada": "Lazada"}
 
 
+_TIEU_DE_SAVE_AS = ("save as", "lưu thành", "lưu dưới dạng", "lưu tệp", "save", "lưu", "save file", "enter name of file to save to…")
+_BAM_SAVE_GAN_NHAT = {"hwnd": None, "luc": 0.0}
+
+
+class _ApiCuaSoWindows:
+    """Bọc các hàm Windows (ctypes) để tìm hộp Save As của Chrome và bấm Save. Tách riêng để kiểm thử được bằng đối tượng giả."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes
+        self.c, self.w = ctypes, wintypes
+        self.u = ctypes.windll.user32
+        self.k = ctypes.windll.kernel32
+
+    def cua_so_cao_nhat(self):
+        ds = []
+        PROC = self.c.WINFUNCTYPE(self.w.BOOL, self.w.HWND, self.w.LPARAM)
+
+        def _cb(h, _l):
+            if self.u.IsWindowVisible(h):
+                ds.append(h)
+            return True
+        self.u.EnumWindows(PROC(_cb), 0)
+        return ds
+
+    def lop(self, h):
+        b = self.c.create_unicode_buffer(256)
+        self.u.GetClassNameW(h, b, 256)
+        return b.value
+
+    def tieu_de(self, h):
+        b = self.c.create_unicode_buffer(512)
+        self.u.GetWindowTextW(h, b, 512)
+        return b.value
+
+    def duong_dan_exe(self, h):
+        pid = self.w.DWORD()
+        self.u.GetWindowThreadProcessId(h, self.c.byref(pid))
+        ph = self.k.OpenProcess(0x1000, False, pid.value)      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not ph:
+            return ""
+        try:
+            b = self.c.create_unicode_buffer(1024)
+            n = self.w.DWORD(1024)
+            self.k.QueryFullProcessImageNameW(ph, 0, b, self.c.byref(n))
+            return b.value
+        finally:
+            self.k.CloseHandle(ph)
+
+    def con(self, h):
+        """[(hwnd, lớp, nội dung)] các điều khiển con (mọi cấp)."""
+        ds = []
+        PROC = self.c.WINFUNCTYPE(self.w.BOOL, self.w.HWND, self.w.LPARAM)
+
+        def _cb(ch, _l):
+            ds.append((ch, self.lop(ch), self.tieu_de(ch)))
+            return True
+        self.u.EnumChildWindows(h, PROC(_cb), 0)
+        return ds
+
+    def dat_chu(self, h, text):
+        self.u.SendMessageW(h, 0x000C, 0, self.c.c_wchar_p(text))      # WM_SETTEXT
+
+    def nut_save(self, h):
+        return self.u.GetDlgItem(h, 1)                                  # IDOK
+
+    def bam(self, nut):
+        self.u.SendMessageW(nut, 0x00F5, 0, 0)                          # BM_CLICK
+
+
+def _bam_save_chrome_neu_co(thu_muc_dich, api=None):
+    """Hộp "Save As" của Chrome (khi Chrome bật "Hỏi vị trí lưu từng tệp" hoặc sàn không cho tiện ích tự lấy file) KHÔNG cho tiện ích bấm hộ -> phần mềm tự bấm Save:
+    chỉ hộp thoại của CHROME (chrome.exe), tên file đuôi .xlsx/.xls/.csv; đổi đường dẫn lưu về thư mục đích (Desktop) rồi bấm Save. Chỉ chạy trên Windows.
+    Trả tên file đã bấm Save, hoặc None."""
+    import time as _t
+    if api is None:
+        if os.name != "nt":
+            return None
+        api = _ApiCuaSoWindows()
+    for h in api.cua_so_cao_nhat():
+        try:
+            if api.lop(h) != "#32770" or api.tieu_de(h).strip().lower() not in _TIEU_DE_SAVE_AS:
+                continue
+            if not api.duong_dan_exe(h).lower().endswith("chrome.exe"):
+                continue
+            edit = next(((c, t) for c, l, t in api.con(h) if l == "Edit" and t.strip().lower().endswith((".xlsx", ".xls", ".csv"))), None)
+            if not edit:
+                continue
+            if _BAM_SAVE_GAN_NHAT["hwnd"] == h and _t.time() - _BAM_SAVE_GAN_NHAT["luc"] < 20:
+                continue                      # vừa bấm Save hộp này rồi, chờ Chrome đóng
+            ten = os.path.basename(edit[1].strip().replace("\\", "/"))
+            if thu_muc_dich and os.path.isdir(thu_muc_dich):
+                api.dat_chu(edit[0], os.path.join(thu_muc_dich, ten))
+            nut = api.nut_save(h)
+            if not nut:
+                continue
+            api.bam(nut)
+            _BAM_SAVE_GAN_NHAT.update(hwnd=h, luc=_t.time())
+            return ten
+        except Exception:
+            continue
+    return None
+
+
 @app.get("/api/san-tmdt/file-moi")
 def san_file_moi(san: str = "", tu: int = 0, luu: int = 0, khoang: str = ""):
     """Tiện ích Chrome hỏi: sau mốc `tu` (mili-giây, lúc bấm tải/xuất file trên sàn) đã có file Excel/CSV MỚI tải XONG chưa —
@@ -50705,6 +50809,10 @@ def san_file_moi(san: str = "", tu: int = 0, luu: int = 0, khoang: str = ""):
     import shutil
     dl = _san_thu_muc_downloads()
     dt = _get_desktop_dir()
+    try:
+        _bam_save_chrome_neu_co(dt)          # hộp Save As của Chrome đang chờ: phần mềm tự bấm Save (lưu ra Desktop)
+    except Exception:
+        pass
     if not dl and not (dt and os.path.isdir(dt)):
         return {"co": False, "dang_tai": False, "loi": "Không thấy thư mục Downloads"}
     moc = (int(tu or 0) / 1000.0) - 5
