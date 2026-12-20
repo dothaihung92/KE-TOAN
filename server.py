@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-20.593"
+APP_BUILD = "2026-12-20.594"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50707,6 +50707,14 @@ class _ApiCuaSoWindows:
         self.c, self.w = ctypes, wintypes
         self.u = ctypes.windll.user32
         self.k = ctypes.windll.kernel32
+        self.k.OpenProcess.restype = wintypes.HANDLE
+        self.k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.k.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        self.u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        self.u.SendMessageW.restype = ctypes.c_ssize_t
+        self.u.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+        self.u.GetDlgItem.restype = wintypes.HWND
 
     def cua_so_cao_nhat(self):
         ds = []
@@ -50755,7 +50763,8 @@ class _ApiCuaSoWindows:
         return ds
 
     def dat_chu(self, h, text):
-        self.u.SendMessageW(h, 0x000C, 0, self.c.c_wchar_p(text))      # WM_SETTEXT
+        buf = self.c.create_unicode_buffer(text)
+        self.u.SendMessageW(h, 0x000C, 0, self.c.cast(buf, self.c.c_void_p).value)      # WM_SETTEXT
 
     def nut_save(self, h):
         return self.u.GetDlgItem(h, 1)                                  # IDOK
@@ -50763,39 +50772,80 @@ class _ApiCuaSoWindows:
     def bam(self, nut):
         self.u.SendMessageW(nut, 0x00F5, 0, 0)                          # BM_CLICK
 
+    def gui_enter(self, h):
+        self.u.PostMessageW(h, 0x0100, 0x0D, 0)                         # WM_KEYDOWN VK_RETURN
+        self.u.PostMessageW(h, 0x0101, 0x0D, 0)                         # WM_KEYUP
+
+
+def _la_nut_save(lop, text):
+    t = (text or "").replace("&", "").strip().lower()
+    return "button" in (lop or "").lower() and t in ("save", "lưu", "luu", "save file", "ok")
+
+
+def _quet_hop_save_as(api):
+    """Các hộp 'Save As' của Chrome đang mở -> [{h, tieu_de, lop, exe, edit(hwnd,text), nut(hwnd|None), cac_con}] (để bấm Save hoặc chẩn đoán)."""
+    kq = []
+    for h in api.cua_so_cao_nhat():
+        try:
+            tieu = api.tieu_de(h).strip()
+            if tieu.lower() not in _TIEU_DE_SAVE_AS:
+                continue
+            con = api.con(h)
+            edit = next(((c, t) for c, l, t in con if ("edit" in (l or "").lower() or "combobox" in (l or "").lower())
+                         and t.strip().lower().endswith((".xlsx", ".xls", ".csv"))), None)
+            nut = api.nut_save(h) or next((c for c, l, t in con if _la_nut_save(l, t)), None)
+            kq.append({"h": h, "tieu_de": tieu, "lop": api.lop(h), "exe": api.duong_dan_exe(h), "edit": edit, "nut": nut,
+                       "cac_con": [(l, (t or "")[:60]) for _c, l, t in con][:40]})
+        except Exception as e:
+            kq.append({"h": h, "loi": f"{type(e).__name__}: {e}"})
+    return kq
+
 
 def _bam_save_chrome_neu_co(thu_muc_dich, api=None):
     """Hộp "Save As" của Chrome (khi Chrome bật "Hỏi vị trí lưu từng tệp" hoặc sàn không cho tiện ích tự lấy file) KHÔNG cho tiện ích bấm hộ -> phần mềm tự bấm Save:
-    chỉ hộp thoại của CHROME (chrome.exe), tên file đuôi .xlsx/.xls/.csv; đổi đường dẫn lưu về thư mục đích (Desktop) rồi bấm Save. Chỉ chạy trên Windows.
-    Trả tên file đã bấm Save, hoặc None."""
+    chỉ hộp thoại của CHROME (chrome.exe), tên file đuôi .xlsx/.xls/.csv; đổi đường dẫn lưu về thư mục đích (Desktop) rồi bấm Save (không thấy nút thì gửi phím Enter).
+    Chỉ chạy trên Windows. Trả tên file đã bấm Save, hoặc None. Kết quả lần quét gần nhất lưu ở _BAM_SAVE_GAN_NHAT['chan_doan'] (xem /api/san-tmdt/chan-doan-save-as)."""
     import time as _t
     if api is None:
         if os.name != "nt":
             return None
         api = _ApiCuaSoWindows()
-    for h in api.cua_so_cao_nhat():
+    hop = _quet_hop_save_as(api)
+    _BAM_SAVE_GAN_NHAT["chan_doan"] = [{k: v for k, v in x.items() if k != "h"} for x in hop]
+    for x in hop:
         try:
-            if api.lop(h) != "#32770" or api.tieu_de(h).strip().lower() not in _TIEU_DE_SAVE_AS:
-                continue
-            if not api.duong_dan_exe(h).lower().endswith("chrome.exe"):
-                continue
-            edit = next(((c, t) for c, l, t in api.con(h) if l == "Edit" and t.strip().lower().endswith((".xlsx", ".xls", ".csv"))), None)
-            if not edit:
+            h = x.get("h")
+            if x.get("loi") or not x["exe"].lower().endswith("chrome.exe") or not x["edit"]:
                 continue
             if _BAM_SAVE_GAN_NHAT["hwnd"] == h and _t.time() - _BAM_SAVE_GAN_NHAT["luc"] < 20:
                 continue                      # vừa bấm Save hộp này rồi, chờ Chrome đóng
-            ten = os.path.basename(edit[1].strip().replace("\\", "/"))
+            ten = os.path.basename(x["edit"][1].strip().replace("\\", "/"))
             if thu_muc_dich and os.path.isdir(thu_muc_dich):
-                api.dat_chu(edit[0], os.path.join(thu_muc_dich, ten))
-            nut = api.nut_save(h)
-            if not nut:
-                continue
-            api.bam(nut)
+                api.dat_chu(x["edit"][0], os.path.join(thu_muc_dich, ten))
+            if x["nut"]:
+                api.bam(x["nut"])
+            else:
+                api.gui_enter(x["edit"][0])
             _BAM_SAVE_GAN_NHAT.update(hwnd=h, luc=_t.time())
             return ten
-        except Exception:
+        except Exception as e:
+            _BAM_SAVE_GAN_NHAT["loi"] = f"{type(e).__name__}: {e}"
             continue
     return None
+
+
+@app.get("/api/san-tmdt/chan-doan-save-as")
+def san_chan_doan_save_as():
+    """Chẩn đoán việc tự bấm Save: MỞ TRANG NÀY KHI HỘP 'Save As' CỦA CHROME ĐANG HIỆN (tải đơn hàng sàn), gửi lại kết quả cho người hỗ trợ."""
+    if os.name != "nt":
+        return {"loi": "Chỉ chạy trên Windows"}
+    try:
+        api = _ApiCuaSoWindows()
+        hop = _quet_hop_save_as(api)
+        return {"hop_save_as": [{k: v for k, v in x.items() if k != "h"} for x in hop], "lan_quet_truoc": _BAM_SAVE_GAN_NHAT.get("chan_doan"),
+                "loi_gan_nhat": _BAM_SAVE_GAN_NHAT.get("loi")}
+    except Exception as e:
+        return {"loi": f"{type(e).__name__}: {e}"}
 
 
 @app.get("/api/san-tmdt/file-moi")
