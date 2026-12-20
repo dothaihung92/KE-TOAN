@@ -53,3 +53,29 @@ print("PASS 3: Tự động điền dùng được khi chưa có key XInvoice (V
 h = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html"), encoding="utf-8").read()
 assert "xhdChayTatCa" in h and "tk_user" in h and "xhdChayLoat" in h
 print("PASS 4: giao diện có nút chạy lần lượt các tài khoản.")
+
+# ---- tài khoản gắn HỒ SƠ CHROME RIÊNG (đã đăng nhập sẵn): mở đúng hồ sơ, không dùng mã đăng nhập (không đăng xuất/đăng nhập lại -> không captcha) ----
+cid2 = 21
+server.san_tk_luu(cid2, {"san": "tiktok", "user": "shop_tt1", "pass": "", "ten_shop": "TT1", "ho_so": "Profile 2"})       # không cần mật khẩu khi có hồ sơ Chrome riêng
+server.san_tk_luu(cid2, {"san": "tiktok", "user": "shop_tt2", "pass": "mk2", "ten_shop": "TT2"})                        # tài khoản dùng mật khẩu như cũ
+r = server.san_tk_xem(cid2, "tiktok")
+assert [(x["user"], x["ho_so"]) for x in r["ds"]] == [("shop_tt1", "Profile 2"), ("shop_tt2", "")], r
+try:
+    server.san_tk_luu(cid2, {"san": "tiktok", "user": "x", "pass": "", "ten_shop": ""}); assert False
+except HTTPException:
+    pass
+try:
+    server.san_tk_luu(cid2, {"san": "tiktok", "user": "x", "pass": "", "ho_so": "../../evil"}); assert False
+except HTTPException:
+    pass
+lenh = []
+server._san_chrome = lambda: ("chrome.exe", None)
+class _P:
+    def __init__(self, c, **k): lenh.append(c)
+server.subprocess.Popen = _P
+server._san_chep_tien_ich = lambda *a, **k: None
+a = server.san_mo_trinh_duyet(cid2, {"san": "tiktok", "tk_user": "shop_tt1", "ho_so": "Default", "tu_ngay": "2026-12-01", "den_ngay": "2026-12-10"})
+assert "--profile-directory=Profile 2" in lenh[-1] and "&kt=" not in a["url"] and "--profile-directory=Default" not in lenh[-1], (lenh[-1], a["url"])
+b = server.san_mo_trinh_duyet(cid2, {"san": "tiktok", "tk_user": "shop_tt2", "ho_so": "Default", "tu_ngay": "2026-12-01", "den_ngay": "2026-12-10"})
+assert "--profile-directory=Default" in lenh[-1] and "&kt=" in b["url"], (lenh[-1], b["url"])
+print("PASS 5: tài khoản có hồ sơ Chrome riêng mở đúng hồ sơ, không dùng mã đăng nhập; tài khoản mật khẩu giữ cách cũ.")

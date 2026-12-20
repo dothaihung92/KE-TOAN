@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-19.590"
+APP_BUILD = "2026-12-20.591"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50471,7 +50471,10 @@ def san_mo_trinh_duyet(cid: int, body: dict = Body(...), request: Request = None
         khoang = f"_{tu}_{den}" if _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", tu) and _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", den) else ""
         url += "#ketoan-xuat" + (f"={tu}_{den}" if khoang else "")        # tiện ích Chrome "Kế toán - Xuất đơn TMĐT" thấy dấu này thì tự bấm Xuất -> Tải về
         tk = _san_tk_chon(cid, san, body.get("tk_user"))
-        if tk.get("user") and tk.get("pass"):                          # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
+        dung_ho_so_tk = bool(str(body.get("tk_user") or "").strip() and tk.get("ho_so"))      # tài khoản có HỒ SƠ CHROME RIÊNG (đã đăng nhập sẵn): mở đúng hồ sơ đó, KHÔNG đăng xuất/đăng nhập lại (tránh captcha)
+        if dung_ho_so_tk:
+            body = dict(body, ho_so=tk["ho_so"])
+        if tk.get("user") and tk.get("pass") and not dung_ho_so_tk:    # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
             ma = _san_tk_ma_mot_lan(cid, san, tk.get("user"))
             url += f"&kt={ma}"
         url += f"&p={int((request.url.port if request is not None else 0) or 8686)}"      # cổng phần mềm: tiện ích hỏi file đã tải về / chép ra Desktop
@@ -50598,10 +50601,10 @@ def _san_tk_ghi(cid, san, ds):
 def san_tk_xem(cid: int, san: str):
     _san_kiem(san)
     ds = _san_tk_ds(cid, san)
-    ds = [t for t in ds if t.get("pass")]
+    ds = [t for t in ds if t.get("pass") or t.get("ho_so")]
     t = ds[0] if ds else {}
     return {"co": bool(ds), "user": t.get("user", ""), "ten_shop": t.get("ten_shop", ""),
-            "ds": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", "")} for x in ds]}
+            "ds": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", ""), "ho_so": x.get("ho_so", "")} for x in ds]}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan/mat-khau")
@@ -50627,9 +50630,13 @@ def san_tk_luu(cid: int, body: dict = Body(...)):
     cu = next((t for t in ds if t.get("user") == user), {})
     pw = str(body.get("pass") or "")
     pw_luu = _san_bao_mat(pw) if pw else cu.get("pass", "")
-    if not pw_luu:
-        raise HTTPException(400, "Nhập mật khẩu của tài khoản sàn")
-    moi = {"user": user, "pass": pw_luu, "ten_shop": str(body.get("ten_shop") or "").strip()[:80]}
+    import re as _re_hs
+    ho_so = str(body.get("ho_so") or "").strip()
+    if ho_so and not _re_hs.fullmatch(r"[A-Za-z0-9 _\-]{1,40}", ho_so):
+        raise HTTPException(400, "Tên hồ sơ Chrome không hợp lệ")
+    if not pw_luu and not ho_so:
+        raise HTTPException(400, "Nhập mật khẩu của tài khoản sàn (hoặc chọn hồ sơ Chrome riêng đã đăng nhập sẵn)")
+    moi = {"user": user, "pass": pw_luu, "ten_shop": str(body.get("ten_shop") or "").strip()[:80], "ho_so": ho_so}
     if cu:
         ds = [moi if t.get("user") == user else t for t in ds]
     else:
@@ -50659,7 +50666,7 @@ def san_tk_mot_lan(t: str):
     except Exception:
         pw = ""
     if not tk.get("user") or not pw:
-        raise HTTPException(404, "Công ty chưa lưu tài khoản sàn")
+        raise HTTPException(404, "Công ty chưa lưu tài khoản sàn")      # (tài khoản chỉ có hồ sơ Chrome riêng không gửi mật khẩu — không dùng mã đăng nhập)
     return {"san": v[1], "user": tk["user"], "pass": pw, "ten_shop": tk.get("ten_shop", "")}
 
 
