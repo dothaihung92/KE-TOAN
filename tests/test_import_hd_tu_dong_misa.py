@@ -39,8 +39,10 @@ server._san_chrome = lambda: ("chrome.exe", "")
 server.subprocess.Popen = lambda lenh, **k: mo.append(lenh)
 r = server.ih_chay(cid, {"loai": "mtt", "ten_file": "XUAT_HOA_DON_GOP_Shopee_0316267842_20261221_1531.xlsx"})
 assert r["ok"] and mo and "--profile-directory=Profile 2" in mo[0] and mo[0][-1].startswith("https://app3.meinvoice.vn/#ketoan-import=mtt&kt=" + r["ma"]), mo
+assert server.ih_cho()["ma"] == r["ma"]          # địa chỉ mất #mã: tiện ích hỏi phần mềm có việc đang chờ
 t = server.ih_mot_lan(r["ma"])
 assert t["loai"] == "mtt" and t["target"].endswith("/nhap-khau/22") and t["mau"] == "2C26MYY" and t["b64"]
+assert server.ih_cho()["ma"] == ""              # đã có tab nhận việc -> không giao lần nữa
 server.ih_bao({"ma": r["ma"], "ok": True, "msg": "Đã nhập khẩu xong"})
 assert server.ih_ket_qua(r["ma"])["ket_qua"]["ok"]
 # không có link đăng nhập -> mở thẳng trang nhập khẩu loại thường

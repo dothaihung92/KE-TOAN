@@ -75,6 +75,10 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/mot-lan?t='+encodeURIComponent(m.kt));
       if(!r.ok){tl({loi:'Không lấy được file từ phần mềm kế toán ('+r.status+') — mã hết hạn, hãy bấm Import lại trong phần mềm.'});return}
       const t=await r.json();await chrome.storage.session.set({ih_job:Object.assign(t,{ma:m.kt,p:+m.p||8686,han:Date.now()+1800000,lan:0})});tl({ok:true,ten:t.ten});return}
+    if(m.loai==='ih-hoi'){      // không thấy mã trong địa chỉ (MISA tự chuyển trang làm mất #): hỏi phần mềm kế toán có việc import đang chờ không
+      const p=(await chrome.storage.local.get('cong')).cong||8686;let r=null;
+      try{const x=await fetch('http://127.0.0.1:'+p+'/api/import-hd/cho');if(x.ok)r=await x.json()}catch(e){}
+      tl(r&&r.ma?{ma:r.ma,p}:{});return}
     if(m.loai==='ih-cho'){const o=(await chrome.storage.session.get('ih_job')).ih_job;tl({job:o&&o.han>Date.now()?o:null});return}
     if(m.loai==='ih-lan'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.lan=(o.lan||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan:o?o.lan:0});return}
     if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});return}

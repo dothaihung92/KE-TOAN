@@ -6,10 +6,11 @@
  // 1) mã trong địa chỉ -> đổi lấy file NGAY (trang đăng nhập có thể xoá phần #)
  let hs=location.hash||'';try{if(!/ketoan-import=/.test(hs)){const k=sessionStorage.getItem('ketoanXuat')||'';if(/ketoan-import=/.test(k)){hs=k;sessionStorage.removeItem('ketoanXuat')}}}catch(e){}
  const mm=/ketoan-import=(\w+)&kt=([\w-]+)(?:&p=(\d+))?/.exec(hs);
+ let mm2=mm;if(!mm2&&!(await gui({loai:'ih-cho'})).job){const h=await gui({loai:'ih-hoi'});if(h.ma)mm2=[0,'',h.ma,String(h.p)]}      // dự phòng: hỏi phần mềm kế toán có việc đang chờ không
  let loiLay='';
- if(mm){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
-   const r=await gui({loai:'ih-lay',kt:mm[2],p:mm[3]});if(r.loi)loiLay=r.loi;else if(r.loi_nen)loiLay='Phần nền của tiện ích không trả lời — vào chrome://extensions bấm tải lại tiện ích rồi bấm Import lại.'}
- if(!mm&&!(await gui({loai:'ih-cho'})).job)return;
+ if(mm2){if(mm)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+   const r=await gui({loai:'ih-lay',kt:mm2[2],p:mm2[3]});if(r.loi)loiLay=r.loi;else if(r.loi_nen)loiLay='Phần nền của tiện ích không trả lời — vào chrome://extensions bấm tải lại tiện ích rồi bấm Import lại.'}
+ if(!mm2&&!(await gui({loai:'ih-cho'})).job)return;
  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
  if(window.__ketoanIh)return;window.__ketoanIh=1;
  const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};

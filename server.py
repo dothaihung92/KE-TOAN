@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.613"
+APP_BUILD = "2026-12-21.614"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50764,6 +50764,17 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     return {"ok": bool(webbrowser.open(url, new=2)), "ma": ma, "trinh_duyet": "trình duyệt mặc định"}
 
 
+@app.get("/api/import-hd/cho")
+def ih_cho():
+    """Tiện ích hỏi: có việc import nào đang CHỜ (chưa ai nhận) không — dùng khi địa chỉ trang MISA mất phần #mã (MISA tự chuyển trang)."""
+    bay_gio = time.time()
+    cho = [(k, v) for k, v in _IH_JOB.items() if v["han"] > bay_gio and not v.get("da_lay") and v["han"] - bay_gio > 1800 - 900]
+    if not cho:
+        return {"ma": "", "loai": ""}
+    k, v = min(cho, key=lambda x: x[1]["han"])
+    return {"ma": k, "loai": v["loai"]}
+
+
 @app.get("/api/import-hd/mot-lan")
 def ih_mot_lan(t: str):
     """Tiện ích Chrome đổi mã lấy nội dung file (base64) cần nhập khẩu."""
@@ -50771,6 +50782,7 @@ def ih_mot_lan(t: str):
     v = _IH_JOB.get(str(t or ""))
     if not v or v["han"] < time.time():
         raise HTTPException(404, "Mã hết hạn — bấm Import lại trong phần mềm.")
+    v["da_lay"] = True
     with open(v["duong_dan"], "rb") as f:
         b64 = base64.b64encode(f.read()).decode()
     return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", "")}
