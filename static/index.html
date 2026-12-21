@@ -5842,7 +5842,7 @@ async function xhdTkSua(u,shop,hoSo){      // nạp tài khoản đã lưu vào 
 async function xhdTkLuu(){const v=id=>(document.getElementById(id)||{}).value||'';
   try{const r=await api(`/api/san-tmdt/${current}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan,user:v('xhdTkUser').trim(),pass:v('xhdTkPass'),ten_shop:v('xhdTkShop').trim(),ho_so:v('xhdTkHoSo')})});toast(`Đã lưu tài khoản sàn (công ty có ${r.so_tai_khoan} tài khoản)`,'ok');xhdTk()}catch(e){toast(e.message,'err')}}
 async function xhdTkXoa(u){if(!confirm(`Xoá tài khoản sàn "${u}" của công ty này?`))return;try{await api(`/api/san-tmdt/${current}/tai-khoan?san=${xhdSan}&user=${encodeURIComponent(u)}`,{method:'DELETE'});xhdTk()}catch(e){toast(e.message,'err')}}
-async function xhdChayTatCa(chiUser){      // trả về danh sách dòng kết quả      // lần lượt từng tài khoản: mở trang bằng tài khoản đó -> chờ file đơn hàng mới -> xuất hoá đơn -> tài khoản kế tiếp
+async function xhdChayTatCa(chiUser,thuGom){      // trả về danh sách dòng kết quả      // lần lượt từng tài khoản: mở trang bằng tài khoản đó -> chờ file đơn hàng mới -> xuất hoá đơn -> tài khoản kế tiếp
   if(xhdChayLoat){toast('Đang chạy rồi — chờ xong hoặc bấm Dừng','err');return []}
   let ds=[];try{ds=(await api(`/api/san-tmdt/${current}/tai-khoan?san=${xhdSan}`)).ds||[]}catch(e){}
   if(chiUser)ds=ds.filter(x=>x.user===chiUser);
@@ -5861,6 +5861,7 @@ async function xhdChayTatCa(chiUser){      // trả về danh sách dòng kết 
         try{const r=await doc();if(!r.dang_tai)moi=r.file.find(f=>!xhdNen[f.ten+'|'+f.ts]&&!xhdDaXuat[f.ten+'|'+f.ts])||null}catch(e){}}
       if(!moi){ketqua.push(`⚠️ ${nhan}: ${xhdDungLoat?'đã dừng':'không nhận được file đơn hàng mới sau 8 phút — bỏ qua'}`);continue}
       xhdDaXuat[moi.ten+'|'+moi.ts]=1;xhdFile=moi.ten;xhdNguon=moi.nguon;xhdB64=null;xhdMoLuc=0;
+      if(thuGom){thuGom.push({san:xhdSan,ten_file:moi.ten,nguon:moi.nguon});ketqua.push(`✅ ${nhan}: đã nhận ${ssEsc(moi.ten)} (chờ gộp vào 1 file cho cả công ty)`);continue}      // chế độ hàng loạt: chỉ THU file, xuất GỘP 1 lần sau
       ve('⏳ '+nhan+': đã nhận '+ssEsc(moi.ten)+' — đang xuất hoá đơn…');
       await xhdDsFile();await xhdDoc();xhdLoiXuatCuoi='';await xhdXuat('hd');
       ketqua.push(xhdLoiXuatCuoi?`❌ ${nhan}: xuất lỗi — ${ssEsc(xhdLoiXuatCuoi)}`:`✅ ${nhan}: đã xuất hoá đơn từ ${ssEsc(moi.ten)}`);
@@ -6014,14 +6015,14 @@ function xhdTienTrinh(tieuDe,dong,chaId){      // khung "đang làm": đồng h�
   return()=>{clearInterval(tg);const e=document.getElementById(id);if(e)e.remove()};
 }
 function xhdTenSan(k){return (XHD_SAN.find(x=>x[0]===k)||[k,k])[1]}
-async function xhdXuatGop(xuatLai,dsChon){      // dsChon: các file vừa chọn (nhiều sàn) -> xuất gộp đúng các file này
+async function xhdXuatGop(xuatLai,dsChon,tuNgay){      // dsChon: các file vừa chọn (nhiều sàn) -> xuất gộp đúng các file này
   const c=xhdGopCfg();const ds=dsChon||c.san.map(k=>{const f=xhdGopFile(k);return {san:k,ten_file:f?f.ten:'',nguon:f?f.nguon:''}});
-  const t=xhdThan();
+  const t=xhdThan();if(tuNgay)t.tu_ngay=tuNgay;
   const xongTT=xhdTienTrinh('Đang xuất file import hoá đơn…',[...ds.map(x=>xhdTenSan(x.san)+': '+(x.ten_file||'file đơn hàng mới nhất')),'Các bước: đọc file đơn hàng → loại đơn huỷ/trả, đơn đã có hoá đơn đầu ra → đánh số hoá đơn nối tiếp → ghi file Excel → lưu ra Desktop']);
   try{const r=await fetch(`/api/san-tmdt/${current}/xuat-hd-gop`,{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({ds,tu_ngay:t.tu_ngay,den_ngay:t.den_ngay,chi_hoan_thanh:t.chi_hoan_thanh,tuy_chon:t.tuy_chon,xuat_lai:!!xuatLai})});
     if(!r.ok){xongTT();let m='Xuất thất bại';try{m=(await r.json()).detail||m}catch{}
       const xl=/^XUAT_LAI\|(\d+)\|(.*)$/s.exec(m);
-      if(xl){if(confirm(xl[2]+'\n\n'+xl[1]+' đơn đã xuất file trước đó nhưng CHƯA thấy hoá đơn đầu ra trên trang Thuế.\n\nOK = XUẤT LẠI các đơn này (dùng khi file trước chưa import vào MISA hoặc bị sai).\nCancel = không xuất (nếu đã import vào MISA, hãy bấm "Đồng bộ hoá đơn đầu ra" trước).'))return xhdXuatGop(true,dsChon);return}
+      if(xl){if(confirm(xl[2]+'\n\n'+xl[1]+' đơn đã xuất file trước đó nhưng CHƯA thấy hoá đơn đầu ra trên trang Thuế.\n\nOK = XUẤT LẠI các đơn này (dùng khi file trước chưa import vào MISA hoặc bị sai).\nCancel = không xuất (nếu đã import vào MISA, hãy bấm "Đồng bộ hoá đơn đầu ra" trước).'))return xhdXuatGop(true,dsChon,tuNgay);return}
       throw new Error(m)}
     const ten=((r.headers.get('Content-Disposition')||'').match(/filename="?([^";]+)"?/)||[])[1]||'XuatHoaDon.xlsx',sd=r.headers.get('X-So-Don');
     const dd=decodeURIComponent(r.headers.get('X-Duong-Dan')||''),gop=decodeURIComponent(r.headers.get('X-Gop')||'');
@@ -6054,7 +6055,7 @@ function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
   const qt=(g('hlQt_')||{}).value||'';
   const quy=qt.split('\n').map(l=>{const m=l.match(/^(.+?)\s*(?:=|:|->|→)\s*(KCT|KKKNT|[0-9]+(?:[.,][0-9]+)?)\s*%?\s*$/i);return m?{khoa:m[1].trim(),thue:m[2].trim()}:null}).filter(Boolean);
   try{localStorage.setItem('xhdTc_'+cid,JSON.stringify(Object.assign(hlTc(cid),{thue_suat:((g('hlThue_')||{}).value||'').trim()||'5',ngay_hd:'',dvt:'Cái',gom_vat:!!(g('hlGom_')||{}).checked,quy_tac_text:qt,quy_tac_thue:quy})))}catch(e){}}
-async function hlLuuTu(cid,san,v){if(!v)return;try{await api(`/api/san-tmdt/${cid}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,tu:v})});toast('Đã lưu ngày bắt đầu','ok')}catch(e){toast(e.message,'err')}}
+async function hlLuuTu(cid,san,v){if(!v)return;try{const sn=((hlDs.find(x=>x.id===cid)||{}).san||[]).find(x=>x.san===san);if(sn)sn.tu_goc=v;await api(`/api/san-tmdt/${cid}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,tu:v})});toast('Đã lưu ngày bắt đầu','ok')}catch(e){toast(e.message,'err')}}
 async function hlLuuHoSo(cid,san,user,shop,hs){try{await api(`/api/san-tmdt/${cid}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,user,pass:'',ten_shop:shop,ho_so:hs})});toast('Đã lưu hồ sơ Chrome cho '+user,'ok')}catch(e){toast(e.message,'err');moHangLoatSan()}}
 function hlDcHtml(ds){const t=ds.reduce((a,x)=>a+x[1],0),ct=ds.map(x=>x[0]+' '+x[1]).join(' · ');
   return t>0?`<b style="color:#c62828">⚠ Cần xuất hoá đơn điều chỉnh âm: ${t} đơn</b> <span style="color:#555">(${ssEsc(ct)})</span>`:`<span style="color:#2e7d32">✔ Không có hoá đơn cần điều chỉnh âm</span> <span style="color:#777">(${ssEsc(ct)})</span>`}
@@ -6135,6 +6136,7 @@ async function hlChay(){
   try{
     for(let i=0;i<dsC.length&&!hlDung;i++){
       const cid=+dsC[i],ct=hlDs.find(x=>x.id===cid)||{ten:cid};
+      const thuGom=[];      // file đơn hàng của MỌI sàn/tài khoản của công ty này -> xuất gộp 1 file
       for(const san of Object.keys(nhom[cid])){
         if(hlDung)break;
         const ten=`${ssEsc(ct.ten)} · ${xhdTenSan(san)}`;
@@ -6143,8 +6145,13 @@ async function hlChay(){
         if(dongBo){hien=`${ten}: đồng bộ hoá đơn đầu ra…`;ve(false);try{await xhdDongBoGdt(false,false)}catch(e){}}
         for(const u of nhom[cid][san]){
           if(hlDung)break;
-          const r=await xhdChayTatCa(u);
-          (r&&r.length?r:['⚠️ '+ssEsc(u)+': không chạy được']).forEach(l=>kq.push(`<b>${ten}</b> — ${l}`));ve(false)}}}
+          const r=await xhdChayTatCa(u,thuGom);
+          (r&&r.length?r:['⚠️ '+ssEsc(u)+': không chạy được']).forEach(l=>kq.push(`<b>${ten}</b> — ${l}`));ve(false)}}
+      if(thuGom.length){      // đã thu đủ file của mọi sàn/tài khoản của công ty -> xuất GỘP 1 file import hoá đơn
+        hien=`${ssEsc(ct.ten)}: xuất GỘP ${thuGom.length} file đơn hàng vào 1 file import hoá đơn…`;ve(false);
+        const tuMin=(ct.san||[]).filter(x=>nhom[cid][x.san]).map(x=>x.tu_goc||x.tu).filter(Boolean).sort()[0]||'';
+        try{await selectCompany(cid);await moXuatHdSan(thuGom[0].san);await new Promise(z=>setTimeout(z,2000));xhdLoiXuatCuoi='';await xhdXuatGop(false,thuGom,tuMin)}catch(e){xhdLoiXuatCuoi=e.message||String(e)}
+        kq.push(xhdLoiXuatCuoi?`❌ <b>${ssEsc(ct.ten)}</b> — xuất gộp lỗi: ${ssEsc(xhdLoiXuatCuoi)}`:`📦 <b>${ssEsc(ct.ten)}</b> — ✅ đã xuất GỘP ${thuGom.length} file đơn hàng vào 1 file import hoá đơn (lưu ra Desktop)`);ve(false)}}
   }catch(e){kq.push('❌ Lỗi: '+ssEsc(e.message||e))}
   hlDangChay=false;window.xhdLoatHook=null;hien='';ve(true);toast(hlDung?'Đã dừng chạy hàng loạt':'Đã chạy xong hàng loạt','ok');
 }
