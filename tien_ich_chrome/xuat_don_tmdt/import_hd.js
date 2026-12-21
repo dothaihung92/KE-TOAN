@@ -16,7 +16,8 @@
  const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
  const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}window.__ihTxt=[chu,mau];b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu;if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
  setInterval(()=>{if(window.__ihTxt&&!document.getElementById('ketoan-ih'))bao(window.__ihTxt[0],window.__ihTxt[1])},1500);      // MISA vẽ lại trang có thể xoá thanh báo -> dựng lại
- const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
+ const khung=e=>{let b=e.getBoundingClientRect();if(!(b.width>0)){try{const g=document.createRange();g.selectNodeContents(e);b=g.getBoundingClientRect()}catch(_){}}return b};      // phần tử display:contents: lấy khung của chính dòng chữ
+ const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=khung(e),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
    for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){try{e.dispatchEvent(new (t.startsWith('pointer')&&window.PointerEvent?PointerEvent:MouseEvent)(t,o))}catch(_){}}};
  const chu=e=>(e.innerText||e.value||'').normalize('NFC').trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();      // NFC + gộp khoảng trắng: chữ có dấu của MISA có thể ở dạng tổ hợp khác
  const BTN='button,[role=button],a,[class*=btn],[class*=button]';
@@ -43,7 +44,7 @@
  bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
  const choTrang=await doi(()=>[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||'')||vis(e)&&e.children.length===0&&/^Chọn tệp dữ liệu$/.test((e.innerText||'').trim())),60000);
  if(!choTrang){sao('Trang MISA không thấy khung chọn tệp:\n'+nutHien());await ketThuc(false,'Trang Nhập khẩu không hiện khung chọn tệp sau 60 giây. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
- const thatBam=e=>new Promise(r=>{try{e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const thatBam=e=>new Promise(r=>{try{e.scrollIntoView&&e.scrollIntoView({block:'center'});const b=khung(e);chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
  const bam=async(n)=>{      // bấm giả lập; trang không đổi sau 2,5 giây (MISA bỏ qua sự kiện giả) -> bấm bằng chuột THẬT (Chrome debugger)
    const t0=(document.body.innerText||'');kich(n);await sl(2500);
    if((document.body.innerText||'')===t0&&n.isConnected){bao('bấm lại bằng chuột thật…');await thatBam(n);await sl(2500)}};
@@ -69,10 +70,13 @@
    // tìm theo NỘI DUNG CHỮ ở mọi nơi: trang chính, shadow DOM mở, iframe cùng nguồn -> phần tử nút chứa chữ đó
    const quet=(goc,kq,sau)=>{try{const w=document.createTreeWalker(goc,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(reTT.test((n.nodeValue||'').normalize('NFC'))&&n.parentElement)kq.push(n.parentElement)}
        if(sau<4)for(const e of goc.querySelectorAll('*')){if(e.shadowRoot)quet(e.shadowRoot,kq,sau+1);if(e.tagName==='IFRAME'){try{if(e.contentDocument)quet(e.contentDocument,kq,sau+1)}catch(_){}}}}catch(_){}return kq};
-   const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(vis);if(!ds.length)return null;const e=ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0];return e.closest('button,[role=button],a,[class*=btn],[class*=button]')||e};
-   kich(radio);let tt=await doi(nutTiepTuc,6000);
-   if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,8000)}
-   if(!tt){sao('Không thấy hộp thông báo điều chỉnh:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
+   const hienRa=e=>{for(let p=e,k=0;p&&k<6;p=p.parentElement,k++){const r=p.getBoundingClientRect();if(r.width>0&&r.height>0){const cs=getComputedStyle(p);return cs.visibility!=='hidden'&&cs.display!=='none'}}return false};      // phần tử bọc kiểu display:contents có khung 0x0 -> xét lên cha
+   const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(hienRa);if(!ds.length)return null;return ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0]};      // phần tử TRONG CÙNG chứa chữ: bấm vào đó thì sự kiện nổi lên tới nút
+   kich(radio);let tt=await doi(nutTiepTuc,10000);
+   if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,15000)}
+   if(!tt){const tho=quet(document,[],0);const moTa=tho.map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return e.tagName.toLowerCase()+'.'+(e.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.')+' '+Math.round(r.width)+'x'+Math.round(r.height)+' display='+cs.display+' vis='+cs.visibility+' cha='+(e.parentElement?e.parentElement.tagName.toLowerCase()+'.'+(e.parentElement.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.'):'')}).join('\n');
+     const coChu=(document.body.innerText||'').includes('Tiếp tục nhập khẩu'),soDlg=document.querySelectorAll('[role=dialog],[class*=dialog],[class*=popup],[class*=modal]').length,soIf=document.querySelectorAll('iframe').length;
+     sao('Không thấy hộp thông báo điều chỉnh (tiện ích '+chrome.runtime.getManifest().version+'):\nchữ trên trang có "Tiếp tục nhập khẩu": '+coChu+' | số phần tử chứa đúng chữ: '+tho.length+' | hộp thoại: '+soDlg+' | iframe: '+soIf+'\n'+moTa+'\n---\n'+(document.body.innerText||'').slice(0,1500)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
    bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
    for(let l=0;l<3&&nutTiepTuc();l++){bao('hộp thông báo vẫn còn — bấm lại bằng chuột thật…');await thatBam(nutTiepTuc());await sl(2000)}
    await sl(1500)}
