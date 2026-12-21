@@ -21,5 +21,5 @@ assert [c["ten"] for c in r] == ["CTY A"], r              # CTY B chưa lưu tà
 sans = {s["san"]: s for s in r[0]["san"]}
 assert set(sans) == {"shopee", "lazada"}
 assert sans["lazada"]["tai_khoan"][0]["ho_so"] == "Profile 2" and sans["shopee"]["tai_khoan"][0]["co_mat_khau"]
-assert sans["shopee"]["tu"] and sans["shopee"]["den"] and sans["shopee"]["can_dc"] == 0
+assert sans["shopee"]["tu"] and sans["shopee"]["den"]
 print("PASS: danh sách hàng loạt chỉ hiện công ty có tài khoản sàn, kèm hồ sơ Chrome + khoảng ngày.")

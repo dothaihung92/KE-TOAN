@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.606"
+APP_BUILD = "2026-12-21.607"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50635,11 +50635,7 @@ def san_hang_loat_ds():
                 kh = san_khoang(r["id"], san)
             except Exception:
                 kh = {}
-            try:
-                can_dc = len(san_so(r["id"], san).get("can_dieu_chinh") or [])
-            except Exception:
-                can_dc = 0
-            sans.append({"san": san, "ten_san": m.SAN[san].get("ten", san), "tu_goc": kh.get("tu_goc", ""), "tu": kh.get("tu", ""), "den": kh.get("den", ""), "can_dc": can_dc,
+            sans.append({"san": san, "ten_san": m.SAN[san].get("ten", san), "tu_goc": kh.get("tu_goc", ""), "tu": kh.get("tu", ""), "den": kh.get("den", ""),
                          "tai_khoan": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", ""), "ho_so": x.get("ho_so", ""), "co_mat_khau": bool(x.get("pass"))} for x in ds]})
         if sans:
             out.append({"id": r["id"], "ten": r["ten"], "mst": r["mst"], "san": sans})

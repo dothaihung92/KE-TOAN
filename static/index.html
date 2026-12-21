@@ -6048,7 +6048,7 @@ async function xhdXuat(kieu,xuatLai){
 }
 
 /* ----- XUẤT HOÁ ĐƠN SÀN TMĐT HÀNG LOẠT: dùng chung dữ liệu với màn "Hỗ trợ xuất hoá đơn" của từng công ty (tài khoản + hồ sơ Chrome, ngày bắt đầu, thuế suất) ----- */
-let hlDs=[],hlHs=[],hlDangChay=false,hlDung=false;
+let hlDs=[],hlHs=[],hlHsLuc=0,hlDangChay=false,hlDung=false;
 function hlTc(cid){try{return JSON.parse(localStorage.getItem('xhdTc_'+cid)||'{}')}catch(e){return {}}}
 function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
   const qt=(g('hlQt_')||{}).value||'';
@@ -6064,8 +6064,8 @@ async function hlCapNhatDc(cid){try{const c=hlDs.find(x=>x.id===cid);if(!c)retur
 function hlDong(){const o=document.getElementById('hlOv');if(o)o.remove()}
 async function moHangLoatSan(){
   hlDong();
-  try{hlDs=(await api('/api/san-tmdt/hang-loat')).cong_ty||[]}catch(e){toast(e.message,'err');return}
-  try{hlHs=(await api('/api/san-tmdt/chrome-ho-so')).ho_so||[]}catch(e){hlHs=[]}
+  try{const dungHs=hlHs.length&&Date.now()-hlHsLuc<600000;      // danh sách hồ sơ Chrome quét chậm: dùng lại bản đã quét trong 10 phút
+    const [a,b]=await Promise.all([api('/api/san-tmdt/hang-loat'),dungHs?Promise.resolve({ho_so:hlHs}):api('/api/san-tmdt/chrome-ho-so').catch(()=>({ho_so:[]}))]);hlDs=a.cong_ty||[];hlHs=b.ho_so||[];if(!dungHs)hlHsLuc=Date.now()}catch(e){toast(e.message,'err');return}      // 2 yêu cầu chạy song song
   const o=document.createElement('div');o.id='hlOv';o.style.cssText='position:fixed;inset:0;z-index:70;background:#f4f4f0;overflow:auto;padding:16px 22px';
   const tenHs=t=>{const h=hlHs.find(x=>x.thu_muc===t);return h?h.ten+(h.email?' — '+h.email:''):t};
   const MAU={shopee:'#ee4d2d',tiktok:'#111',lazada:'#0f146d'},hom=new Date().toLocaleDateString('en-CA');
@@ -6078,7 +6078,7 @@ async function moHangLoatSan(){
       <td style="padding:3px 6px"><select onchange="hlLuuHoSo(${c.id},'${sn.san}',this.dataset.u,this.dataset.s,this.value)" data-u="${ssEsc(t.user)}" data-s="${ssEsc(t.ten_shop||'')}" style="${inp};max-width:230px" title="Hồ sơ Chrome riêng"><option value="">(không — dùng mật khẩu đã lưu)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===t.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}${t.ho_so&&!hlHs.some(h=>h.thu_muc===t.ho_so)?`<option value="${ssEsc(t.ho_so)}" selected>${ssEsc(tenHs(t.ho_so))}</option>`:''}</select></td></tr>`).join('')).join('');
     return `<div style="background:#fff;border:2px solid #c9c9bd;border-radius:12px;margin-bottom:18px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1f3d33;color:#fff;padding:7px 12px"><span style="background:#e8b04b;color:#1f3d33;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${ci+1}</span>
-        <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span><span id="hlDc_${c.id}" style="font-size:12px;border-radius:10px;padding:1px 9px;background:#fff">${hlDcHtml(c.san.map(sn=>[sn.ten_san,sn.can_dc||0]))}</span>
+        <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span><span id="hlDc_${c.id}" style="font-size:12px;border-radius:10px;padding:1px 9px;background:#fff"><span style="color:#777">đang tính số hoá đơn cần điều chỉnh âm…</span></span>
         <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button><span id="hlSt_${c.id}" style="flex-basis:100%;font-size:12px"></span></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#f7f7f2;font-size:12.5px">
         <label>Thuế suất GTGT <input id="hlThue_${c.id}" value="${ssEsc(tc.thue_suat||'5')}" oninput="hlTcLuu(${c.id})" style="${inp};width:55px" title="% hoặc KCT"> %</label>
@@ -6094,6 +6094,7 @@ async function moHangLoatSan(){
     <div id="hlTt" style="margin-bottom:10px;font-size:13px"></div>
     ${the||'<p>Chưa có công ty nào lưu tài khoản sàn. Vào "Hỗ trợ xuất hoá đơn" của công ty, mục "Tài khoản sàn của công ty này" để lưu.</p>'}`;
   document.body.appendChild(o);
+  (async()=>{for(const c of hlDs){if(!document.getElementById('hlOv'))return;await hlCapNhatDc(c.id)}})();      // tính số đơn cần điều chỉnh âm SAU khi màn đã hiện (nặng, không chặn mở màn)
 }
 function hlDungChay(){hlDung=true;xhdDungLoat=true;toast('Sẽ dừng sau bước hiện tại','ok')}
 async function hlDongBo1(cid,san){      // đồng bộ 1 công ty: hiện tiến trình ngay trên thẻ công ty; trả về true nếu xong
