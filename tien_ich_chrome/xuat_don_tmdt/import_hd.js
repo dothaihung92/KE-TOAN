@@ -14,7 +14,7 @@
  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
  if(window.__ketoanIh)return;window.__ketoanIh=1;
  const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
- const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:460px;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu};
+ const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu;if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
  const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
    for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){try{e.dispatchEvent(new (t.startsWith('pointer')&&window.PointerEvent?PointerEvent:MouseEvent)(t,o))}catch(_){}}};
  const chu=e=>(e.innerText||e.value||'').trim().replace(/^[^\p{L}\p{N}]+/u,'').trim();
@@ -27,6 +27,7 @@
  const nutHien=()=>[...document.querySelectorAll('button,[role=button],input,select,[class*=combo],[class*=select]')].filter(vis).slice(0,60).map(e=>e.tagName.toLowerCase()+'.'+((e.getAttribute('class')||'').split(/\s+/).slice(0,2).join('.'))+'['+chu(e).slice(0,40)+']'+(bat(e)?'':'(khoá)')).join('\n');
  let job=(await gui({loai:'ih-cho'})).job;
  const ketThuc=async(ok,msg,mau)=>{bao(msg,mau||(ok?'#2e7d32':'#b00020'));if(job)await gui({loai:'ih-bao',ma:job.ma,ok,msg,p:job.p});await gui({loai:'ih-xoa'})};
+ if(job){window.__ihMa=job.ma;window.__ihP=job.p;bao('đã nhận việc import file '+job.ten+' (tiện ích '+chrome.runtime.getManifest().version+')')}
  if(loiLay||!job){bao(loiLay||'Không có việc import đang chờ — bấm Import trong phần mềm kế toán.','#b00020');return}
  const dich=new URL(job.target).pathname;
  // 2) chờ tới trang nhập khẩu (đăng nhập nếu cần)

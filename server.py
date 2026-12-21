@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.614"
+APP_BUILD = "2026-12-21.615"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50649,6 +50649,7 @@ _IH_PM = {
              "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
 }
+_IH_HOI = {}        # lần cuối tiện ích Chrome hỏi phần mềm có việc import chờ (để chẩn đoán tiện ích có chạy không)
 _IH_JOB = {}        # mã -> {cid, duong_dan, ten, loai, han, ket_qua}
 
 
@@ -50768,6 +50769,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
 def ih_cho():
     """Tiện ích hỏi: có việc import nào đang CHỜ (chưa ai nhận) không — dùng khi địa chỉ trang MISA mất phần #mã (MISA tự chuyển trang)."""
     bay_gio = time.time()
+    _IH_HOI["luc"] = bay_gio
     cho = [(k, v) for k, v in _IH_JOB.items() if v["han"] > bay_gio and not v.get("da_lay") and v["han"] - bay_gio > 1800 - 900]
     if not cho:
         return {"ma": "", "loai": ""}
@@ -50791,6 +50793,10 @@ def ih_mot_lan(t: str):
 @app.post("/api/import-hd/bao")
 def ih_bao(body: dict = Body(...)):
     v = _IH_JOB.get(str(body.get("ma") or ""))
+    if v and body.get("buoc"):
+        v["buoc"] = str(body.get("msg") or "")[:300]
+        v["buoc_luc"] = time.time()
+        return {"ok": True}
     if v:
         v["ket_qua"] = {"ok": bool(body.get("ok")), "msg": str(body.get("msg") or "")[:1500], "luc": time.time()}
     return {"ok": True}
@@ -50798,8 +50804,9 @@ def ih_bao(body: dict = Body(...)):
 
 @app.get("/api/import-hd/ket-qua")
 def ih_ket_qua(ma: str):
-    v = _IH_JOB.get(str(ma or ""))
-    return {"ket_qua": (v or {}).get("ket_qua"), "ton_tai": bool(v)}
+    v = _IH_JOB.get(str(ma or "")) or {}
+    return {"ket_qua": v.get("ket_qua"), "ton_tai": bool(v), "da_lay": bool(v.get("da_lay")), "buoc": v.get("buoc", ""),
+            "tien_ich_hoi_cach_day": (round(time.time() - _IH_HOI["luc"]) if _IH_HOI.get("luc") else None)}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan")
