@@ -1,0 +1,95 @@
+// TỰ ĐỘNG IMPORT file hoá đơn vào MISA meInvoice (trang Hóa đơn > Nhập khẩu). Phần mềm kế toán mở trang kèm #ketoan-import=<loại>&kt=<mã>&p=<cổng>.
+// Quy trình: (đăng nhập nếu cần — tiện ích chờ) -> trang nhập khẩu -> chọn mẫu hoá đơn -> chọn tệp dữ liệu -> Tiếp theo -> Tiếp theo -> Nhập khẩu -> báo kết quả về phần mềm.
+(async()=>{
+ const sl=ms=>new Promise(r=>setTimeout(r,ms));
+ const gui=m=>new Promise(r=>{const h=setTimeout(()=>r({loi_nen:1}),10000);try{chrome.runtime.sendMessage(m,x=>{void chrome.runtime.lastError;clearTimeout(h);r(x||{})})}catch(e){clearTimeout(h);r({loi_nen:1})}});
+ // 1) mã trong địa chỉ -> đổi lấy file NGAY (trang đăng nhập có thể xoá phần #)
+ const mm=/ketoan-import=(\w+)&kt=([\w-]+)(?:&p=(\d+))?/.exec(location.hash||'');
+ let loiLay='';
+ if(mm){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+   const r=await gui({loai:'ih-lay',kt:mm[2],p:mm[3]});if(r.loi)loiLay=r.loi;else if(r.loi_nen)loiLay='Phần nền của tiện ích không trả lời — vào chrome://extensions bấm tải lại tiện ích rồi bấm Import lại.'}
+ if(!mm&&!(await gui({loai:'ih-cho'})).job)return;
+ if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
+ if(window.__ketoanIh)return;window.__ketoanIh=1;
+ const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
+ const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:460px;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu};
+ const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
+   for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){try{e.dispatchEvent(new (t.startsWith('pointer')&&window.PointerEvent?PointerEvent:MouseEvent)(t,o))}catch(_){}}};
+ const chu=e=>(e.innerText||e.value||'').trim().replace(/^[^\p{L}\p{N}]+/u,'').trim();
+ const BTN='button,[role=button],a,[class*=btn],[class*=button]';
+ const bat=e=>{for(let p=e,k=0;p&&k<5;p=p.parentElement,k++){if(p.disabled||p.getAttribute&&p.getAttribute('disabled')!==null||/disabled/i.test((p.getAttribute&&p.getAttribute('class'))||''))return false;if(p.matches&&p.matches(BTN))break}return getComputedStyle(e).pointerEvents!=='none'};
+ const timNut=(re,chiBat)=>{const ds=[...document.querySelectorAll('button,[role=button],a,div,span')].filter(e=>vis(e)&&e.children.length<=3&&re.test(chu(e))&&!e.closest('nav,aside,[class*=sidebar],[class*=menu-left]'));
+   const diem=e=>(e.closest(BTN)?0:1);const e=ds.sort((a,b)=>diem(a)-diem(b)||chu(a).length-chu(b).length).filter(x=>!chiBat||bat(x))[0];return e&&(e.closest(BTN)||e)};
+ const doi=async(f,ms,buoc)=>{const t0=Date.now();let v;while(Date.now()-t0<ms){v=f();if(v)return v;if(window.__ihDung)return null;await sl(400)}return null};
+ const sao=t=>{try{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;left:-9999px';document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();return true}catch(e){return false}};
+ const nutHien=()=>[...document.querySelectorAll('button,[role=button],input,select,[class*=combo],[class*=select]')].filter(vis).slice(0,60).map(e=>e.tagName.toLowerCase()+'.'+((e.getAttribute('class')||'').split(/\s+/).slice(0,2).join('.'))+'['+chu(e).slice(0,40)+']'+(bat(e)?'':'(khoá)')).join('\n');
+ let job=(await gui({loai:'ih-cho'})).job;
+ const ketThuc=async(ok,msg,mau)=>{bao(msg,mau||(ok?'#2e7d32':'#b00020'));if(job)await gui({loai:'ih-bao',ma:job.ma,ok,msg,p:job.p});await gui({loai:'ih-xoa'})};
+ if(loiLay||!job){bao(loiLay||'Không có việc import đang chờ — bấm Import trong phần mềm kế toán.','#b00020');return}
+ const dich=new URL(job.target).pathname;
+ // 2) chờ tới trang nhập khẩu (đăng nhập nếu cần)
+ let t0=Date.now(),lanDi=0,nhacDn=0;
+ while(!location.pathname.startsWith(dich)){
+   if(Date.now()-t0>20*60000){await ketThuc(false,'Chờ đăng nhập MISA quá 20 phút — hãy đăng nhập rồi bấm Import lại.');return}
+   const mk=[...document.querySelectorAll('input[type=password]')].find(vis);
+   if(mk){if(nhacDn++%5===0)bao('hãy ĐĂNG NHẬP MISA — đăng nhập xong tiện ích tự chạy tiếp (chọn tệp → Tiếp theo → Nhập khẩu).','#b26a00')}
+   else if(document.body&&(document.body.innerText||'').length>400&&Date.now()-t0>4000&&Date.now()-lanDi>15000){lanDi=Date.now();bao('đang chuyển tới trang Nhập khẩu hoá đơn…');location.href=job.target;return}
+   await sl(1000)}
+ // 3) trang nhập khẩu
+ bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
+ const oFile=await doi(()=>document.querySelector('input[type=file]'),60000);
+ if(!oFile){sao('Trang MISA không thấy ô chọn tệp:\n'+nutHien());await ketThuc(false,'Không thấy ô chọn tệp dữ liệu trên trang Nhập khẩu. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
+ // 3a) chọn mẫu hoá đơn nếu chưa chọn (ô trống thì mở danh sách chọn mục đầu tiên / mục có ký hiệu mẫu đã lưu)
+ await sl(2500);
+ const nhan=[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||''));
+ const oMau=()=>{if(!nhan)return null;let p=nhan;for(let k=0;k<4&&p.parentElement;k++){p=p.parentElement;const c=[...p.querySelectorAll('input:not([type=file]),select,[class*=combo],[class*=select],[class*=dropdown]')].filter(vis)[0];if(c)return c}return null};
+ const giaTri=c=>c?((c.value||'')+(c.innerText||'')).trim():'x';
+ if(nhan&&oMau()&&!giaTri(oMau())){
+   bao('chọn mẫu hoá đơn…');kich(oMau());await sl(900);
+   let ds=[...document.querySelectorAll('[role=option],li,[class*=option],[class*=item]')].filter(e=>vis(e)&&/^\w{3,10}\s*-/.test(chu(e))&&e.children.length<=4);
+   if(!ds.length){kich(oMau());await sl(900);ds=[...document.querySelectorAll('[role=option],li,[class*=option],[class*=item]')].filter(e=>vis(e)&&chu(e)&&!e.closest('nav,aside'))}
+   const uuTien=job.mau?ds.find(e=>chu(e).toUpperCase().includes(String(job.mau).toUpperCase())):null;
+   const chon=uuTien||ds[0];
+   if(chon){kich(chon);await sl(900);bao('đã chọn mẫu: '+chu(chon).slice(0,60))}
+   else{sao('Không thấy danh sách mẫu hoá đơn:\n'+nutHien());await ketThuc(false,'Chưa chọn được mẫu hoá đơn trên MISA — hãy tự chọn mẫu rồi bấm Import lại. Đã COPY cấu trúc trang.');return}}
+ // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp)
+ bao('đang chọn tệp dữ liệu '+job.ten+'…');
+ const bin=atob(job.b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+ const tep=new File([u8],job.ten,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',lastModified:Date.now()});
+ const dt=new DataTransfer();dt.items.add(tep);
+ const dat=()=>{const o=document.querySelector('input[type=file]');o.files=dt.files;o.dispatchEvent(new Event('input',{bubbles:true}));o.dispatchEvent(new Event('change',{bubbles:true}))};
+ dat();
+ const buoc2=()=>timNut(/^Tiếp theo$/,true);
+ let ok2=await doi(buoc2,12000);
+ if(!ok2){      // dự phòng: thả tệp vào khung kéo-thả
+   const kt=[...document.querySelectorAll('div,span,p')].find(e=>vis(e)&&/Kéo và thả tệp/i.test(e.innerText||'')&&e.children.length<=3);
+   const zone=kt&&(kt.closest('[class*=drop],[class*=upload]')||kt.parentElement||kt);
+   if(zone){for(const t of ['dragenter','dragover','drop']){zone.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:dt}))}}
+   ok2=await doi(buoc2,20000)}
+ if(!ok2){sao('Sau khi chọn tệp, MISA không cho bấm Tiếp theo:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Đã đưa tệp vào nhưng nút "Tiếp theo" chưa sáng (MISA chưa nhận tệp hoặc chưa chọn mẫu). Đã COPY cấu trúc trang — dán (Ctrl+V) cho người hỗ trợ.');return}
+ // 4) Tiếp theo -> Tiếp theo -> Nhập khẩu
+ let da=0;
+ for(let lan=0;lan<4;lan++){
+   const nk=timNut(/^Nhập khẩu$/,true);if(nk&&da>=1)break;
+   const n=await doi(()=>timNut(/^Tiếp theo$/,true)||(da>=1&&timNut(/^Nhập khẩu$/,true)),60000);
+   if(!n)break;
+   if(/^Nhập khẩu$/.test(chu(n)))break;
+   bao('bấm Tiếp theo ('+(da+1)+')…');kich(n);da++;await sl(2500);
+   if(da>=2)break}
+ const nhapKhau=await doi(()=>timNut(/^Nhập khẩu$/,true),90000);
+ if(!nhapKhau){const kho=timNut(/^Nhập khẩu$/,false);sao('Không bấm được Nhập khẩu:\n'+(document.body.innerText||'').slice(0,1200)+'\n'+nutHien());await ketThuc(false,kho?'Nút "Nhập khẩu" đang bị KHOÁ — xem trước dữ liệu MISA có dòng lỗi/không hợp lệ không. Đã COPY nội dung trang.':'Không thấy nút "Nhập khẩu" sau 2 lần Tiếp theo. Đã COPY nội dung trang.');return}
+ const truoc=(document.body.innerText||'').length;
+ bao('bấm Nhập khẩu…');kich(nhapKhau);
+ // 5) hộp xác nhận (nếu có) + kết quả
+ let kq='',gioi=Date.now();
+ while(Date.now()-gioi<120000){
+   await sl(1500);
+   const xn=[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal]')].filter(vis).map(d=>timNut.call(null,/^(Đồng ý|Đồng ý nhập khẩu|Có|Xác nhận|Tiếp tục)$/,true)).filter(Boolean)[0];
+   if(xn&&!kq){kich(xn);bao('xác nhận nhập khẩu…');await sl(1500);continue}
+   const t=(document.body.innerText||'');
+   const m=t.match(/[^\n]*(nhập khẩu thành công|thành công|không hợp lệ|thất bại|không thành công|lỗi)[^\n]*/i);
+   if(m&&Date.now()-gioi>3000){kq=m[0].trim();break}}
+ const ton=(document.body.innerText||'').split('\n').filter(l=>/(hợp lệ|thành công|thất bại|lỗi|không)/i.test(l)).slice(0,6).join(' | ').slice(0,500);
+ const thanhCong=/thành công/i.test(kq)&&!/không hợp lệ|thất bại|không thành công/i.test(kq);
+ await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'chưa thấy thông báo, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
+})();

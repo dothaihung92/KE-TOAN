@@ -6080,7 +6080,7 @@ async function moHangLoatSan(){
     return `<div style="background:#fff;border:2px solid #c9c9bd;border-radius:12px;margin-bottom:18px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1f3d33;color:#fff;padding:7px 12px"><span style="background:#e8b04b;color:#1f3d33;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${ci+1}</span>
         <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span><span id="hlDc_${c.id}" style="font-size:12px;border-radius:10px;padding:1px 9px;background:#fff"><span style="color:#777">đang tính số hoá đơn cần điều chỉnh âm…</span></span>
-        <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button><button class="btn sm" style="margin:0;padding:3px 10px;font-size:12px;background:#ffd180;color:#5d3a00" onclick="hlDcMot(${c.id})">📝 Xuất HĐ điều chỉnh</button><span id="hlSt_${c.id}" style="flex-basis:100%;font-size:12px"></span></div>
+        <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button><button class="btn sm" style="margin:0;padding:3px 10px;font-size:12px;background:#ffd180;color:#5d3a00" onclick="hlDcMot(${c.id})">📝 Xuất HĐ điều chỉnh</button><button class="btn sm" style="margin:0;padding:3px 10px;font-size:12px;background:#b3e5fc;color:#01445f" onclick="hlIhMo([${c.id}])">📥 Import vào MISA</button><span id="hlSt_${c.id}" style="flex-basis:100%;font-size:12px"></span></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#f7f7f2;font-size:12.5px">
         <label>Thuế suất GTGT <input id="hlThue_${c.id}" value="${ssEsc(tc.thue_suat||'5')}" oninput="hlTcLuu(${c.id})" style="${inp};width:55px" title="% hoặc KCT"> %</label>
         <label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="hlGom_${c.id}" ${tc.gom_vat===false?'':'checked'} onchange="hlTcLuu(${c.id})">Giá đã gồm VAT</label>
@@ -6089,7 +6089,7 @@ async function moHangLoatSan(){
   o.innerHTML=`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">🛒 Xuất hoá đơn Sàn TMĐT hàng loạt</h2><button class="btn ghost" style="margin-left:auto" onclick="hlDong()">✖ Đóng</button></div>
     <div class="hint" style="margin-bottom:8px">Các công ty đã lưu tài khoản sàn (thiết lập ở màn "Hỗ trợ xuất hoá đơn" của từng công ty — mọi thay đổi ở đây đồng bộ với màn đó). Bấm Chạy: phần mềm lần lượt từng công ty, từng tài khoản: mở Chrome riêng → lấy file đơn hàng → xuất file import hoá đơn MISA và lưu ra Desktop. Sàn hỏi OTP/captcha thì nhập tay.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:#f4f4f0;padding:6px 0;z-index:2">
-      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn" style="background:#1f6b4a" onclick="hlDongBoLoat()">🔄 Đồng bộ hàng loạt</button><button class="btn" style="background:#b45309" onclick="hlDcLoat()">📝 Xuất HĐ điều chỉnh hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
+      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn" style="background:#1f6b4a" onclick="hlDongBoLoat()">🔄 Đồng bộ hàng loạt</button><button class="btn" style="background:#b45309" onclick="hlDcLoat()">📝 Xuất HĐ điều chỉnh hàng loạt</button><button class="btn" style="background:#0277bd" onclick="hlIhMo('chon')">📥 Import vào MISA hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" id="hlDongBoTruoc" checked> Đồng bộ hoá đơn đầu ra trước khi xuất</label>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" onchange="document.querySelectorAll('.hlCt,.hlTk').forEach(x=>x.checked=this.checked)" checked> Chọn tất cả</label></div>
     <div id="hlTt" style="margin-bottom:10px;font-size:13px"></div>
@@ -6141,6 +6141,61 @@ async function hlDcLoat(){      // lần lượt từng công ty được chọn
   for(let i=0;i<ds.length&&!hlDung;i++){const c=ds[i];ve(false,`${i+1}/${ds.length} ${ssEsc(c.ten)}`);
     const r=await hlDc1(c.id,dongBo);kq.push(`${r.ok?'✅':'❌'} <b>${ssEsc(c.ten)}</b>: ${ssEsc(r.msg)}`);ve(false,'')}
   hlDangChay=false;ve(true);toast(hlDung?'Đã dừng':'Đã xử lý xong hoá đơn điều chỉnh các công ty đã chọn','ok');
+}
+/* ----- TỰ ĐỘNG IMPORT file hoá đơn vào phần mềm hoá đơn (MISA trước; thêm phần mềm khác ở server _IH_PM) ----- */
+let hlIhDs=[],hlIhCfg={};
+function hlIhDong(){const o=document.getElementById('hlIhOv');if(o)o.remove()}
+async function hlIhMo(cids){
+  if(cids==='chon')cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);
+  if(!cids.length){toast('Chưa chọn công ty nào','err');return}
+  hlIhDong();hlIhDs=cids;
+  const mot=cids.length===1,cid=cids[0];
+  let cfg={},fl=[];
+  try{cfg=await api(`/api/import-hd/${cid}/cau-hinh`)}catch(e){toast(e.message,'err');return}
+  if(mot){try{fl=(await api(`/api/import-hd/${cid}/file`)).file||[]}catch(e){}}
+  hlIhCfg=cfg;
+  const ct=hlDs.find(x=>x.id===cid)||{ten:cid},loai=Object.entries((cfg.ds_phan_mem[cfg.phan_mem]||{}).loai||{});
+  const o=document.createElement('div');o.id='hlIhOv';o.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  const inp='padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box';
+  o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.35)">
+    <div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">📥 Tự động import vào phần mềm hoá đơn</h3><button class="btn ghost" style="margin-left:auto" onclick="hlIhDong()">✖</button></div>
+    <div class="hint" style="margin:4px 0 10px">${mot?'Công ty: <b>'+ssEsc(ct.ten)+'</b>':'Chạy lần lượt <b>'+cids.length+' công ty</b> đã chọn — mỗi công ty dùng file xuất mới nhất, link đăng nhập và hồ sơ Chrome đã lưu của công ty đó.'}</div>
+    <div style="margin-bottom:8px"><b>Phần mềm:</b> <select id="hlIhPm" style="${inp};width:auto">${Object.entries(cfg.ds_phan_mem).map(([k,v])=>`<option value="${k}"${k===cfg.phan_mem?' selected':''}>${ssEsc(v.ten)}</option>`).join('')}</select></div>
+    <div style="margin-bottom:8px"><b>Chọn loại hoá đơn để import:</b><br>${loai.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="radio" name="hlIhLoai" value="${k}"${k===cfg.loai?' checked':''}> ${ssEsc(t)}</label>`).join('')}</div>
+    ${mot?`<div style="margin-bottom:8px"><b>Link đăng nhập MISA của công ty</b> <span class="hint" style="margin:0">(để trống = mở thẳng trang Nhập khẩu)</span><input id="hlIhLink" value="${ssEsc(cfg.link_dn||'')}" placeholder="https://app3.meinvoice.vn/..." style="${inp}"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label style="flex:1;min-width:220px"><b>Hồ sơ Chrome</b> <span class="hint" style="margin:0">(đã đăng nhập sẵn MISA)</span><select id="hlIhHs" style="${inp}"><option value="">(Chrome mặc định)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===cfg.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}</select></label>
+      <label style="width:170px"><b>Ký hiệu mẫu</b> <span class="hint" style="margin:0">(tuỳ chọn)</span><input id="hlIhMau" value="${ssEsc(cfg.mau||'')}" placeholder="vd 2C26MYY" style="${inp}"></label></div>
+    <div style="margin-bottom:8px"><b>Tệp dữ liệu (file đã xuất của công ty)</b><select id="hlIhFile" style="${inp}">${fl.length?fl.map(f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`).join(''):'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>'}</select></div>`
+    :`<div style="margin-bottom:8px"><label><b>Loại file:</b> <select id="hlIhKieuFile" style="${inp};width:auto"><option value="hd">File xuất hoá đơn mới nhất</option><option value="dc">File hoá đơn điều chỉnh mới nhất</option></select></label></div>`}
+    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. Chưa đăng nhập MISA thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 1.78 trở lên — tải lại ở chrome://extensions.)</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="background:#0277bd" id="hlIhNut" onclick="hlIhChay()">▶ Bắt đầu import</button>${mot?'<button class="btn ghost" onclick="hlIhLuu()">💾 Lưu cấu hình</button>':''}</div>
+    <div id="hlIhKq" style="margin-top:10px;font-size:13px"></div></div>`;
+  document.body.appendChild(o);
+}
+async function hlIhLuu(){const cid=hlIhDs[0],v=id=>(document.getElementById(id)||{}).value||'';
+  const loai=(document.querySelector('input[name=hlIhLoai]:checked')||{}).value||'thuong';
+  try{await api(`/api/import-hd/${cid}/cau-hinh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:v('hlIhPm')||'misa',loai,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),mau:v('hlIhMau')})});toast('Đã lưu cấu hình import cho công ty','ok');return true}catch(e){toast(e.message,'err');return false}}
+async function hlIhChay(){
+  const kq=document.getElementById('hlIhKq'),nut=document.getElementById('hlIhNut'),mot=hlIhDs.length===1,v=id=>(document.getElementById(id)||{}).value||'';
+  const loai=(document.querySelector('input[name=hlIhLoai]:checked')||{}).value||'thuong',pm=v('hlIhPm')||'misa',dong=[];
+  const ve=(x)=>{if(kq)kq.innerHTML=dong.join('<br>')+(x?'<br>'+x:'')};
+  if(mot&&!(await hlIhLuu()))return;
+  if(nut){nut.disabled=true;nut.style.opacity='.6'}
+  try{
+    for(const cid of hlIhDs){
+      const ct=(hlDs.find(x=>x.id===cid)||{ten:cid}).ten;let ten=v('hlIhFile');
+      if(!mot){try{const fl=((await api(`/api/import-hd/${cid}/file`)).file||[]).filter(f=>(v('hlIhKieuFile')==='dc')===!!f.dieu_chinh);ten=(fl[0]||{}).ten||''}catch(e){}}
+      if(!ten){dong.push(`❌ <b>${ssEsc(ct)}</b>: chưa có file để import — hãy xuất hoá đơn trước`);ve();continue}
+      ve(`⏳ <b>${ssEsc(ct)}</b>: đang mở Chrome và import ${ssEsc(ten)}…`);
+      let ma='';
+      try{const r=await api(`/api/import-hd/${cid}/chay`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,loai,ten_file:ten})});ma=r.ma}
+      catch(e){dong.push(`❌ <b>${ssEsc(ct)}</b>: ${ssEsc(e.message)}`);ve();continue}
+      let res=null;
+      for(let i=0;i<300&&!res;i++){await new Promise(z=>setTimeout(z,3000));try{res=(await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma))).ket_qua}catch(e){}
+        if(i%5===4)ve(`⏳ <b>${ssEsc(ct)}</b>: đang import trên Chrome… (nếu MISA chưa đăng nhập, hãy đăng nhập tay)`)}
+      dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome`);ve()}
+  }catch(e){dong.push('❌ '+ssEsc(e.message||e))}
+  ve('✅ <b>Đã xử lý xong.</b>');if(nut){nut.disabled=false;nut.style.opacity=''}
 }
 async function hlDongBoLoat(){      // lần lượt từng công ty được chọn: đồng bộ xong công ty này mới sang công ty kế tiếp
   if(hlDangChay||xhdChayLoat){toast('Đang chạy — chờ xong','err');return}

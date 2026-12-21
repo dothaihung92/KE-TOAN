@@ -71,6 +71,14 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
     if(m.loai==='nh-file-moi'){      // sao kê ngân hàng: hỏi phần mềm kế toán đã đọc được file sao kê mới tải về chưa
       const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/ngan-hang/file-moi?j='+encodeURIComponent(m.j||''));
       tl(r.ok?await r.json():{loi:['Phần mềm kế toán trả lỗi '+r.status]});return}
+    if(m.loai==='ih-lay'){      // TỰ ĐỘNG IMPORT hoá đơn: đổi mã (trong địa chỉ trang) lấy file + loại nhập khẩu từ phần mềm kế toán, giữ cho tới khi xong
+      const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/mot-lan?t='+encodeURIComponent(m.kt));
+      if(!r.ok){tl({loi:'Không lấy được file từ phần mềm kế toán ('+r.status+') — mã hết hạn, hãy bấm Import lại trong phần mềm.'});return}
+      const t=await r.json();await chrome.storage.session.set({ih_job:Object.assign(t,{ma:m.kt,p:+m.p||8686,han:Date.now()+1800000,lan:0})});tl({ok:true,ten:t.ten});return}
+    if(m.loai==='ih-cho'){const o=(await chrome.storage.session.get('ih_job')).ih_job;tl({job:o&&o.han>Date.now()?o:null});return}
+    if(m.loai==='ih-lan'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.lan=(o.lan||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan:o?o.lan:0});return}
+    if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});return}
+    if(m.loai==='ih-bao'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/bao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,ok:!!m.ok,msg:m.msg||''})})}catch(e){}tl({});return}
     if(m.loai==='luu-cho'){await chrome.storage.session.set({[kc]:m.cho});tl({});return}
     if(m.loai==='lay-cho'){const o=(await chrome.storage.session.get(kc))[kc];tl({cho:o&&o.han>Date.now()?o:null});return}
     if(m.loai==='xoa-cho'){await chrome.storage.session.remove(kc);tl({});return}

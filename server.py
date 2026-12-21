@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.611"
+APP_BUILD = "2026-12-21.612"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50640,6 +50640,154 @@ def san_hang_loat_ds():
         if sans:
             out.append({"id": r["id"], "ten": r["ten"], "mst": r["mst"], "san": sans})
     return {"cong_ty": out}
+
+
+
+# ---- TỰ ĐỘNG IMPORT file hoá đơn vào PHẦN MỀM HOÁ ĐƠN (trước tiên: MISA meInvoice; sau này thêm phần mềm khác ở _IH_PM) ----
+_IH_PM = {
+    "misa": {"ten": "MISA meInvoice",
+             "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
+                      "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
+}
+_IH_JOB = {}        # mã -> {cid, duong_dan, ten, loai, han, ket_qua}
+
+
+def _ih_cau_hinh_duong_dan(cid):
+    d = os.path.join(DATA_DIR, "import_hd")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"{int(cid)}.json")
+
+
+def _ih_doc(cid):
+    try:
+        with open(_ih_cau_hinh_duong_dan(cid), encoding="utf-8") as f:
+            v = json.load(f)
+            return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+@app.get("/api/import-hd/{cid}/cau-hinh")
+def ih_cau_hinh_xem(cid: int):
+    c = _ih_doc(cid)
+    return {"phan_mem": c.get("phan_mem") or "misa", "link_dn": c.get("link_dn") or "", "ho_so": c.get("ho_so") or "", "loai": c.get("loai") or "thuong", "mau": c.get("mau") or "",
+            "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}} for k, v in _IH_PM.items()}}
+
+
+@app.post("/api/import-hd/{cid}/cau-hinh")
+def ih_cau_hinh_luu(cid: int, body: dict = Body(...)):
+    import re as _re
+    link = str(body.get("link_dn") or "").strip()[:500]
+    if link and not _re.match(r"^https://[\w.\-]+(/.*)?$", link):
+        raise HTTPException(400, "Link đăng nhập phải bắt đầu bằng https://")
+    ho_so = str(body.get("ho_so") or "").strip()
+    if ho_so and not _re.fullmatch(r"[A-Za-z0-9 _\-]{1,40}", ho_so):
+        raise HTTPException(400, "Tên hồ sơ Chrome không hợp lệ")
+    pm = str(body.get("phan_mem") or "misa")
+    loai = str(body.get("loai") or "thuong")
+    if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
+        raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
+    with open(_ih_cau_hinh_duong_dan(cid), "w", encoding="utf-8") as f:
+        json.dump({"phan_mem": pm, "link_dn": link, "ho_so": ho_so, "loai": loai, "mau": str(body.get("mau") or "").strip()[:40]}, f, ensure_ascii=False)
+    return {"ok": True}
+
+
+@app.get("/api/import-hd/{cid}/file")
+def ih_ds_file(cid: int):
+    """File import hoá đơn của công ty đã xuất (Downloads của phần mềm + Desktop), mới nhất trước."""
+    conn = db()
+    comp = conn.execute("SELECT mst FROM companies WHERE id=?", (cid,)).fetchone()
+    conn.close()
+    mst = _chuan_mst(comp["mst"]) if comp else ""
+    thu_muc = [DOWNLOAD_DIR]
+    try:
+        thu_muc.append(_get_desktop_dir())
+    except Exception:
+        pass
+    thay, out = set(), []
+    for d in thu_muc:
+        try:
+            for ten in os.listdir(d):
+                if not (ten.lower().endswith(".xlsx") and mst and mst in ten and ten.startswith(("XUAT_HOA_DON_", "DIEU_CHINH_HOA_DON_"))):
+                    continue
+                if ten in thay:
+                    continue
+                thay.add(ten)
+                dd = os.path.join(d, ten)
+                out.append({"ten": ten, "duong_dan": dd, "ts": os.path.getmtime(dd), "dieu_chinh": ten.startswith("DIEU_CHINH")})
+        except Exception:
+            continue
+    out.sort(key=lambda x: -x["ts"])
+    return {"file": out[:30]}
+
+
+@app.post("/api/import-hd/{cid}/chay")
+def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
+    """Mở Chrome (hồ sơ riêng) tới trang nhập khẩu của phần mềm hoá đơn; tiện ích tự chọn tệp -> Tiếp theo -> Tiếp theo -> Nhập khẩu."""
+    import re as _re, secrets, urllib.parse as _up
+    pm = str(body.get("phan_mem") or "misa")
+    loai = str(body.get("loai") or "thuong")
+    if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
+        raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
+    ten = os.path.basename(str(body.get("ten_file") or ""))
+    thu_muc = [DOWNLOAD_DIR]
+    try:
+        thu_muc.append(_get_desktop_dir())
+    except Exception:
+        pass
+    dd = next((os.path.join(d, ten) for d in thu_muc if ten and os.path.isfile(os.path.join(d, ten))), "")
+    if not dd:
+        raise HTTPException(400, "Không thấy file import hoá đơn đã chọn — hãy xuất file trước.")
+    cfg = _ih_doc(cid)
+    ho_so = str(body.get("ho_so") if body.get("ho_so") is not None else cfg.get("ho_so") or "").strip()
+    target = _IH_PM[pm]["loai"][loai]["url"]
+    bat_dau = str(body.get("link_dn") or cfg.get("link_dn") or "").strip() or target
+    bay_gio = time.time()
+    for k in [k for k, v in _IH_JOB.items() if v["han"] < bay_gio]:
+        _IH_JOB.pop(k, None)
+    ma = secrets.token_urlsafe(18)
+    _IH_JOB[ma] = {"cid": int(cid), "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
+    port = int((request.url.port if request is not None else 0) or 8686)
+    url = bat_dau.split("#")[0] + f"#ketoan-import={loai}&kt={ma}&p={port}"
+    exe, _ud = _san_chrome()
+    if exe:
+        lenh = [exe]
+        if ho_so and _re.fullmatch(r"[A-Za-z0-9 _\-]{1,40}", ho_so):
+            lenh.append(f"--profile-directory={ho_so}")
+        lenh.append(url)
+        try:
+            subprocess.Popen(lenh, close_fds=True)
+            return {"ok": True, "ma": ma, "trinh_duyet": "Google Chrome" + (f" ({ho_so})" if ho_so else "")}
+        except Exception:
+            pass
+    import webbrowser
+    return {"ok": bool(webbrowser.open(url, new=2)), "ma": ma, "trinh_duyet": "trình duyệt mặc định"}
+
+
+@app.get("/api/import-hd/mot-lan")
+def ih_mot_lan(t: str):
+    """Tiện ích Chrome đổi mã lấy nội dung file (base64) cần nhập khẩu."""
+    import base64
+    v = _IH_JOB.get(str(t or ""))
+    if not v or v["han"] < time.time():
+        raise HTTPException(404, "Mã hết hạn — bấm Import lại trong phần mềm.")
+    with open(v["duong_dan"], "rb") as f:
+        b64 = base64.b64encode(f.read()).decode()
+    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", "")}
+
+
+@app.post("/api/import-hd/bao")
+def ih_bao(body: dict = Body(...)):
+    v = _IH_JOB.get(str(body.get("ma") or ""))
+    if v:
+        v["ket_qua"] = {"ok": bool(body.get("ok")), "msg": str(body.get("msg") or "")[:1500], "luc": time.time()}
+    return {"ok": True}
+
+
+@app.get("/api/import-hd/ket-qua")
+def ih_ket_qua(ma: str):
+    v = _IH_JOB.get(str(ma or ""))
+    return {"ket_qua": (v or {}).get("ket_qua"), "ton_tai": bool(v)}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan")
