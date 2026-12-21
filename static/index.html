@@ -6049,7 +6049,7 @@ async function xhdXuat(kieu,xuatLai){
 }
 
 /* ----- XUẤT HOÁ ĐƠN SÀN TMĐT HÀNG LOẠT: dùng chung dữ liệu với màn "Hỗ trợ xuất hoá đơn" của từng công ty (tài khoản + hồ sơ Chrome, ngày bắt đầu, thuế suất) ----- */
-let hlDs=[],hlHs=[],hlHsLuc=0,hlDangChay=false,hlDung=false;
+let hlQtDung=false,hlDs=[],hlHs=[],hlHsLuc=0,hlDangChay=false,hlDung=false;
 function hlTc(cid){try{return JSON.parse(localStorage.getItem('xhdTc_'+cid)||'{}')}catch(e){return {}}}
 function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
   const qt=(g('hlQt_')||{}).value||'';
@@ -6089,7 +6089,7 @@ async function moHangLoatSan(){
   o.innerHTML=`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">🛒 Xuất hoá đơn Sàn TMĐT hàng loạt</h2><button class="btn ghost" style="margin-left:auto" onclick="hlDong()">✖ Đóng</button></div>
     <div class="hint" style="margin-bottom:8px">Các công ty đã lưu tài khoản sàn (thiết lập ở màn "Hỗ trợ xuất hoá đơn" của từng công ty — mọi thay đổi ở đây đồng bộ với màn đó). Bấm Chạy: phần mềm lần lượt từng công ty, từng tài khoản: mở Chrome riêng → lấy file đơn hàng → xuất file import hoá đơn MISA và lưu ra Desktop. Sàn hỏi OTP/captcha thì nhập tay.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:#f4f4f0;padding:6px 0;z-index:2">
-      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn" style="background:#1f6b4a" onclick="hlDongBoLoat()">🔄 Đồng bộ hàng loạt</button><button class="btn" style="background:#b45309" onclick="hlDcLoat()">📝 Xuất HĐ điều chỉnh hàng loạt</button><button class="btn" style="background:#0277bd" onclick="hlIhMo('chon')">📥 Import vào MISA hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
+      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn" style="background:#1f6b4a" onclick="hlDongBoLoat()">🔄 Đồng bộ hàng loạt</button><button class="btn" style="background:#b45309" onclick="hlDcLoat()">📝 Xuất HĐ điều chỉnh hàng loạt</button><button class="btn" style="background:#0277bd" onclick="hlIhMo('chon')">📥 Import vào MISA hàng loạt</button><button class="btn" style="background:#6a1b9a" onclick="hlQuyTrinhMo()">⚙ Chạy toàn bộ quy trình</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" id="hlDongBoTruoc" checked> Đồng bộ hoá đơn đầu ra trước khi xuất</label>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" onchange="document.querySelectorAll('.hlCt,.hlTk').forEach(x=>x.checked=this.checked)" checked> Chọn tất cả</label></div>
     <div id="hlTt" style="margin-bottom:10px;font-size:13px"></div>
@@ -6097,7 +6097,7 @@ async function moHangLoatSan(){
   document.body.appendChild(o);
   (async()=>{for(const c of hlDs){if(!document.getElementById('hlOv'))return;await hlCapNhatDc(c.id)}})();      // tính số đơn cần điều chỉnh âm SAU khi màn đã hiện (nặng, không chặn mở màn)
 }
-function hlDungChay(){hlDung=true;xhdDungLoat=true;toast('Sẽ dừng sau bước hiện tại','ok')}
+function hlDungChay(){hlDung=true;hlQtDung=true;xhdDungLoat=true;toast('Sẽ dừng sau bước hiện tại','ok')}
 async function hlDongBo1(cid,san){      // đồng bộ 1 công ty: hiện tiến trình ngay trên thẻ công ty; trả về true nếu xong
   const st=document.getElementById('hlSt_'+cid),ve=(t,m)=>{if(st)st.innerHTML=`<span style="color:${m||'#ffe08a'}">${t}</span>`};
   let ok=false,iv=null;
@@ -6202,6 +6202,70 @@ async function hlIhChay(){
   }catch(e){dong.push('❌ '+ssEsc(e.message||e))}
   ve('✅ <b>Đã xử lý xong.</b>');if(nut){nut.disabled=false;nut.style.opacity=''}
 }
+async function hlIhCho(cid,ten,loai,pm,ve,dieuChinh){      // mở Chrome import 1 file vào phần mềm hoá đơn, chờ kết quả (tối đa 15 phút); trả {ok,msg}
+  let ma='';
+  try{ma=(await api(`/api/import-hd/${cid}/chay`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,loai,ten_file:ten,dieu_chinh:!!dieuChinh})})).ma}catch(e){return {ok:false,msg:e.message||String(e)}}
+  for(let i=0;i<450&&!hlQtDung;i++){await new Promise(z=>setTimeout(z,2000));let st=null;try{st=await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma))}catch(e){}
+    if(st&&st.ket_qua)return st.ket_qua;
+    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 1.92 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
+  return {ok:false,msg:hlQtDung?'đã dừng':'chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome'}}
+async function hlQuyTrinhMo(){
+  const cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);
+  if(!cids.length){toast('Chưa chọn công ty nào','err');return}
+  hlIhDong();
+  let cfg={};try{cfg=await api(`/api/import-hd/${cids[0]}/cau-hinh`)}catch(e){toast(e.message,'err');return}
+  const loai=Object.entries((cfg.ds_phan_mem[cfg.phan_mem]||{}).loai||{}),inp='padding:5px 8px;border:1px solid var(--line);border-radius:6px';
+  const o=document.createElement('div');o.id='hlIhOv';o.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.35)">
+    <div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">⚙ Chạy toàn bộ quy trình tự động</h3><button class="btn ghost" style="margin-left:auto" onclick="hlIhDong()">✖</button></div>
+    <div class="hint" style="margin:4px 0 10px">Chạy lần lượt <b>${cids.length} công ty</b> đã chọn. Mỗi công ty: tải dữ liệu các sàn → gộp xuất 1 file import → import vào phần mềm hoá đơn → (đồng bộ) xuất hoá đơn điều chỉnh → import hoá đơn điều chỉnh. Link đăng nhập và hồ sơ Chrome lấy từ cấu hình import đã lưu của từng công ty.</div>
+    <div style="margin-bottom:8px"><b>Phần mềm hoá đơn:</b> <select id="hlQtPm" style="${inp}">${Object.entries(cfg.ds_phan_mem).map(([k,v])=>`<option value="${k}"${k===cfg.phan_mem?' selected':''}>${ssEsc(v.ten)}</option>`).join('')}</select></div>
+    <div style="margin-bottom:8px"><b>Loại hoá đơn:</b>${loai.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="radio" name="hlQtLoai" value="${k}"${k===cfg.loai?' checked':''}> ${ssEsc(t)}</label>`).join('')}</div>
+    <div style="margin-bottom:10px"><b>Các bước thực hiện:</b>
+      <label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" id="hlQtB1" checked> 1. Tải dữ liệu từ các sàn và gộp xuất file import hoá đơn</label>
+      <label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" id="hlQtB2" checked> 2. Import file hoá đơn vừa xuất vào phần mềm hoá đơn</label>
+      <label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" id="hlQtB3" checked> 3. Xuất và import hoá đơn điều chỉnh (nếu có đơn khách trả/huỷ)</label></div>
+    <div style="display:flex;gap:8px"><button class="btn" style="background:#6a1b9a" onclick="hlQuyTrinh()">▶ Bắt đầu quy trình</button><button class="btn ghost" onclick="hlIhDong()">Đóng</button></div></div>`;
+  document.body.appendChild(o);
+}
+async function hlQuyTrinh(){
+  const v=id=>(document.getElementById(id)||{}).value||'',c=id=>!!(document.getElementById(id)||{}).checked;
+  const pm=v('hlQtPm')||'misa',loai=(document.querySelector('input[name=hlQtLoai]:checked')||{}).value||'thuong',b1=c('hlQtB1'),b2=c('hlQtB2'),b3=c('hlQtB3');
+  const cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);hlIhDong();
+  if(hlDangChay||xhdChayLoat){toast('Đang chạy rồi','err');return}
+  const tt=document.getElementById('hlTt');let box=document.getElementById('hlQtBox');if(!box){box=document.createElement('div');box.id='hlQtBox';box.style.cssText='margin:0 0 10px;font-size:13px';if(tt)tt.after(box)}
+  const kq=[];let hien='';hlQtDung=false;hlDung=false;
+  const ve=(x)=>{box.innerHTML=`<div style="background:${x?'#f3e5f5':'#ede7f6'};border:1px solid #b39ddb;border-radius:8px;padding:8px 12px"><b>${x?'✅ ĐÃ CHẠY XONG QUY TRÌNH':'⏳ Đang chạy quy trình tự động…'}</b><br>${kq.join('<br>')}${hien&&!x?'<br>⏳ '+hien:''}</div>`};
+  const dongBo=c('hlDongBoTruoc');
+  try{
+    for(let i=0;i<cids.length&&!hlQtDung;i++){
+      const cid=cids[i],ct=(hlDs.find(x=>x.id===cid)||{ten:cid}).ten,tenC=`<b>${ssEsc(ct)}</b>`,t0=Date.now()/1000-5,tag=`${i+1}/${cids.length}`;
+      kq.push(`<span style="color:#6a1b9a">━━ ${tag} ${tenC} ━━</span>`);ve(false);
+      // 1) tải dữ liệu sàn + gộp xuất
+      if(b1){hien=`${tag} ${tenC}: bước 1 — tải dữ liệu các sàn và gộp xuất…`;ve(false);
+        const ok=await hlChay({cids:[cid]});window.xhdLoatHook=null;kq.push(ok?`✅ Bước 1: đã tải dữ liệu các sàn và xuất file`:`⚠️ Bước 1: đã dừng`);ve(false)}
+      if(hlQtDung)break;
+      const lay=async(dc)=>{try{return ((await api(`/api/import-hd/${cid}/file`)).file||[]).find(f=>!!f.dieu_chinh===dc&&f.ts>=t0)||null}catch(e){return null}};
+      // 2) import file hoá đơn
+      if(b2){const f=await lay(false);
+        if(!f)kq.push(`ℹ️ Bước 2: không có file xuất mới (không có đơn mới hoặc xuất lỗi) — bỏ qua import`);
+        else{hien=`${tag} ${tenC}: bước 2 — import ${ssEsc(f.ten)} vào ${pm.toUpperCase()}…`;ve(false);
+          const r=await hlIhCho(cid,f.ten,loai,pm,t=>{hien=`${tag} ${tenC}: bước 2 — ${t}`;ve(false)},false);
+          kq.push(`${r.ok?'✅':'⚠️'} Bước 2 (import hoá đơn): ${ssEsc(r.msg)}`)}ve(false)}
+      if(hlQtDung)break;
+      // 3) hoá đơn điều chỉnh: xuất file rồi import
+      if(b3){hien=`${tag} ${tenC}: bước 3 — xuất hoá đơn điều chỉnh…`;ve(false);
+        const r=await hlDc1(cid,dongBo);
+        if(!r.ok)kq.push(`❌ Bước 3 (xuất điều chỉnh): ${ssEsc(r.msg)}`);
+        else{const f=await lay(true);
+          if(!f)kq.push(`ℹ️ Bước 3: không có đơn nào cần điều chỉnh`);
+          else{kq.push(`✅ Bước 3: ${ssEsc(r.msg)}`);hien=`${tag} ${tenC}: bước 3 — import hoá đơn điều chỉnh ${ssEsc(f.ten)}…`;ve(false);
+            if(b2){const r2=await hlIhCho(cid,f.ten,loai,pm,t=>{hien=`${tag} ${tenC}: bước 3 — ${t}`;ve(false)},true);kq.push(`${r2.ok?'✅':'⚠️'} Bước 3 (import điều chỉnh): ${ssEsc(r2.msg)}`)}
+            else kq.push(`ℹ️ Chưa import điều chỉnh vì bước 2 không được chọn`)}}ve(false)}
+    }
+  }catch(e){kq.push('❌ Lỗi: '+ssEsc(e.message||e))}
+  hien='';ve(true);toast(hlQtDung?'Đã dừng quy trình':'Đã chạy xong quy trình tự động','ok');
+}
 async function hlDongBoLoat(){      // lần lượt từng công ty được chọn: đồng bộ xong công ty này mới sang công ty kế tiếp
   if(hlDangChay||xhdChayLoat){toast('Đang chạy — chờ xong','err');return}
   const ds=hlDs.filter(c=>(document.querySelector('.hlCt[data-c="'+c.id+'"]')||{}).checked);
@@ -6213,12 +6277,12 @@ async function hlDongBoLoat(){      // lần lượt từng công ty được ch
     const ok=await hlDongBo1(c.id,c.san[0].san);kq.push(`${ok?'✅':'❌'} ${ssEsc(c.ten)}: ${ok?'đã đồng bộ xong':'chưa đồng bộ được (xem dòng trạng thái ở thẻ công ty)'}`);ve(false,'')}
   hlDangChay=false;ve(true);toast(hlDung?'Đã dừng đồng bộ':'Đã đồng bộ xong các công ty đã chọn','ok');
 }
-async function hlChay(){
-  if(hlDangChay||xhdChayLoat){toast('Đang chạy rồi','err');return}
-  const nhom={};document.querySelectorAll('.hlTk:checked').forEach(x=>{const c=x.dataset.c,sn=x.dataset.s;((nhom[c]=nhom[c]||{})[sn]=nhom[c][sn]||[]).push(x.dataset.u)});
-  const dsC=Object.keys(nhom);if(!dsC.length){toast('Chưa chọn tài khoản nào','err');return}
+async function hlChay(opt){      // opt.cids: chỉ chạy các công ty này (dùng trong quy trình tự động); trả về true nếu chạy xong không bị dừng
+  if(hlDangChay||xhdChayLoat){toast('Đang chạy rồi','err');return false}
+  const nhom={};document.querySelectorAll('.hlTk:checked').forEach(x=>{const c=x.dataset.c,sn=x.dataset.s;if(opt&&opt.cids&&!opt.cids.includes(+c))return;((nhom[c]=nhom[c]||{})[sn]=nhom[c][sn]||[]).push(x.dataset.u)});
+  const dsC=Object.keys(nhom);if(!dsC.length){toast('Chưa chọn tài khoản nào','err');return false}
   const dongBo=!!(document.getElementById('hlDongBoTruoc')||{}).checked;
-  hlDangChay=true;hlDung=false;xhdDungLoat=false;
+  hlDangChay=true;hlDung=false;xhdDungLoat=!!hlQtDung;
   const tt=document.getElementById('hlTt'),kq=[];let hien='';
   const ve=(xong)=>{if(tt)tt.innerHTML=`<div style="background:${xong?'#e9f6ee':'#fff8e1'};border:1px solid ${xong?'#9ccc9c':'#ffd54f'};border-radius:8px;padding:8px 12px"><b>${xong?'✅ Đã chạy xong hàng loạt':'⏳ Đang chạy hàng loạt…'}</b><br>${kq.join('<br>')}${hien&&!xong?'<br>⏳ '+hien:''}</div>`};
   window.xhdLoatHook=t=>{hien=t;ve(false)};
@@ -6242,7 +6306,7 @@ async function hlChay(){
         try{await selectCompany(cid);await moXuatHdSan(thuGom[0].san);await new Promise(z=>setTimeout(z,2000));xhdLoiXuatCuoi='';await xhdXuatGop(false,thuGom,tuMin)}catch(e){xhdLoiXuatCuoi=e.message||String(e)}
         kq.push(xhdLoiXuatCuoi?`❌ <b>${ssEsc(ct.ten)}</b> — xuất gộp lỗi: ${ssEsc(xhdLoiXuatCuoi)}`:`📦 <b>${ssEsc(ct.ten)}</b> — ✅ đã xuất GỘP ${thuGom.length} file đơn hàng vào 1 file import hoá đơn (lưu ra Desktop)`);ve(false)}}
   }catch(e){kq.push('❌ Lỗi: '+ssEsc(e.message||e))}
-  hlDangChay=false;window.xhdLoatHook=null;hien='';ve(true);toast(hlDung?'Đã dừng chạy hàng loạt':'Đã chạy xong hàng loạt','ok');
+  const daDung=hlDung;hlDangChay=false;window.xhdLoatHook=null;hien='';ve(true);toast(daDung?'Đã dừng chạy hàng loạt':'Đã chạy xong hàng loạt','ok');return !daDung
 }
 /* ----- BẢNG LƯƠNG - BHXH: DANH SÁCH NHÂN VIÊN ----- */
 const NV_HEADERS=['STT','Mã NV','Họ và tên','Ngày sinh','Địa chỉ hiện đang cư trú','CCCD',
