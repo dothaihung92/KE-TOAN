@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.630"
+APP_BUILD = "2026-12-21.631"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50746,8 +50746,15 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     bay_gio = time.time()
     for k in [k for k, v in _IH_JOB.items() if v["han"] < bay_gio]:
         _IH_JOB.pop(k, None)
+    for v_cu in _IH_JOB.values():            # việc cũ chưa ai nhận (bấm Import lần trước, đóng Chrome...) bị thay thế: tránh tiện ích nhận nhầm việc cũ của công ty khác
+        if not v_cu.get("da_lay"):
+            v_cu["han"] = 0
+    conn = db()
+    comp = conn.execute("SELECT mst FROM companies WHERE id=?", (cid,)).fetchone()
+    conn.close()
+    mst_cty = _chuan_mst(comp["mst"]) if comp else ""
     ma = secrets.token_urlsafe(18)
-    _IH_JOB[ma] = {"cid": int(cid), "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
+    _IH_JOB[ma] = {"cid": int(cid), "mst": mst_cty, "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
     port = int((request.url.port if request is not None else 0) or 8686)
     url = bat_dau.split("#")[0] + f"#ketoan-import={loai}&kt={ma}&p={port}"
     exe, _ud = _san_chrome()
@@ -50773,7 +50780,7 @@ def ih_cho():
     cho = [(k, v) for k, v in _IH_JOB.items() if v["han"] > bay_gio and not v.get("da_lay") and v["han"] - bay_gio > 1800 - 900]
     if not cho:
         return {"ma": "", "loai": ""}
-    k, v = min(cho, key=lambda x: x[1]["han"])
+    k, v = max(cho, key=lambda x: x[1]["han"])      # việc MỚI nhất
     return {"ma": k, "loai": v["loai"]}
 
 
@@ -50787,7 +50794,7 @@ def ih_mot_lan(t: str):
     v["da_lay"] = True
     with open(v["duong_dan"], "rb") as f:
         b64 = base64.b64encode(f.read()).decode()
-    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc"))}
+    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc")), "mst": v.get("mst", "")}
 
 
 @app.post("/api/import-hd/bao")

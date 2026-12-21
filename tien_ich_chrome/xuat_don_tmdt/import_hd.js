@@ -42,6 +42,9 @@
    else if(document.body&&vanBan().length>400&&Date.now()-t0>4000&&Date.now()-lanDi>15000){lanDi=Date.now();bao('đang chuyển tới trang Nhập khẩu hoá đơn…');location.href=job.target;return}
    await sl(1000)}
  // 3) trang nhập khẩu
+ // kiểm tra ĐÚNG công ty: MST trên đầu trang MISA phải trùng MST của việc import (tránh nhập nhầm file vào MISA của công ty khác)
+ if(job.mst){await sl(2500);const m=/Mã số thuế:?\s*([\d\s-]{10,17})/i.exec(vanBan().normalize('NFC'));const mstTrang=m?m[1].replace(/\D/g,''):'';const mstViec=String(job.mst).replace(/\D/g,'');
+   if(mstTrang&&mstViec&&mstTrang.slice(0,10)!==mstViec.slice(0,10)){await ketThuc(false,'Chrome đang mở MISA của công ty có MST '+mstTrang+', không phải công ty cần import (MST '+mstViec+'). Hãy chọn đúng hồ sơ Chrome / công ty trong MISA rồi bấm Import lại.');return}}
  bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
  const choTrang=await doi(()=>[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||'')||vis(e)&&e.children.length===0&&/^Chọn tệp dữ liệu$/.test((e.innerText||'').trim())),60000);
  if(!choTrang){sao('Trang MISA không thấy khung chọn tệp:\n'+nutHien());await ketThuc(false,'Trang Nhập khẩu không hiện khung chọn tệp sau 60 giây. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}

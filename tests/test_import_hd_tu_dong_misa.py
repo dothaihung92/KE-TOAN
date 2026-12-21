@@ -52,6 +52,16 @@ server.ih_cau_hinh_luu(cid, {"loai": "thuong", "link_dn": ""})
 mo.clear()
 r2 = server.ih_chay(cid, {"loai": "thuong", "ten_file": "XUAT_HOA_DON_GOP_Shopee_0316267842_20261221_1531.xlsx", "ho_so": ""})
 assert mo[0][-1].startswith("https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3#ketoan-import=thuong"), mo
+# việc cũ chưa ai nhận bị thay bằng việc mới; tiện ích chỉ nhận việc MỚI NHẤT + có MST để đối chiếu công ty
+r4 = server.ih_chay(cid, {"loai": "thuong", "ten_file": "XUAT_HOA_DON_GOP_Shopee_TikTok_0316267842_20261221_1531.xlsx"}) if False else None
+ten_a = "XUAT_HOA_DON_GOP_Shopee_0316267842_20261221_1531.xlsx"
+ra = server.ih_chay(cid, {"loai": "thuong", "ten_file": ten_a})
+rb = server.ih_chay(cid, {"loai": "mtt", "ten_file": ten_a})
+assert server.ih_cho()["ma"] == rb["ma"] and server.ih_mot_lan(rb["ma"])["mst"] == "0316267842"
+try:
+    server.ih_mot_lan(ra["ma"]); assert False          # việc cũ đã bị thay thế
+except HTTPException:
+    pass
 # file không tồn tại -> lỗi
 try:
     server.ih_chay(cid, {"loai": "thuong", "ten_file": "../../etc/passwd"}); assert False
