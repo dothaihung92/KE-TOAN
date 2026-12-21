@@ -65,13 +65,16 @@
    bao('chọn trạng thái "Hóa đơn điều chỉnh"…');
    const radio=await doi(()=>timNut(/^H[óo]a đơn điều chỉnh$/i),20000);
    if(!radio){sao('Không thấy lựa chọn Hóa đơn điều chỉnh:\n'+nutHien());await ketThuc(false,'Không thấy lựa chọn "Hóa đơn điều chỉnh" trên trang Nhập khẩu. Đã COPY cấu trúc trang.');return}
-   const reTT=/^Tiếp tục nhập khẩu$/i;
-   const nutTiepTuc=()=>timNut(reTT,true)||timNut(reTT,false)||[...document.querySelectorAll('button,[role=button],a,div,span')].filter(e=>vis(e)&&reTT.test(chu(e))).sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0];      // dự phòng: không lọc gì
+   const reTT=/^\s*Tiếp tục nhập khẩu\s*$/i;      // khớp CẢ chữ của nút (không khớp câu "Bạn có muốn tiếp tục nhập khẩu không?")
+   // tìm theo NỘI DUNG CHỮ ở mọi nơi: trang chính, shadow DOM mở, iframe cùng nguồn -> phần tử nút chứa chữ đó
+   const quet=(goc,kq,sau)=>{try{const w=document.createTreeWalker(goc,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(reTT.test((n.nodeValue||'').normalize('NFC'))&&n.parentElement)kq.push(n.parentElement)}
+       if(sau<4)for(const e of goc.querySelectorAll('*')){if(e.shadowRoot)quet(e.shadowRoot,kq,sau+1);if(e.tagName==='IFRAME'){try{if(e.contentDocument)quet(e.contentDocument,kq,sau+1)}catch(_){}}}}catch(_){}return kq};
+   const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(vis);if(!ds.length)return null;const e=ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0];return e.closest('button,[role=button],a,[class*=btn],[class*=button]')||e};
    kich(radio);let tt=await doi(nutTiepTuc,6000);
    if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,8000)}
    if(!tt){sao('Không thấy hộp thông báo điều chỉnh:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
-   bao('bấm "Tiếp tục nhập khẩu"…');await bam(tt);
-   if(nutTiepTuc()){await thatBam(nutTiepTuc());await sl(1500)}
+   bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
+   for(let l=0;l<3&&nutTiepTuc();l++){bao('hộp thông báo vẫn còn — bấm lại bằng chuột thật…');await thatBam(nutTiepTuc());await sl(2000)}
    await sl(1500)}
  // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp): ô <input type=file> có sẵn, hoặc MISA tạo khi bấm nút "Chọn tệp dữ liệu" (world MAIN chặn hộp chọn tệp của Windows)
  bao('đang chọn tệp dữ liệu '+job.ten+'…');
