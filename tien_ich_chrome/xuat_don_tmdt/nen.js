@@ -26,9 +26,13 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
     if(m.loai==='click-that'){      // chuột THẬT (isTrusted) qua chrome.debugger; giữ kết nối ~20 giây để các lần bấm liên tiếp không chớp thanh 'đang gỡ lỗi'
       const t={tabId:s.tab.id};
       if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
-      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},20000));
+      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},60000));
       for(const ty of ['mouseMoved','mousePressed','mouseReleased'])await chrome.debugger.sendCommand(t,'Input.dispatchMouseEvent',{type:ty,x:m.x,y:m.y,button:'left',buttons:ty==='mousePressed'?1:0,clickCount:ty==='mouseMoved'?0:1});
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
+    if(m.loai==='gan-debugger'){const t={tabId:s.tab.id};let moi=false;
+      if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0);moi=true}
+      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},60000));
+      tl({ok:1,moi});return}
     if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo
       const t={tabId:s.tab.id};
       if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
