@@ -4,7 +4,8 @@
  const sl=ms=>new Promise(r=>setTimeout(r,ms));
  const gui=m=>new Promise(r=>{const h=setTimeout(()=>r({loi_nen:1}),10000);try{chrome.runtime.sendMessage(m,x=>{void chrome.runtime.lastError;clearTimeout(h);r(x||{})})}catch(e){clearTimeout(h);r({loi_nen:1})}});
  // 1) mã trong địa chỉ -> đổi lấy file NGAY (trang đăng nhập có thể xoá phần #)
- const mm=/ketoan-import=(\w+)&kt=([\w-]+)(?:&p=(\d+))?/.exec(location.hash||'');
+ let hs=location.hash||'';try{if(!/ketoan-import=/.test(hs)){const k=sessionStorage.getItem('ketoanXuat')||'';if(/ketoan-import=/.test(k)){hs=k;sessionStorage.removeItem('ketoanXuat')}}}catch(e){}
+ const mm=/ketoan-import=(\w+)&kt=([\w-]+)(?:&p=(\d+))?/.exec(hs);
  let loiLay='';
  if(mm){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
    const r=await gui({loai:'ih-lay',kt:mm[2],p:mm[3]});if(r.loi)loiLay=r.loi;else if(r.loi_nen)loiLay='Phần nền của tiện ích không trả lời — vào chrome://extensions bấm tải lại tiện ích rồi bấm Import lại.'}
