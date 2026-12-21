@@ -6056,6 +6056,11 @@ function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
   try{localStorage.setItem('xhdTc_'+cid,JSON.stringify(Object.assign(hlTc(cid),{thue_suat:((g('hlThue_')||{}).value||'').trim()||'5',ngay_hd:'',dvt:'Cái',gom_vat:!!(g('hlGom_')||{}).checked,quy_tac_text:qt,quy_tac_thue:quy})))}catch(e){}}
 async function hlLuuTu(cid,san,v){if(!v)return;try{await api(`/api/san-tmdt/${cid}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,tu:v})});toast('Đã lưu ngày bắt đầu','ok')}catch(e){toast(e.message,'err')}}
 async function hlLuuHoSo(cid,san,user,shop,hs){try{await api(`/api/san-tmdt/${cid}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,user,pass:'',ten_shop:shop,ho_so:hs})});toast('Đã lưu hồ sơ Chrome cho '+user,'ok')}catch(e){toast(e.message,'err');moHangLoatSan()}}
+function hlDcHtml(ds){const t=ds.reduce((a,x)=>a+x[1],0),ct=ds.map(x=>x[0]+' '+x[1]).join(' · ');
+  return t>0?`<b style="color:#c62828">⚠ Cần xuất hoá đơn điều chỉnh âm: ${t} đơn</b> <span style="color:#555">(${ssEsc(ct)})</span>`:`<span style="color:#2e7d32">✔ Không có hoá đơn cần điều chỉnh âm</span> <span style="color:#777">(${ssEsc(ct)})</span>`}
+async function hlCapNhatDc(cid){try{const c=hlDs.find(x=>x.id===cid);if(!c)return;const kq=[];
+  for(const sn of c.san){let n=0;try{n=((await api(`/api/san-tmdt/${cid}/so?san=${sn.san}`)).can_dieu_chinh||[]).length}catch(e){}sn.can_dc=n;kq.push([sn.ten_san,n])}
+  const e=document.getElementById('hlDc_'+cid);if(e)e.innerHTML=hlDcHtml(kq)}catch(e){}}
 function hlDong(){const o=document.getElementById('hlOv');if(o)o.remove()}
 async function moHangLoatSan(){
   hlDong();
@@ -6073,7 +6078,7 @@ async function moHangLoatSan(){
       <td style="padding:3px 6px"><select onchange="hlLuuHoSo(${c.id},'${sn.san}',this.dataset.u,this.dataset.s,this.value)" data-u="${ssEsc(t.user)}" data-s="${ssEsc(t.ten_shop||'')}" style="${inp};max-width:230px" title="Hồ sơ Chrome riêng"><option value="">(không — dùng mật khẩu đã lưu)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===t.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}${t.ho_so&&!hlHs.some(h=>h.thu_muc===t.ho_so)?`<option value="${ssEsc(t.ho_so)}" selected>${ssEsc(tenHs(t.ho_so))}</option>`:''}</select></td></tr>`).join('')).join('');
     return `<div style="background:#fff;border:2px solid #c9c9bd;border-radius:12px;margin-bottom:18px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1f3d33;color:#fff;padding:7px 12px"><span style="background:#e8b04b;color:#1f3d33;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${ci+1}</span>
-        <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span>
+        <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span><span id="hlDc_${c.id}" style="font-size:12px;border-radius:10px;padding:1px 9px;background:#fff">${hlDcHtml(c.san.map(sn=>[sn.ten_san,sn.can_dc||0]))}</span>
         <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button><span id="hlSt_${c.id}" style="flex-basis:100%;font-size:12px"></span></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#f7f7f2;font-size:12.5px">
         <label>Thuế suất GTGT <input id="hlThue_${c.id}" value="${ssEsc(tc.thue_suat||'5')}" oninput="hlTcLuu(${c.id})" style="${inp};width:55px" title="% hoặc KCT"> %</label>
@@ -6099,6 +6104,7 @@ async function hlDongBo1(cid,san){      // đồng bộ 1 công ty: hiện tiế
     ve('⏳ Đang đồng bộ hoá đơn đầu ra…');ok=await xhdDongBoGdt(true,false)}
   catch(e){ok=false;ve('❌ Lỗi: '+ssEsc(e.message||e),'#ffb3b3')}
   if(iv)clearInterval(iv);
+  if(ok)await hlCapNhatDc(cid);      // đồng bộ xong: cập nhật số hoá đơn cần điều chỉnh âm
   if(ok)ve('✅ Đã đồng bộ xong lúc '+new Date().toLocaleTimeString('vi-VN'),'#9be29b');else if(st&&!/Lỗi/.test(st.textContent))ve('⚠️ '+ssEsc(xhdGdtTxt||'Chưa đồng bộ được'),'#ffb3b3');
   return ok}
 async function hlDongBo(cid,san){
