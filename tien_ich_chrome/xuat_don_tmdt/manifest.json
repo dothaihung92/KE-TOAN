@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kế toán - Xuất hoá đơn TMĐT & sao kê ngân hàng",
-  "version": "1.81",
+  "version": "1.82",
   "description": "Kế toán: xuất đơn Shopee/TikTok/Lazada, lấy HĐ MISA, tự xuất Excel sao kê ngân hàng (VCB, ACB, VietinBank, Techcombank).",
   "content_scripts": [
     {
@@ -37,6 +37,16 @@
         "import_hd.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.meinvoice.vn/*"
+      ],
+      "js": [
+        "import_hd_main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     },
     {
       "matches": [

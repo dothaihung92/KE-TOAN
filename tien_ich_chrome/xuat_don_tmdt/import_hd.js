@@ -14,7 +14,8 @@
  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
  if(window.__ketoanIh)return;window.__ketoanIh=1;
  const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
- const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu;if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
+ const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}window.__ihTxt=[chu,mau];b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu;if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
+ setInterval(()=>{if(window.__ihTxt&&!document.getElementById('ketoan-ih'))bao(window.__ihTxt[0],window.__ihTxt[1])},1500);      // MISA vẽ lại trang có thể xoá thanh báo -> dựng lại
  const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
    for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){try{e.dispatchEvent(new (t.startsWith('pointer')&&window.PointerEvent?PointerEvent:MouseEvent)(t,o))}catch(_){}}};
  const chu=e=>(e.innerText||e.value||'').trim().replace(/^[^\p{L}\p{N}]+/u,'').trim();
@@ -40,8 +41,8 @@
    await sl(1000)}
  // 3) trang nhập khẩu
  bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
- const oFile=await doi(()=>document.querySelector('input[type=file]'),60000);
- if(!oFile){sao('Trang MISA không thấy ô chọn tệp:\n'+nutHien());await ketThuc(false,'Không thấy ô chọn tệp dữ liệu trên trang Nhập khẩu. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
+ const choTrang=await doi(()=>[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||'')||vis(e)&&e.children.length===0&&/^Chọn tệp dữ liệu$/.test((e.innerText||'').trim())),60000);
+ if(!choTrang){sao('Trang MISA không thấy khung chọn tệp:\n'+nutHien());await ketThuc(false,'Trang Nhập khẩu không hiện khung chọn tệp sau 60 giây. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
  // 3a) chọn mẫu hoá đơn nếu chưa chọn (ô trống thì mở danh sách chọn mục đầu tiên / mục có ký hiệu mẫu đã lưu)
  await sl(2500);
  const nhan=[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||''));
@@ -55,13 +56,16 @@
    const chon=uuTien||ds[0];
    if(chon){kich(chon);await sl(900);bao('đã chọn mẫu: '+chu(chon).slice(0,60))}
    else{sao('Không thấy danh sách mẫu hoá đơn:\n'+nutHien());await ketThuc(false,'Chưa chọn được mẫu hoá đơn trên MISA — hãy tự chọn mẫu rồi bấm Import lại. Đã COPY cấu trúc trang.');return}}
- // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp)
+ // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp): ô <input type=file> có sẵn, hoặc MISA tạo khi bấm nút "Chọn tệp dữ liệu" (world MAIN chặn hộp chọn tệp của Windows)
  bao('đang chọn tệp dữ liệu '+job.ten+'…');
+ document.dispatchEvent(new CustomEvent('ketoan-ih-bat',{detail:true}));
+ const ghi=()=>{document.documentElement.removeAttribute('data-ih-dat');document.dispatchEvent(new CustomEvent('ketoan-ih-dat',{detail:{ten:job.ten,b64:job.b64}}));return document.documentElement.getAttribute('data-ih-dat')};
+ let kqGhi='';
+ if(document.querySelector('input[type=file]'))kqGhi=ghi();
+ if(kqGhi!=='ok'){const bt=timNut(/^Chọn tệp dữ liệu$/,false);if(bt){kich(bt);await sl(900);kqGhi=ghi()}}
  const bin=atob(job.b64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
  const tep=new File([u8],job.ten,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',lastModified:Date.now()});
  const dt=new DataTransfer();dt.items.add(tep);
- const dat=()=>{const o=document.querySelector('input[type=file]');o.files=dt.files;o.dispatchEvent(new Event('input',{bubbles:true}));o.dispatchEvent(new Event('change',{bubbles:true}))};
- dat();
  const buoc2=()=>timNut(/^Tiếp theo$/,true);
  let ok2=await doi(buoc2,12000);
  if(!ok2){      // dự phòng: thả tệp vào khung kéo-thả
