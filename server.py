@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-20.595"
+APP_BUILD = "2026-12-21.596"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50491,7 +50491,7 @@ def san_mo_trinh_duyet(cid: int, body: dict = Body(...), request: Request = None
         khoang = f"_{tu}_{den}" if _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", tu) and _re_nx.fullmatch(r"\d{4}-\d{2}-\d{2}", den) else ""
         url += "#ketoan-xuat" + (f"={tu}_{den}" if khoang else "")        # tiện ích Chrome "Kế toán - Xuất đơn TMĐT" thấy dấu này thì tự bấm Xuất -> Tải về
         tk = _san_tk_chon(cid, san, body.get("tk_user"))
-        dung_ho_so_tk = bool(str(body.get("tk_user") or "").strip() and tk.get("ho_so"))      # tài khoản có HỒ SƠ CHROME RIÊNG (đã đăng nhập sẵn): mở đúng hồ sơ đó, KHÔNG đăng xuất/đăng nhập lại (tránh captcha)
+        dung_ho_so_tk = bool(tk.get("ho_so"))      # tài khoản có HỒ SƠ CHROME RIÊNG (đã đăng nhập sẵn): mở đúng hồ sơ đó, KHÔNG đăng xuất/đăng nhập lại (tránh captcha)
         if dung_ho_so_tk:
             body = dict(body, ho_so=tk["ho_so"])
         if tk.get("user") and tk.get("pass") and not dung_ho_so_tk:    # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
