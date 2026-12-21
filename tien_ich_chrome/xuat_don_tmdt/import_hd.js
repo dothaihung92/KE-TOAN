@@ -76,6 +76,15 @@
  const nhanEsc=async()=>{const esc=t=>{for(const ty of ['keydown','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}))}catch(_){}};
    esc(document.activeElement||document.body);esc(document);await sl(1200);
    await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:'Escape'},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(2000)};
+ const nhanPhim=async(k)=>{const ma={Escape:27,Enter:13}[k];const ph=t=>{for(const ty of ['keydown','keypress','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:k,code:k,keyCode:ma,which:ma,bubbles:true,cancelable:true}))}catch(_){}};
+   ph(document.activeElement||document.body);await sl(1000);
+   await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:k},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(2000)};
+ // hộp hỏi "Bạn có muốn tiếp tục không?" (Không / Có) — vd cột ghép trùng ở bước Ghép cột: nhấn Enter (người dùng hướng dẫn), còn hộp thì bấm "Có"
+ const coHopHoi=()=>/Bạn có muốn tiếp tục không/i.test(vanBan().normalize('NFC').replace(/\s+/g,' '));
+ const xuLyHoi=async()=>{for(let l=0;l<4&&coHopHoi();l++){
+     if(l<2){bao('hộp "Bạn có muốn tiếp tục không?" — nhấn Enter'+(l?' (lần 2)':'')+'…');await nhanPhim('Enter')}
+     else{const co=timNut(/^Có$/,false);bao('hộp hỏi vẫn còn — bấm "Có"…');if(co){kich(co);await sl(1500);if(coHopHoi())await thatBam(co)}await sl(2000)}}
+   return !coHopHoi()};
  const oBuoc1=()=>/Chọn Sheet chứa dữ liệu/i.test(vanBan().normalize('NFC'));      // còn ở bước 1 (Chọn tệp nguồn)
  const xacNhanHop=async(choPhepTay)=>{      // bấm "Tiếp tục nhập khẩu" (chuột thật, đúng toạ độ); còn hộp thì chờ người dùng bấm tay
    for(let l=0;l<4&&conHop();l++){const e=nutTiepTuc();bao('bấm "Tiếp tục nhập khẩu"'+(l?' (lần '+(l+1)+')':'')+'…');
@@ -132,13 +141,15 @@
        bao('Chưa qua được bước 1 — hãy bấm tay "Tiếp tục nhập khẩu", tiện ích chờ rồi tự chạy tiếp. Đã COPY chẩn đoán (Ctrl+V gửi người hỗ trợ).','#b26a00');
        const t0=Date.now();while(oBuoc1()&&Date.now()-t0<300000)await sl(800);
        if(oBuoc1()){await ketThuc(false,'Chưa qua được bước Chọn tệp nguồn sau 5 phút.');return}}
+     await sl(800);if(coHopHoi())await xuLyHoi();
      da++;continue}
+   await sl(800);if(coHopHoi()&&!(await xuLyHoi())){await ketThuc(false,'Hộp "Bạn có muốn tiếp tục không?" chưa đóng — hãy bấm "Có" rồi bấm Import lại.');return}
    if(conHop()&&!(await xacNhanHop(true))){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}da++;
    if(da>=2)break}
  const nhapKhau=await doi(()=>timNut(/^Nhập khẩu$/,true),90000);
  if(!nhapKhau){const kho=timNut(/^Nhập khẩu$/,false);sao('Không bấm được Nhập khẩu:\n'+vanBan().slice(0,1200)+'\n'+nutHien());await ketThuc(false,kho?'Nút "Nhập khẩu" đang bị KHOÁ — xem trước dữ liệu MISA có dòng lỗi/không hợp lệ không. Đã COPY nội dung trang.':'Không thấy nút "Nhập khẩu" sau 2 lần Tiếp theo. Đã COPY nội dung trang.');return}
  const truoc=vanBan().length;
- bao('bấm Nhập khẩu…');await bam(nhapKhau);
+ bao('bấm Nhập khẩu…');await bam(nhapKhau);await sl(800);if(coHopHoi())await xuLyHoi();
  // 5) hộp xác nhận (nếu có) + kết quả
  let kq='',gioi=Date.now();
  while(Date.now()-gioi<120000){
