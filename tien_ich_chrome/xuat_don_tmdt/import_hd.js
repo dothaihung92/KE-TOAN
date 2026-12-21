@@ -69,10 +69,14 @@
  const quet=(goc,kq,sau)=>{try{const w=document.createTreeWalker(goc,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){if(reTT.test((n.nodeValue||'').normalize('NFC'))&&n.parentElement)kq.push(n.parentElement)}
      if(sau<4)for(const e of goc.querySelectorAll('*')){if(e.shadowRoot)quet(e.shadowRoot,kq,sau+1);if(e.tagName==='IFRAME'){try{if(e.contentDocument)quet(e.contentDocument,kq,sau+1)}catch(_){}}}}catch(_){}return kq};
  const hienRa=e=>{for(let p=e,k=0;p&&k<12;p=p.parentElement,k++){const cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0)return false;const r=p.getBoundingClientRect();if(r.width>0&&r.height>0&&k>0)return true;if(r.width>0&&r.height>0)return true}return false};      // phần tử bọc display:contents (khung 0x0) -> xét lên cha; gặp cha bị ẩn thì coi là ẩn
- const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(hienRa);if(!ds.length)return null;return ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0]};      // phần tử TRONG CÙNG chứa chữ: bấm vào đó thì sự kiện nổi lên tới nút
+ const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(hienRa);const inp=[...document.querySelectorAll('input[type=button],input[type=submit]')].filter(e=>reTT.test((e.value||'').normalize('NFC'))&&hienRa(e));if(inp.length)return inp[0];if(!ds.length)return null;return ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0]};      // phần tử TRONG CÙNG chứa chữ (kể cả nút <input value=...>)
  const conHop=()=>!!nutTiepTuc();      // hộp còn = còn nút "Tiếp tục nhập khẩu" đang hiện (không tính thanh báo của tiện ích)
  const choTay=async()=>{bao('CHƯA tự bấm được "Tiếp tục nhập khẩu" — bạn hãy BẤM TAY nút đó, tiện ích chờ rồi tự chạy tiếp (chọn tệp → Tiếp theo → Nhập khẩu). Đã COPY chẩn đoán: mở Notepad, Ctrl+V, gửi người hỗ trợ.','#b26a00');
    const t0=Date.now();while(conHop()&&Date.now()-t0<300000)await sl(800);return !conHop()};
+ const nhanEsc=async()=>{const esc=t=>{for(const ty of ['keydown','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}))}catch(_){}};
+   esc(document.activeElement||document.body);esc(document);await sl(1200);
+   await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:'Escape'},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(2000)};
+ const oBuoc1=()=>/Chọn Sheet chứa dữ liệu/i.test(vanBan().normalize('NFC'));      // còn ở bước 1 (Chọn tệp nguồn)
  const xacNhanHop=async(choPhepTay)=>{      // bấm "Tiếp tục nhập khẩu" (chuột thật, đúng toạ độ); còn hộp thì chờ người dùng bấm tay
    for(let l=0;l<4&&conHop();l++){const e=nutTiepTuc();bao('bấm "Tiếp tục nhập khẩu"'+(l?' (lần '+(l+1)+')':'')+'…');
      if(e){if(l===0){kich(e);await sl(1500);if(!conHop())break}await thatBam(e)}await sl(2000)}
@@ -120,7 +124,16 @@
    const n=await doi(()=>timNut(/^Tiếp theo$/,true)||(da>=1&&timNut(/^Nhập khẩu$/,true)),60000);
    if(!n)break;
    if(/^Nhập khẩu$/.test(chu(n)))break;
-   bao('bấm Tiếp theo ('+(da+1)+')…');await bam(n);if(conHop()&&!(await xacNhanHop(true))){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}da++;
+   bao('bấm Tiếp theo ('+(da+1)+')…');const dangB1=oBuoc1();await bam(n);
+   if(job.dc&&dangB1&&oBuoc1()){      // MISA hiện hộp "Nhập khẩu hóa đơn điều chỉnh" khi bấm Tiếp theo -> nhấn Esc (người dùng hướng dẫn), rồi thử bấm nút nếu vẫn còn
+     for(let l=0;l<3&&oBuoc1();l++){bao('nhấn Esc ở hộp thông báo điều chỉnh (lần '+(l+1)+')…');await nhanEsc();await sl(1500);
+       if(oBuoc1()&&nutTiepTuc()){await thatBam(nutTiepTuc());await sl(2000)}}
+     if(oBuoc1()){const co=sao('Vẫn ở bước 1 sau Esc (tiện ích '+chrome.runtime.getManifest().version+'):\n'+(document.activeElement?document.activeElement.outerHTML.slice(0,300):'')+'\n---\n'+[...document.querySelectorAll('[class*=dialog],[class*=popup],[class*=modal],[role=dialog]')].filter(vis).map(e=>e.outerHTML.slice(0,2500)).join('\n=====\n'));
+       bao('Chưa qua được bước 1 — hãy bấm tay "Tiếp tục nhập khẩu", tiện ích chờ rồi tự chạy tiếp. Đã COPY chẩn đoán (Ctrl+V gửi người hỗ trợ).','#b26a00');
+       const t0=Date.now();while(oBuoc1()&&Date.now()-t0<300000)await sl(800);
+       if(oBuoc1()){await ketThuc(false,'Chưa qua được bước Chọn tệp nguồn sau 5 phút.');return}}
+     da++;continue}
+   if(conHop()&&!(await xacNhanHop(true))){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}da++;
    if(da>=2)break}
  const nhapKhau=await doi(()=>timNut(/^Nhập khẩu$/,true),90000);
  if(!nhapKhau){const kho=timNut(/^Nhập khẩu$/,false);sao('Không bấm được Nhập khẩu:\n'+vanBan().slice(0,1200)+'\n'+nutHien());await ketThuc(false,kho?'Nút "Nhập khẩu" đang bị KHOÁ — xem trước dữ liệu MISA có dòng lỗi/không hợp lệ không. Đã COPY nội dung trang.':'Không thấy nút "Nhập khẩu" sau 2 lần Tiếp theo. Đã COPY nội dung trang.');return}
