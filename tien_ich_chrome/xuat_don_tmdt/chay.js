@@ -281,7 +281,8 @@ async function __ketoanLazada(){      // Lazada: Đơn đặt hàng -> Tất c�
 async function __ketoanTiktok(){      // TikTok Shop: Tất cả -> Bộ lọc -> Thời gian đã tạo (từ - đến) -> Áp dụng -> Xuất -> Excel -> Xuất -> Tải xuống báo cáo MỚI
   const mm=/(\d{4})-(\d{2})-(\d{2})_(\d{4})-(\d{2})-(\d{2})/.exec(thamSo||'');
   if(!mm){loi('Chưa có khoảng ngày từ phần mềm kế toán — hãy chọn ngày trong phần mềm rồi bấm Mở trang.');return}
-  const tuT=mm[3]+'/'+mm[2]+'/'+mm[1],denT=mm[6]+'/'+mm[5]+'/'+mm[4];
+  const tuT=mm[3]+'/'+mm[2]+'/'+mm[1],denT=mm[6]+'/'+mm[5]+'/'+mm[4],tuA=mm[2]+'/'+mm[3]+'/'+mm[1],denA=mm[5]+'/'+mm[6]+'/'+mm[4];      // giao diện tiếng Anh hiện ngày dạng MM/DD/YYYY
+  const coKhoang=t=>t.includes(tuT+'-'+denT)||t.includes(tuA+'-'+denA);
   const chu=e=>(e.innerText||'').trim().replace(/^[^\p{L}\p{N}]+/u,'').trim();      // bỏ biểu tượng đứng trước chữ (vd ↗ Xuất)
   const BTN='button,[role=button],[role=tab],a,label';
   const timNut=(re,goc)=>{const ds=[...(goc||document).querySelectorAll('button,[role=button],[role=tab],a,span,div,label')].filter(e=>vis(e)&&e.children.length<=4&&re.test(chu(e)));
@@ -290,23 +291,23 @@ async function __ketoanTiktok(){      // TikTok Shop: Tất cả -> Bộ lọc -
     return e&&(e.closest(BTN)||e.querySelector(BTN)||e)};
   const khung=(tieu,nutRe)=>{for(const x of [...document.querySelectorAll('div,span,h1,h2,h3,h4')].filter(e=>vis(e)&&e.children.length===0&&tieu.test((e.innerText||'').trim()))){
       let p=x;for(let k=0;k<9&&p.parentElement;k++){p=p.parentElement;if([...p.querySelectorAll('button,[role=button]')].some(b=>vis(b)&&nutRe.test((b.innerText||'').trim())))return p}}return null};
-  let doi=0;while(doi<160&&!timNut(/^Bộ lọc(\s*\(\d+\))?$/)){await sl(250);doi++}      // dò 4 lần/giây (trước: 1 lần/giây), tối đa 40 giây
+  let doi=0;while(doi<160&&!timNut(/^(Bộ lọc|Filters?)(\s*\(\d+\))?$/)){await sl(250);doi++}      // dò 4 lần/giây (trước: 1 lần/giây), tối đa 40 giây
   // vào đúng tab "Tất cả" (sau khi đăng nhập TikTok có thể mở tab "Cần gửi"); đổi tab thì trang vẽ lại nên phải chờ rồi mới tìm nút Bộ lọc
-  const tabTatCa=()=>timNut(/^Tất cả$/);
+  const tabTatCa=()=>timNut(/^(Tất cả|All)$/);
   const dangTatCa=()=>/[?&]tab=all\b/.test(location.search)||(()=>{const t=tabTatCa();return !!t&&(t.getAttribute('aria-selected')==='true'||/active|selected|checked/i.test((t.getAttribute('class')||'')+' '+((t.parentElement&&t.parentElement.getAttribute('class'))||'')))})();
   for(let l=0;l<3&&!dangTatCa();l++){const t=tabTatCa();if(!t)break;kich(t);await sl(1200)}
   await sl(500);
   // 1) Bộ lọc -> chọn khoảng ngày
-  const nutBl=()=>timNut(/^Bộ lọc(\s*\(\d+\))?$/);      // tìm lại MỖI lần bấm (nút cũ có thể đã bị vẽ lại)
-  if(!nutBl()){loi('Không thấy nút Bộ lọc trên trang Quản lý đơn hàng TikTok.');return}
-  const timDr=()=>{const k=khung(/^Bộ lọc$/,/^Áp dụng$/);if(k)return k;      // dự phòng: đi lên từ ô "Từ" tới khối có nút Áp dụng
-    const o=[...document.querySelectorAll('input')].find(i=>vis(i)&&/^từ$/i.test((i.placeholder||'').trim()));if(!o)return null;
-    let p=o;for(let k2=0;k2<12&&p.parentElement;k2++){p=p.parentElement;if([...p.querySelectorAll('button,[role=button]')].some(b=>vis(b)&&/^Áp dụng$/.test((b.innerText||'').trim())))return p}return null};
+  const nutBl=()=>timNut(/^(Bộ lọc|Filters?)(\s*\(\d+\))?$/);      // tìm lại MỖI lần bấm (nút cũ có thể đã bị vẽ lại)
+  if(!nutBl()){const co=sao('Trang TikTok (không thấy nút Bộ lọc/Filter):\n'+dump([document.body]));loi('Không thấy nút Bộ lọc trên trang Quản lý đơn hàng TikTok. Nếu trang đang là tiếng Anh, hãy đổi ngôn ngữ TikTok Seller Center sang Tiếng Việt rồi thử lại.'+(co?'\nĐã COPY cấu trúc trang — dán (Ctrl+V) cho người hỗ trợ.':''));return}
+  const timDr=()=>{const k=khung(/^(Bộ lọc|Filters?)$/,/^(Áp dụng|Apply|Confirm)$/);if(k)return k;      // dự phòng: đi lên từ ô "Từ" tới khối có nút Áp dụng
+    const o=[...document.querySelectorAll('input')].find(i=>vis(i)&&/^(từ|from|start( date)?)$/i.test((i.placeholder||'').trim()));if(!o)return null;
+    let p=o;for(let k2=0;k2<12&&p.parentElement;k2++){p=p.parentElement;if([...p.querySelectorAll('button,[role=button]')].some(b=>vis(b)&&/^(Áp dụng|Apply|Confirm)$/.test((b.innerText||'').trim())))return p}return null};
   __ketoanBao('mở Bộ lọc, chọn Thời gian đã tạo '+tuT+' – '+denT+'…');
   let dr=null;for(let l=0;l<4&&!dr;l++){const b=nutBl();if(b)kich(b);for(let w=0;w<8&&!(dr=timDr());w++)await sl(500)}      // trang vừa đăng nhập còn tải: bấm lại tối đa 3 lần
   if(!dr){const co=sao('Trang TikTok (Bộ lọc):\n'+dump([document.body]));loi('Không mở được khung Bộ lọc của TikTok.'+(co?'\nĐã COPY cấu trúc trang — dán (Ctrl+V) cho người hỗ trợ.':''));return}
   const oNhap=[...dr.querySelectorAll('input')].filter(vis);
-  const oTu=oNhap.find(i=>/^từ$/i.test((i.placeholder||'').trim()))||oNhap.find(i=>/từ|start|bắt đầu/i.test(i.placeholder||''));
+  const oTu=oNhap.find(i=>/^(từ|from|start( date)?)$/i.test((i.placeholder||'').trim()))||oNhap.find(i=>/từ|start|bắt đầu/i.test(i.placeholder||''));
   if(!oTu){loi('Không thấy ô "Từ" (Thời gian đã tạo) trong Bộ lọc.');return}
   kich(oTu);for(let w=0;w<8&&!timLich().length;w++)await sl(150);
   if(!timLich().length){kich(oTu.parentElement||oTu);for(let w=0;w<8&&!timLich().length;w++)await sl(150)}      // chờ lịch hiện (dò 150ms) thay vì chờ cố định 1,2 giây
@@ -314,19 +315,19 @@ async function __ketoanTiktok(){      // TikTok Shop: Tất cả -> Bộ lọc -
   if(!ok1||!ok2){const co=sao('Lịch TikTok ('+(ok1?denT:tuT)+'):\n'+moTaLich());loi('Chưa tự chọn được ngày '+(ok1?denT:tuT)+' trong lịch Bộ lọc TikTok.'+(co?'\nĐã COPY cấu trúc lịch — dán (Ctrl+V) cho người hỗ trợ.':'')+'\nBạn có thể tự chọn ngày, bấm Áp dụng rồi bấm Xuất.');return}
   await sl(300);
   const gt=[...dr.querySelectorAll('input')].map(i=>i.value).join(' ');
-  if(!(gt.includes(tuT)&&gt.includes(denT)))__ketoanBao('ô ngày hiện: '+gt.trim()+' (cần '+tuT+' – '+denT+')','#b26a00');
-  const ad=[...dr.querySelectorAll('button,[role=button]')].find(b=>vis(b)&&/^Áp dụng$/.test((b.innerText||'').trim()));if(!ad){loi('Không thấy nút Áp dụng.');return}
-  kich(ad);const coChip=()=>(document.body.innerText||'').replace(/\s/g,'').includes(tuT+'-'+denT);for(let w=0;w<20&&!coChip();w++)await sl(200);      // chờ chip khoảng ngày hiện (tối đa 4 giây) thay vì chờ cố định 2,5 giây
+  if(!((gt.includes(tuT)&&gt.includes(denT))||(gt.includes(tuA)&&gt.includes(denA))))__ketoanBao('ô ngày hiện: '+gt.trim()+' (cần '+tuT+' – '+denT+')','#b26a00');
+  const ad=[...dr.querySelectorAll('button,[role=button]')].find(b=>vis(b)&&/^(Áp dụng|Apply|Confirm)$/.test((b.innerText||'').trim()));if(!ad){loi('Không thấy nút Áp dụng.');return}
+  kich(ad);const coChip=()=>coKhoang((document.body.innerText||'').replace(/\s/g,''));for(let w=0;w<20&&!coChip();w++)await sl(200);      // chờ chip khoảng ngày hiện (tối đa 4 giây) thay vì chờ cố định 2,5 giây
   const chip=(document.body.innerText||'').replace(/\s/g,'');
-  if(!chip.includes(tuT+'-'+denT)){loi('Bộ lọc TikTok chưa đúng khoảng '+tuT+' – '+denT+' sau khi Áp dụng. Hãy tự chọn lại ngày trong Bộ lọc, bấm Áp dụng rồi bấm nút ▶ Xuất đơn (Kế toán).');return}
+  if(!coKhoang(chip)){loi('Bộ lọc TikTok chưa đúng khoảng '+tuT+' – '+denT+' sau khi Áp dụng. Hãy tự chọn lại ngày trong Bộ lọc, bấm Áp dụng rồi bấm nút ▶ Xuất đơn (Kế toán).');return}
   // 2) Xuất -> Đơn hàng đã lọc + Excel -> Xuất
-  const moXuat=async()=>{let k=khung(/^Xuất đơn hàng$/,/^Xuất$/);if(k)return k;const x=timNut(/^Xuất$/);if(!x)return null;kich(x);for(let w=0;w<15&&!khung(/^Xuất đơn hàng$/,/^Xuất$/);w++)await sl(200);return khung(/^Xuất đơn hàng$/,/^Xuất$/)};
+  const moXuat=async()=>{let k=khung(/^(Xuất đơn hàng|Export orders?)$/,/^(Xuất|Export)$/);if(k)return k;const x=timNut(/^(Xuất|Export)$/);if(!x)return null;kich(x);for(let w=0;w<15&&!khung(/^(Xuất đơn hàng|Export orders?)$/,/^(Xuất|Export)$/);w++)await sl(200);return khung(/^(Xuất đơn hàng|Export orders?)$/,/^(Xuất|Export)$/)};
   const kx=await moXuat();if(!kx){loi('Không mở được khung Xuất đơn hàng của TikTok.');return}
   const chonR=re=>{const l=timNut(re,kx);if(l){kich(l);return true}return false};
-  chonR(/^Đơn hàng đã lọc/);await sl(150);chonR(/^Excel$/);await sl(150);
+  chonR(/^(Đơn hàng đã lọc|Filtered orders?|Orders? (that )?(match|filtered))/i);await sl(150);chonR(/^Excel$/);await sl(150);
   const tenFile=k=>((k&&k.innerText)||'').match(/[^\n]+?\.(xlsx|csv)/g)||[];
   const cu=new Set(tenFile(kx).map(x=>x.trim()));
-  const nx=[...kx.querySelectorAll('button')].find(b=>vis(b)&&/^Xuất$/.test((b.innerText||'').trim()));if(!nx){loi('Không thấy nút Xuất trong khung Xuất đơn hàng.');return}
+  const nx=[...kx.querySelectorAll('button')].find(b=>vis(b)&&/^(Xuất|Export)$/.test((b.innerText||'').trim()));if(!nx){loi('Không thấy nút Xuất trong khung Xuất đơn hàng.');return}
   kich(nx);__ketoanBao('đã bấm Xuất (Excel, đơn hàng đã lọc '+tuT+' – '+denT+'), chờ TikTok tạo file…');
   // 3) chờ báo cáo MỚI (không có trong danh sách trước khi bấm) có nút Tải xuống
   for(let i=0;i<200;i++){await sl(1500);const k=await moXuat();if(!k)continue;      // hỏi 2 giây/lần (trước: 3 giây) — vẫn tối đa ~5 phút
