@@ -74,11 +74,16 @@
    const nutTiepTuc=()=>{const ds=quet(document,[],0).filter(hienRa);if(!ds.length)return null;return ds.sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0]};      // phần tử TRONG CÙNG chứa chữ: bấm vào đó thì sự kiện nổi lên tới nút
    kich(radio);let tt=await doi(nutTiepTuc,10000);
    if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,15000)}
+   const conHop=()=>(document.body.innerText||'').normalize('NFC').replace(/\s+/g,' ').includes('Tiếp tục nhập khẩu');
+   const choTay=async()=>{bao('CHƯA tự bấm được "Tiếp tục nhập khẩu" — bạn hãy BẤM TAY nút đó, tiện ích chờ rồi tự chạy tiếp (chọn tệp → Tiếp theo → Nhập khẩu). Đã COPY chẩn đoán: mở Notepad, Ctrl+V, gửi người hỗ trợ.','#b26a00');
+     const t0=Date.now();while(conHop()&&Date.now()-t0<300000)await sl(800);return !conHop()};
    if(!tt){const tho=quet(document,[],0);const moTa=tho.map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return e.tagName.toLowerCase()+'.'+(e.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.')+' '+Math.round(r.width)+'x'+Math.round(r.height)+' display='+cs.display+' vis='+cs.visibility+' cha='+(e.parentElement?e.parentElement.tagName.toLowerCase()+'.'+(e.parentElement.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.'):'')}).join('\n');
      const coChu=(document.body.innerText||'').includes('Tiếp tục nhập khẩu'),soDlg=document.querySelectorAll('[role=dialog],[class*=dialog],[class*=popup],[class*=modal]').length,soIf=document.querySelectorAll('iframe').length;
-     sao('Không thấy hộp thông báo điều chỉnh (tiện ích '+chrome.runtime.getManifest().version+'):\nchữ trên trang có "Tiếp tục nhập khẩu": '+coChu+' | số phần tử chứa đúng chữ: '+tho.length+' | hộp thoại: '+soDlg+' | iframe: '+soIf+'\n'+moTa+'\n---\n'+(document.body.innerText||'').slice(0,1500)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
-   bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
-   for(let l=0;l<3&&nutTiepTuc();l++){bao('hộp thông báo vẫn còn — bấm lại bằng chuột thật…');await thatBam(nutTiepTuc());await sl(2000)}
+     sao('Không thấy hộp thông báo điều chỉnh (tiện ích '+chrome.runtime.getManifest().version+'):\nchữ trên trang có "Tiếp tục nhập khẩu": '+coChu+' | số phần tử chứa đúng chữ: '+tho.length+' | hộp thoại: '+soDlg+' | iframe: '+soIf+'\n'+moTa+'\n---\n'+(document.body.innerText||'').slice(0,1500)+'\n'+nutHien());}
+   if(tt){bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
+     for(let l=0;l<3&&nutTiepTuc();l++){bao('hộp thông báo vẫn còn — bấm lại bằng chuột thật…');await thatBam(nutTiepTuc());await sl(2000)}}
+   if(conHop()){if(tt)sao('Đã bấm nhưng hộp "Tiếp tục nhập khẩu" vẫn còn (tiện ích '+chrome.runtime.getManifest().version+'):\n'+(tt.outerHTML||'').slice(0,600)+'\n---\n'+(tt.closest('[class*=dialog],[class*=popup],[class*=modal],[role=dialog]')||tt.parentElement||tt).outerHTML.slice(0,3000));
+     if(!(await choTay())){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận sau 5 phút — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}}
    await sl(1500)}
  // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp): ô <input type=file> có sẵn, hoặc MISA tạo khi bấm nút "Chọn tệp dữ liệu" (world MAIN chặn hộp chọn tệp của Windows)
  bao('đang chọn tệp dữ liệu '+job.ten+'…');
