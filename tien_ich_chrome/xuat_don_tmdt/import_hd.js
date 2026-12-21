@@ -18,7 +18,7 @@
  setInterval(()=>{if(window.__ihTxt&&!document.getElementById('ketoan-ih'))bao(window.__ihTxt[0],window.__ihTxt[1])},1500);      // MISA vẽ lại trang có thể xoá thanh báo -> dựng lại
  const kich=e=>{if(!e||!e.getBoundingClientRect)return;e.scrollIntoView&&e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};
    for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){try{e.dispatchEvent(new (t.startsWith('pointer')&&window.PointerEvent?PointerEvent:MouseEvent)(t,o))}catch(_){}}};
- const chu=e=>(e.innerText||e.value||'').trim().replace(/^[^\p{L}\p{N}]+/u,'').trim();
+ const chu=e=>(e.innerText||e.value||'').normalize('NFC').trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();      // NFC + gộp khoảng trắng: chữ có dấu của MISA có thể ở dạng tổ hợp khác
  const BTN='button,[role=button],a,[class*=btn],[class*=button]';
  const bat=e=>{for(let p=e,k=0;p&&k<5;p=p.parentElement,k++){if(p.disabled||p.getAttribute&&p.getAttribute('disabled')!==null||/disabled/i.test((p.getAttribute&&p.getAttribute('class'))||''))return false;if(p.matches&&p.matches(BTN))break}return getComputedStyle(e).pointerEvents!=='none'};
  const timNut=(re,chiBat)=>{const ds=[...document.querySelectorAll('button,[role=button],a,div,span')].filter(e=>vis(e)&&e.children.length<=3&&re.test(chu(e))&&!e.closest('nav,aside,[class*=sidebar],[class*=menu-left]'));
@@ -65,7 +65,8 @@
    bao('chọn trạng thái "Hóa đơn điều chỉnh"…');
    const radio=await doi(()=>timNut(/^H[óo]a đơn điều chỉnh$/i),20000);
    if(!radio){sao('Không thấy lựa chọn Hóa đơn điều chỉnh:\n'+nutHien());await ketThuc(false,'Không thấy lựa chọn "Hóa đơn điều chỉnh" trên trang Nhập khẩu. Đã COPY cấu trúc trang.');return}
-   const nutTiepTuc=()=>timNut(/^Tiếp tục nhập khẩu$/,true);
+   const reTT=/^Tiếp tục nhập khẩu$/i;
+   const nutTiepTuc=()=>timNut(reTT,true)||timNut(reTT,false)||[...document.querySelectorAll('button,[role=button],a,div,span')].filter(e=>vis(e)&&reTT.test(chu(e))).sort((x,y)=>x.querySelectorAll('*').length-y.querySelectorAll('*').length)[0];      // dự phòng: không lọc gì
    kich(radio);let tt=await doi(nutTiepTuc,6000);
    if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,8000)}
    if(!tt){sao('Không thấy hộp thông báo điều chỉnh:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
