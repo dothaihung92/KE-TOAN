@@ -6167,7 +6167,7 @@ async function hlIhMo(cids){
       <label style="width:170px"><b>Ký hiệu mẫu</b> <span class="hint" style="margin:0">(tuỳ chọn)</span><input id="hlIhMau" value="${ssEsc(cfg.mau||'')}" placeholder="vd 2C26MYY" style="${inp}"></label></div>
     <div style="margin-bottom:8px"><b>Tệp dữ liệu (file đã xuất của công ty)</b><select id="hlIhFile" style="${inp}">${fl.length?fl.map(f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`).join(''):'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>'}</select></div>`
     :`<div style="margin-bottom:8px"><label><b>Loại file:</b> <select id="hlIhKieuFile" style="${inp};width:auto"><option value="hd">File xuất hoá đơn mới nhất</option><option value="dc">File hoá đơn điều chỉnh mới nhất</option></select></label></div>`}
-    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. Chưa đăng nhập MISA thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 1.83 trở lên — tải lại ở chrome://extensions.)</div>
+    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. Chưa đăng nhập MISA thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 1.84 trở lên — tải lại ở chrome://extensions.)</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="background:#0277bd" id="hlIhNut" onclick="hlIhChay()">▶ Bắt đầu import</button>${mot?'<button class="btn ghost" onclick="hlIhLuu()">💾 Lưu cấu hình</button>':''}</div>
     <div id="hlIhKq" style="margin-top:10px;font-size:13px"></div></div>`;
   document.body.appendChild(o);
@@ -6195,7 +6195,7 @@ async function hlIhChay(){
         if(st&&!res){let t;
           if(st.buoc)t='đang làm: '+ssEsc(st.buoc);
           else if(st.da_lay)t='tiện ích đã nhận file, đang chờ trang MISA…';
-          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 1.83 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
+          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 1.84 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
           else t='đang mở Chrome…';
           ve(`⏳ <b>${ssEsc(ct)}</b>: ${t}`)}}
       dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome`);ve()}

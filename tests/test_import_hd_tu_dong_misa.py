@@ -45,6 +45,8 @@ assert t["loai"] == "mtt" and t["target"].endswith("/nhap-khau/22") and t["mau"]
 assert server.ih_cho()["ma"] == ""              # đã có tab nhận việc -> không giao lần nữa
 server.ih_bao({"ma": r["ma"], "ok": True, "msg": "Đã nhập khẩu xong"})
 assert server.ih_ket_qua(r["ma"])["ket_qua"]["ok"]
+r3 = server.ih_chay(cid, {"loai": "thuong", "ten_file": "DIEU_CHINH_HOA_DON_X_0316267842_20261221_1600.xlsx"})
+assert server.ih_mot_lan(r3["ma"])["dc"] is True and t["dc"] is False          # file điều chỉnh -> tiện ích chọn "Hóa đơn điều chỉnh" + "Tiếp tục nhập khẩu"
 # không có link đăng nhập -> mở thẳng trang nhập khẩu loại thường
 server.ih_cau_hinh_luu(cid, {"loai": "thuong", "link_dn": ""})
 mo.clear()

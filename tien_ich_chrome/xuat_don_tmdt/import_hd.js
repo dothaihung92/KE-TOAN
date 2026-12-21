@@ -43,6 +43,10 @@
  bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
  const choTrang=await doi(()=>[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||'')||vis(e)&&e.children.length===0&&/^Chọn tệp dữ liệu$/.test((e.innerText||'').trim())),60000);
  if(!choTrang){sao('Trang MISA không thấy khung chọn tệp:\n'+nutHien());await ketThuc(false,'Trang Nhập khẩu không hiện khung chọn tệp sau 60 giây. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
+ const thatBam=e=>new Promise(r=>{try{e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const bam=async(n)=>{      // bấm giả lập; trang không đổi sau 2,5 giây (MISA bỏ qua sự kiện giả) -> bấm bằng chuột THẬT (Chrome debugger)
+   const t0=(document.body.innerText||'');kich(n);await sl(2500);
+   if((document.body.innerText||'')===t0&&n.isConnected){bao('bấm lại bằng chuột thật…');await thatBam(n);await sl(2500)}};
  // 3a) chọn mẫu hoá đơn nếu chưa chọn (ô trống thì mở danh sách chọn mục đầu tiên / mục có ký hiệu mẫu đã lưu)
  await sl(2500);
  const nhan=[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||''));
@@ -56,6 +60,18 @@
    const chon=uuTien||ds[0];
    if(chon){kich(chon);await sl(900);bao('đã chọn mẫu: '+chu(chon).slice(0,60))}
    else{sao('Không thấy danh sách mẫu hoá đơn:\n'+nutHien());await ketThuc(false,'Chưa chọn được mẫu hoá đơn trên MISA — hãy tự chọn mẫu rồi bấm Import lại. Đã COPY cấu trúc trang.');return}}
+ // 3a') file ĐIỀU CHỈNH: chọn trạng thái "Hóa đơn điều chỉnh" -> hộp thông báo -> "Tiếp tục nhập khẩu"
+ if(job.dc){
+   bao('chọn trạng thái "Hóa đơn điều chỉnh"…');
+   const radio=await doi(()=>timNut(/^H[óo]a đơn điều chỉnh$/i),20000);
+   if(!radio){sao('Không thấy lựa chọn Hóa đơn điều chỉnh:\n'+nutHien());await ketThuc(false,'Không thấy lựa chọn "Hóa đơn điều chỉnh" trên trang Nhập khẩu. Đã COPY cấu trúc trang.');return}
+   const nutTiepTuc=()=>timNut(/^Tiếp tục nhập khẩu$/,true);
+   kich(radio);let tt=await doi(nutTiepTuc,6000);
+   if(!tt){bao('chọn lại bằng chuột thật…');await thatBam(radio);tt=await doi(nutTiepTuc,8000)}
+   if(!tt){sao('Không thấy hộp thông báo điều chỉnh:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Chọn "Hóa đơn điều chỉnh" nhưng không thấy hộp thông báo có nút "Tiếp tục nhập khẩu". Đã COPY nội dung trang.');return}
+   bao('bấm "Tiếp tục nhập khẩu"…');await bam(tt);
+   if(nutTiepTuc()){await thatBam(nutTiepTuc());await sl(1500)}
+   await sl(1500)}
  // 3b) đưa file vào ô chọn tệp (như người dùng chọn tệp): ô <input type=file> có sẵn, hoặc MISA tạo khi bấm nút "Chọn tệp dữ liệu" (world MAIN chặn hộp chọn tệp của Windows)
  bao('đang chọn tệp dữ liệu '+job.ten+'…');
  document.dispatchEvent(new CustomEvent('ketoan-ih-bat',{detail:true}));
@@ -75,10 +91,6 @@
    ok2=await doi(buoc2,20000)}
  if(!ok2){sao('Sau khi chọn tệp, MISA không cho bấm Tiếp theo:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Đã đưa tệp vào nhưng nút "Tiếp theo" chưa sáng (MISA chưa nhận tệp hoặc chưa chọn mẫu). Đã COPY cấu trúc trang — dán (Ctrl+V) cho người hỗ trợ.');return}
  // 4) Tiếp theo -> Tiếp theo -> Nhập khẩu
- const thatBam=e=>new Promise(r=>{try{e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
- const bam=async(n)=>{      // bấm giả lập; trang không đổi sau 2,5 giây (MISA bỏ qua sự kiện giả) -> bấm bằng chuột THẬT (Chrome debugger)
-   const t0=(document.body.innerText||'');kich(n);await sl(2500);
-   if((document.body.innerText||'')===t0&&n.isConnected){bao('bấm lại bằng chuột thật…');await thatBam(n);await sl(2500)}};
  await sl(2500);      // chờ MISA đọc xong tệp (Chọn Sheet / dòng tiêu đề) rồi mới bấm
  let da=0;
  for(let lan=0;lan<4;lan++){

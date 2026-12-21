@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.617"
+APP_BUILD = "2026-12-21.618"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50747,7 +50747,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     for k in [k for k, v in _IH_JOB.items() if v["han"] < bay_gio]:
         _IH_JOB.pop(k, None)
     ma = secrets.token_urlsafe(18)
-    _IH_JOB[ma] = {"cid": int(cid), "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
+    _IH_JOB[ma] = {"cid": int(cid), "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
     port = int((request.url.port if request is not None else 0) or 8686)
     url = bat_dau.split("#")[0] + f"#ketoan-import={loai}&kt={ma}&p={port}"
     exe, _ud = _san_chrome()
@@ -50787,7 +50787,7 @@ def ih_mot_lan(t: str):
     v["da_lay"] = True
     with open(v["duong_dan"], "rb") as f:
         b64 = base64.b64encode(f.read()).decode()
-    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", "")}
+    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc"))}
 
 
 @app.post("/api/import-hd/bao")
