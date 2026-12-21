@@ -6057,10 +6057,11 @@ function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
   try{localStorage.setItem('xhdTc_'+cid,JSON.stringify(Object.assign(hlTc(cid),{thue_suat:((g('hlThue_')||{}).value||'').trim()||'5',ngay_hd:'',dvt:'Cái',gom_vat:!!(g('hlGom_')||{}).checked,quy_tac_text:qt,quy_tac_thue:quy})))}catch(e){}}
 async function hlLuuTu(cid,san,v){if(!v)return;try{const sn=((hlDs.find(x=>x.id===cid)||{}).san||[]).find(x=>x.san===san);if(sn)sn.tu_goc=v;await api(`/api/san-tmdt/${cid}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,tu:v})});toast('Đã lưu ngày bắt đầu','ok')}catch(e){toast(e.message,'err')}}
 async function hlLuuHoSo(cid,san,user,shop,hs){try{await api(`/api/san-tmdt/${cid}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,user,pass:'',ten_shop:shop,ho_so:hs})});toast('Đã lưu hồ sơ Chrome cho '+user,'ok')}catch(e){toast(e.message,'err');moHangLoatSan()}}
-function hlDcHtml(ds){const t=ds.reduce((a,x)=>a+x[1],0),ct=ds.map(x=>x[0]+' '+x[1]).join(' · ');
+function hlDcHtml(ds){const t=ds.reduce((a,x)=>a+Math.max(0,x[1]),0),ct=ds.map(x=>x[0]+' '+(x[1]<0?'?':x[1])).join(' · ');      // ? = không đọc được (lỗi), không coi là 0
+  if(ds.some(x=>x[1]<0)&&!t)return `<span style="color:#b26a00">⚠ Chưa đọc được số hoá đơn cần điều chỉnh</span> <span style="color:#777">(${ssEsc(ct)})</span>`;
   return t>0?`<b style="color:#c62828">⚠ Cần xuất hoá đơn điều chỉnh âm: ${t} đơn</b> <span style="color:#555">(${ssEsc(ct)})</span>`:`<span style="color:#2e7d32">✔ Không có hoá đơn cần điều chỉnh âm</span> <span style="color:#777">(${ssEsc(ct)})</span>`}
 async function hlCapNhatDc(cid){try{const c=hlDs.find(x=>x.id===cid);if(!c)return;const kq=[];
-  for(const sn of c.san){let n=0;try{n=((await api(`/api/san-tmdt/${cid}/so?san=${sn.san}`)).can_dieu_chinh||[]).length}catch(e){}sn.can_dc=n;kq.push([sn.ten_san,n])}
+  for(const sn of c.san){let n=0;for(let l=0;l<2;l++){try{n=((await api(`/api/san-tmdt/${cid}/so?san=${sn.san}`)).can_dieu_chinh||[]).length;break}catch(e){n=-1}}sn.can_dc=n;kq.push([sn.ten_san,n])}
   const e=document.getElementById('hlDc_'+cid);if(e)e.innerHTML=hlDcHtml(kq)}catch(e){}}
 function hlDong(){const o=document.getElementById('hlOv');if(o)o.remove()}
 async function moHangLoatSan(){
@@ -6246,7 +6247,7 @@ async function hlQuyTrinh(){
       kq.push(`<span style="color:#6a1b9a">━━ ${tag} ${tenC} — ${ssEsc((cfgC.ds_phan_mem&&cfgC.ds_phan_mem[pm]||{}).ten||pm)} · ${ssEsc((((cfgC.ds_phan_mem||{})[pm]||{}).loai||{})[loai]||loai)} ━━</span>`);ve(false);
       // 1) tải dữ liệu sàn + gộp xuất
       if(b1){hien=`${tag} ${tenC}: bước 1 — tải dữ liệu các sàn và gộp xuất…`;ve(false);
-        const ok=await hlChay({cids:[cid]});window.xhdLoatHook=null;kq.push(ok?`✅ Bước 1: đã tải dữ liệu các sàn và xuất file`:`⚠️ Bước 1: đã dừng`);ve(false)}
+        const ok=await hlChay({cids:[cid]});window.xhdLoatHook=null;kq.push(ok?`✅ Bước 1: đã tải dữ liệu các sàn và xuất file`:`⚠️ Bước 1: đã dừng`);ve(false);hlCapNhatDc(cid)}      // đọc file đơn hàng mới có thể phát hiện đơn khách trả/huỷ -> cập nhật số cần điều chỉnh âm
       if(hlQtDung)break;
       const lay=async(dc)=>{try{return ((await api(`/api/import-hd/${cid}/file`)).file||[]).find(f=>!!f.dieu_chinh===dc&&f.ts>=t0)||null}catch(e){return null}};
       // 2) import file hoá đơn
@@ -6267,6 +6268,7 @@ async function hlQuyTrinh(){
             else kq.push(`ℹ️ Chưa import điều chỉnh vì bước 2 không được chọn`)}}ve(false)}
     }
   }catch(e){kq.push('❌ Lỗi: '+ssEsc(e.message||e))}
+  for(const c of hlDs){if(cids.includes(c.id))await hlCapNhatDc(c.id)}
   hien='';ve(true);toast(hlQtDung?'Đã dừng quy trình':'Đã chạy xong quy trình tự động','ok');
 }
 async function hlDongBoLoat(){      // lần lượt từng công ty được chọn: đồng bộ xong công ty này mới sang công ty kế tiếp
@@ -6293,16 +6295,18 @@ async function hlChay(opt){      // opt.cids: chỉ chạy các công ty này (d
     for(let i=0;i<dsC.length&&!hlDung;i++){
       const cid=+dsC[i],ct=hlDs.find(x=>x.id===cid)||{ten:cid};
       const thuGom=[];      // file đơn hàng của MỌI sàn/tài khoản của công ty này -> xuất gộp 1 file
+      let dongBoP=null;
       for(const san of Object.keys(nhom[cid])){
         if(hlDung)break;
         const ten=`${ssEsc(ct.ten)} · ${xhdTenSan(san)}`;
         hien=`${i+1}/${dsC.length} ${ten}: đang mở công ty…`;ve(false);
         try{await selectCompany(cid);await moXuatHdSan(san);await new Promise(z=>setTimeout(z,2000))}catch(e){kq.push(`❌ ${ten}: ${ssEsc(e.message||e)}`);continue}
-        if(dongBo){hien=`${ten}: đồng bộ hoá đơn đầu ra…`;ve(false);try{await xhdDongBoGdt(false,false)}catch(e){}}
+        if(dongBo&&!dongBoP){dongBoP=xhdDongBoGdt(false,false).catch(()=>{})}      // đồng bộ hoá đơn đầu ra CHẠY SONG SONG (không chờ) — mở Chrome lấy đơn ngay, chỉ chờ đồng bộ xong trước khi xuất gộp
         for(const u of nhom[cid][san]){
           if(hlDung)break;
           const r=await xhdChayTatCa(u,thuGom);
           (r&&r.length?r:['⚠️ '+ssEsc(u)+': không chạy được']).forEach(l=>kq.push(`<b>${ten}</b> — ${l}`));ve(false)}}
+      if(dongBoP&&thuGom.length){hien=`${ssEsc(ct.ten)}: chờ đồng bộ hoá đơn đầu ra xong (nếu chưa)…`;ve(false);await dongBoP}
       if(thuGom.length){      // đã thu đủ file của mọi sàn/tài khoản của công ty -> xuất GỘP 1 file import hoá đơn
         hien=`${ssEsc(ct.ten)}: xuất GỘP ${thuGom.length} file đơn hàng vào 1 file import hoá đơn…`;ve(false);
         const tuMin=(ct.san||[]).filter(x=>nhom[cid][x.san]).map(x=>x.tu_goc||x.tu).filter(Boolean).sort()[0]||'';
