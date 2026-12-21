@@ -241,6 +241,7 @@ td.nv-sel{background:#cfe3ff !important;outline:1px solid #4a86d8;outline-offset
         box-shadow:6px 6px 24px rgba(0,0,0,.3);z-index:50;width:max-content">
       <button class="btn" style="width:100%;font-size:14px;padding:10px;background:#0a7d4b;color:#fff;white-space:nowrap" onclick="moDVCBatch();toggleHoTroKeKhai()">📊 Tra cứu tờ khai thuế / tải tờ khai hàng loạt</button>
       <button class="btn" style="width:100%;font-size:14.5px;padding:10px;white-space:nowrap" onclick="openBatchModal();toggleHoTroKeKhai()">🚀 Tra cứu hoá đơn hàng loạt</button>
+      <button class="btn" style="width:100%;font-size:14px;padding:10px;background:#c2410c;color:#fff;white-space:nowrap" onclick="moHangLoatSan();toggleHoTroKeKhai()">🛒 Xuất hoá đơn Sàn TMĐT hàng loạt</button>
       <button class="btn ghost" style="width:100%;font-size:14px;padding:10px;white-space:nowrap" onclick="moNopToKhai();toggleHoTroKeKhai()">📤 Tự động nộp tờ khai (dừng trước khi ký)</button>
       <!-- Đã gỡ: Cấu hình API tra cứu tình trạng MST (XInvoice) -->
     </div>
@@ -5841,13 +5842,13 @@ async function xhdTkSua(u,shop,hoSo){      // nạp tài khoản đã lưu vào 
 async function xhdTkLuu(){const v=id=>(document.getElementById(id)||{}).value||'';
   try{const r=await api(`/api/san-tmdt/${current}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan,user:v('xhdTkUser').trim(),pass:v('xhdTkPass'),ten_shop:v('xhdTkShop').trim(),ho_so:v('xhdTkHoSo')})});toast(`Đã lưu tài khoản sàn (công ty có ${r.so_tai_khoan} tài khoản)`,'ok');xhdTk()}catch(e){toast(e.message,'err')}}
 async function xhdTkXoa(u){if(!confirm(`Xoá tài khoản sàn "${u}" của công ty này?`))return;try{await api(`/api/san-tmdt/${current}/tai-khoan?san=${xhdSan}&user=${encodeURIComponent(u)}`,{method:'DELETE'});xhdTk()}catch(e){toast(e.message,'err')}}
-async function xhdChayTatCa(chiUser){      // lần lượt từng tài khoản: mở trang bằng tài khoản đó -> chờ file đơn hàng mới -> xuất hoá đơn -> tài khoản kế tiếp
-  if(xhdChayLoat){toast('Đang chạy rồi — chờ xong hoặc bấm Dừng','err');return}
+async function xhdChayTatCa(chiUser){      // trả về danh sách dòng kết quả      // lần lượt từng tài khoản: mở trang bằng tài khoản đó -> chờ file đơn hàng mới -> xuất hoá đơn -> tài khoản kế tiếp
+  if(xhdChayLoat){toast('Đang chạy rồi — chờ xong hoặc bấm Dừng','err');return []}
   let ds=[];try{ds=(await api(`/api/san-tmdt/${current}/tai-khoan?san=${xhdSan}`)).ds||[]}catch(e){}
   if(chiUser)ds=ds.filter(x=>x.user===chiUser);
-  if(!ds.length){toast('Chưa lưu tài khoản sàn nào','err');return}
+  if(!ds.length){toast('Chưa lưu tài khoản sàn nào','err');return []}
   xhdChayLoat=true;xhdDungLoat=false;const ketqua=[];
-  const ve=(dong,xong)=>{const bx=document.getElementById('xhdLoatBox');if(bx)bx.innerHTML=`<div style="background:${xong?'#e9f6ee':'#fff8e1'};border:1px solid ${xong?'#9ccc9c':'#ffd54f'};border-radius:8px;padding:6px 10px;font-size:12.5px"><b>${xong?'✅ Đã chạy xong':'⏳ Đang chạy lần lượt các tài khoản…'}</b><br>${ketqua.map(x=>x).join('<br>')}${dong?'<br>'+dong:''}</div>`};
+  const ve=(dong,xong)=>{if(window.xhdLoatHook)window.xhdLoatHook(dong||'');const bx=document.getElementById('xhdLoatBox');if(bx)bx.innerHTML=`<div style="background:${xong?'#e9f6ee':'#fff8e1'};border:1px solid ${xong?'#9ccc9c':'#ffd54f'};border-radius:8px;padding:6px 10px;font-size:12.5px"><b>${xong?'✅ Đã chạy xong':'⏳ Đang chạy lần lượt các tài khoản…'}</b><br>${ketqua.map(x=>x).join('<br>')}${dong?'<br>'+dong:''}</div>`};
   const doc=()=>api(`/api/san-tmdt/${current}/file?san=${xhdSan}`);
   try{
     for(let i=0;i<ds.length&&!xhdDungLoat;i++){
@@ -5865,7 +5866,7 @@ async function xhdChayTatCa(chiUser){      // lần lượt từng tài khoản:
       ketqua.push(xhdLoiXuatCuoi?`❌ ${nhan}: xuất lỗi — ${ssEsc(xhdLoiXuatCuoi)}`:`✅ ${nhan}: đã xuất hoá đơn từ ${ssEsc(moi.ten)}`);
     }
   }catch(e){ketqua.push('❌ Lỗi: '+ssEsc(e.message||e))}
-  xhdChayLoat=false;ve('',true);toast(xhdDungLoat?'Đã dừng chạy lần lượt':'Đã chạy xong các tài khoản','ok');
+  xhdChayLoat=false;ve('',true);toast(xhdDungLoat?'Đã dừng chạy lần lượt':'Đã chạy xong các tài khoản','ok');return ketqua
 }
 async function xhdQuetMisa(){
   try{const r=await api(`/api/san-tmdt/${current}/quet-misa`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san:xhdSan})});
@@ -6044,6 +6045,76 @@ async function xhdXuat(kieu,xuatLai){
     toast(`📤 Đã xuất ${sd||''} đơn → ${ten}${dk?' (đã lưu ra Desktop)':''}`,'ok');xhdSo();
     const k=document.getElementById('xhdKq');if(k)k.insertAdjacentHTML('afterbegin',`<div style="background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:8px 10px;margin-bottom:6px">✅ <b>Đã xuất file import hoá đơn điện tử MISA</b> (${sd||'?'} hoá đơn) — lưu ra Desktop: <b>${ssEsc(dd||ten)}</b></div>`);
   }catch(e){xongTT();xhdLoiXuatCuoi=e.message;toast('Lỗi xuất file: '+e.message,'err');const k=document.getElementById('xhdKq');if(k)k.insertAdjacentHTML('afterbegin',`<div style="background:#fdecec;border:1px solid #e57373;border-radius:8px;padding:8px 10px;margin-bottom:6px">❌ <b>Xuất file thất bại:</b> ${ssEsc(e.message)}</div>`)}
+}
+
+/* ----- XUẤT HOÁ ĐƠN SÀN TMĐT HÀNG LOẠT: dùng chung dữ liệu với màn "Hỗ trợ xuất hoá đơn" của từng công ty (tài khoản + hồ sơ Chrome, ngày bắt đầu, thuế suất) ----- */
+let hlDs=[],hlHs=[],hlDangChay=false,hlDung=false;
+function hlTc(cid){try{return JSON.parse(localStorage.getItem('xhdTc_'+cid)||'{}')}catch(e){return {}}}
+function hlTcLuu(cid){const g=id=>document.getElementById(id+cid);
+  const qt=(g('hlQt_')||{}).value||'';
+  const quy=qt.split('\n').map(l=>{const m=l.match(/^(.+?)\s*(?:=|:|->|→)\s*(KCT|KKKNT|[0-9]+(?:[.,][0-9]+)?)\s*%?\s*$/i);return m?{khoa:m[1].trim(),thue:m[2].trim()}:null}).filter(Boolean);
+  try{localStorage.setItem('xhdTc_'+cid,JSON.stringify(Object.assign(hlTc(cid),{thue_suat:((g('hlThue_')||{}).value||'').trim()||'5',ngay_hd:'',dvt:'Cái',gom_vat:!!(g('hlGom_')||{}).checked,quy_tac_text:qt,quy_tac_thue:quy})))}catch(e){}}
+async function hlLuuTu(cid,san,v){if(!v)return;try{await api(`/api/san-tmdt/${cid}/khoang`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,tu:v})});toast('Đã lưu ngày bắt đầu','ok')}catch(e){toast(e.message,'err')}}
+async function hlLuuHoSo(cid,san,user,shop,hs){try{await api(`/api/san-tmdt/${cid}/tai-khoan`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({san,user,pass:'',ten_shop:shop,ho_so:hs})});toast('Đã lưu hồ sơ Chrome cho '+user,'ok')}catch(e){toast(e.message,'err');moHangLoatSan()}}
+function hlDong(){const o=document.getElementById('hlOv');if(o)o.remove()}
+async function moHangLoatSan(){
+  hlDong();
+  try{hlDs=(await api('/api/san-tmdt/hang-loat')).cong_ty||[]}catch(e){toast(e.message,'err');return}
+  try{hlHs=(await api('/api/san-tmdt/chrome-ho-so')).ho_so||[]}catch(e){hlHs=[]}
+  const o=document.createElement('div');o.id='hlOv';o.style.cssText='position:fixed;inset:0;z-index:70;background:#f4f4f0;overflow:auto;padding:16px 22px';
+  const tenHs=t=>{const h=hlHs.find(x=>x.thu_muc===t);return h?h.ten+(h.email?' — '+h.email:''):t};
+  const the=hlDs.map(c=>{const tc=hlTc(c.id);
+    const sans=c.san.map(sn=>`<div style="margin-top:6px;border-top:1px dashed #ddd;padding-top:6px"><b>${ssEsc(sn.ten_san)}</b>
+      <label style="font-size:12px;margin-left:10px">Ngày BẮT ĐẦU xuất hoá đơn <input type="date" value="${ssEsc(sn.tu_goc||sn.tu||'')}" onchange="hlLuuTu(${c.id},'${sn.san}',this.value)" style="padding:3px 6px;border:1px solid var(--line);border-radius:6px"></label>
+      ${sn.tai_khoan.map(t=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 0 12px"><label style="display:flex;gap:5px;align-items:center"><input type="checkbox" class="hlTk" checked data-c="${c.id}" data-s="${sn.san}" data-u="${ssEsc(t.user)}"> <b>${ssEsc(t.user)}</b>${t.ten_shop?' <span class="hint" style="margin:0">(shop '+ssEsc(t.ten_shop)+')</span>':''}</label>
+        <span style="font-size:12px">Chrome riêng:</span><select onchange="hlLuuHoSo(${c.id},'${sn.san}',this.dataset.u,this.dataset.s,this.value)" data-u="${ssEsc(t.user)}" data-s="${ssEsc(t.ten_shop||'')}" style="padding:3px 6px;border:1px solid var(--line);border-radius:6px;max-width:260px"><option value="">(không — dùng mật khẩu đã lưu)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===t.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}${t.ho_so&&!hlHs.some(h=>h.thu_muc===t.ho_so)?`<option value="${ssEsc(t.ho_so)}" selected>${ssEsc(tenHs(t.ho_so))}</option>`:''}</select></div>`).join('')}</div>`).join('');
+    return `<div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)"> ${ssEsc(c.ten)}</label><span class="hint" style="margin:0">MST ${ssEsc(c.mst)}</span>
+        <button class="btn sm ghost" style="margin:0" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-top:6px">
+        <label style="font-size:12px;display:flex;flex-direction:column;gap:2px">Thuế suất GTGT (%, hoặc KCT)<input id="hlThue_${c.id}" value="${ssEsc(tc.thue_suat||'5')}" oninput="hlTcLuu(${c.id})" style="padding:5px;border:1px solid var(--line);border-radius:6px;width:100px"></label>
+        <label style="display:flex;gap:5px;align-items:center;font-size:12.5px;margin-top:18px"><input type="checkbox" id="hlGom_${c.id}" ${tc.gom_vat===false?'':'checked'} onchange="hlTcLuu(${c.id})"> Giá trên sàn đã gồm VAT</label>
+        <label style="font-size:12px;display:flex;flex-direction:column;gap:2px">Thuế suất RIÊNG theo mặt hàng (mỗi dòng: từ khoá/SKU = thuế suất)<textarea id="hlQt_${c.id}" rows="3" oninput="hlTcLuu(${c.id})" placeholder="sách = 5&#10;SKU-A01 = 0&#10;nước mắm = KCT" style="padding:5px;border:1px solid var(--line);border-radius:6px;width:360px;max-width:100%;font-family:inherit">${ssEsc(tc.quy_tac_text||'')}</textarea></label></div>
+      ${sans}</div>`}).join('');
+  o.innerHTML=`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">🛒 Xuất hoá đơn Sàn TMĐT hàng loạt</h2><button class="btn ghost" style="margin-left:auto" onclick="hlDong()">✖ Đóng</button></div>
+    <div class="hint" style="margin-bottom:8px">Các công ty đã lưu tài khoản sàn (thiết lập ở màn "Hỗ trợ xuất hoá đơn" của từng công ty — mọi thay đổi ở đây đồng bộ với màn đó). Bấm Chạy: phần mềm lần lượt từng công ty, từng tài khoản: mở Chrome riêng → lấy file đơn hàng → xuất file import hoá đơn MISA và lưu ra Desktop. Sàn hỏi OTP/captcha thì nhập tay.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:#f4f4f0;padding:6px 0;z-index:2">
+      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
+      <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" id="hlDongBoTruoc" checked> Đồng bộ hoá đơn đầu ra trước khi xuất</label>
+      <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" onchange="document.querySelectorAll('.hlCt,.hlTk').forEach(x=>x.checked=this.checked)" checked> Chọn tất cả</label></div>
+    <div id="hlTt" style="margin-bottom:10px;font-size:13px"></div>
+    ${the||'<p>Chưa có công ty nào lưu tài khoản sàn. Vào "Hỗ trợ xuất hoá đơn" của công ty, mục "Tài khoản sàn của công ty này" để lưu.</p>'}`;
+  document.body.appendChild(o);
+}
+function hlDungChay(){hlDung=true;xhdDungLoat=true;toast('Sẽ dừng sau bước hiện tại','ok')}
+async function hlDongBo(cid,san){
+  if(hlDangChay||xhdChayLoat){toast('Đang chạy — chờ xong','err');return}
+  try{await selectCompany(cid);await moXuatHdSan(san);await new Promise(z=>setTimeout(z,1500));toast('Đang đồng bộ hoá đơn đầu ra…','ok');await xhdDongBoGdt(true,false);toast('Đã đồng bộ hoá đơn đầu ra','ok')}catch(e){toast(e.message,'err')}
+}
+async function hlChay(){
+  if(hlDangChay||xhdChayLoat){toast('Đang chạy rồi','err');return}
+  const nhom={};document.querySelectorAll('.hlTk:checked').forEach(x=>{const c=x.dataset.c,sn=x.dataset.s;((nhom[c]=nhom[c]||{})[sn]=nhom[c][sn]||[]).push(x.dataset.u)});
+  const dsC=Object.keys(nhom);if(!dsC.length){toast('Chưa chọn tài khoản nào','err');return}
+  const dongBo=!!(document.getElementById('hlDongBoTruoc')||{}).checked;
+  hlDangChay=true;hlDung=false;xhdDungLoat=false;
+  const tt=document.getElementById('hlTt'),kq=[];let hien='';
+  const ve=(xong)=>{if(tt)tt.innerHTML=`<div style="background:${xong?'#e9f6ee':'#fff8e1'};border:1px solid ${xong?'#9ccc9c':'#ffd54f'};border-radius:8px;padding:8px 12px"><b>${xong?'✅ Đã chạy xong hàng loạt':'⏳ Đang chạy hàng loạt…'}</b><br>${kq.join('<br>')}${hien&&!xong?'<br>⏳ '+hien:''}</div>`};
+  window.xhdLoatHook=t=>{hien=t;ve(false)};
+  try{
+    for(let i=0;i<dsC.length&&!hlDung;i++){
+      const cid=+dsC[i],ct=hlDs.find(x=>x.id===cid)||{ten:cid};
+      for(const san of Object.keys(nhom[cid])){
+        if(hlDung)break;
+        const ten=`${ssEsc(ct.ten)} · ${xhdTenSan(san)}`;
+        hien=`${i+1}/${dsC.length} ${ten}: đang mở công ty…`;ve(false);
+        try{await selectCompany(cid);await moXuatHdSan(san);await new Promise(z=>setTimeout(z,2000))}catch(e){kq.push(`❌ ${ten}: ${ssEsc(e.message||e)}`);continue}
+        if(dongBo){hien=`${ten}: đồng bộ hoá đơn đầu ra…`;ve(false);try{await xhdDongBoGdt(false,false)}catch(e){}}
+        for(const u of nhom[cid][san]){
+          if(hlDung)break;
+          const r=await xhdChayTatCa(u);
+          (r&&r.length?r:['⚠️ '+ssEsc(u)+': không chạy được']).forEach(l=>kq.push(`<b>${ten}</b> — ${l}`));ve(false)}}}
+  }catch(e){kq.push('❌ Lỗi: '+ssEsc(e.message||e))}
+  hlDangChay=false;window.xhdLoatHook=null;hien='';ve(true);toast(hlDung?'Đã dừng chạy hàng loạt':'Đã chạy xong hàng loạt','ok');
 }
 /* ----- BẢNG LƯƠNG - BHXH: DANH SÁCH NHÂN VIÊN ----- */
 const NV_HEADERS=['STT','Mã NV','Họ và tên','Ngày sinh','Địa chỉ hiện đang cư trú','CCCD',

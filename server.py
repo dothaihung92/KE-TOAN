@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.601"
+APP_BUILD = "2026-12-21.602"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50615,6 +50615,31 @@ def _san_tk_ghi(cid, san, ds):
         toan.pop(san, None)
     with open(_san_tk_duong_dan(cid), "w", encoding="utf-8") as f:
         json.dump(toan, f, ensure_ascii=False)
+
+
+@app.get("/api/san-tmdt/hang-loat")
+def san_hang_loat_ds():
+    """Xuất hoá đơn sàn TMĐT HÀNG LOẠT: các công ty đã lưu tài khoản sàn (kèm hồ sơ Chrome riêng + ngày bắt đầu đã nhớ của từng sàn). Dữ liệu cùng nguồn với màn Hỗ trợ xuất hoá đơn của từng công ty."""
+    m = _san_mod()
+    conn = db()
+    rows = conn.execute("SELECT id, ten, mst FROM companies ORDER BY ten").fetchall()
+    conn.close()
+    out = []
+    for r in rows:
+        sans = []
+        for san in m.SAN:
+            ds = [t for t in _san_tk_ds(r["id"], san) if t.get("pass") or t.get("ho_so")]
+            if not ds:
+                continue
+            try:
+                kh = san_khoang(r["id"], san)
+            except Exception:
+                kh = {}
+            sans.append({"san": san, "ten_san": m.SAN[san].get("ten", san), "tu_goc": kh.get("tu_goc", ""), "tu": kh.get("tu", ""), "den": kh.get("den", ""),
+                         "tai_khoan": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", ""), "ho_so": x.get("ho_so", ""), "co_mat_khau": bool(x.get("pass"))} for x in ds]})
+        if sans:
+            out.append({"id": r["id"], "ten": r["ten"], "mst": r["mst"], "san": sans})
+    return {"cong_ty": out}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan")
