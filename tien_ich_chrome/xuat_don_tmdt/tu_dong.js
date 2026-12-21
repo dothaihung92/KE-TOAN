@@ -7,6 +7,13 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
 (async()=>{let c='';try{c=sessionStorage.getItem('ketoanXuat')||'';sessionStorage.removeItem('ketoanXuat')}catch(e){}
  const misa=/meinvoice\.vn$/.test(location.host),host=location.host;
  const sl=ms=>new Promise(r=>setTimeout(r,ms));
+ const vet=t=>{try{const a=JSON.parse(sessionStorage.getItem('ketoanVet')||'[]');a.push(new Date().toLocaleTimeString()+' '+location.pathname+' | '+t);sessionStorage.setItem('ketoanVet',JSON.stringify(a.slice(-40)))}catch(e){}};      // vết các bước tiện ích đã làm (để biết vì sao bị đưa về trang đăng nhập)
+ vet('mở trang; lệnh='+(c?(/ketoan-xuat/.test(c)?'xuất đơn':'khác')+(/[&]kt=/.test(c)?'+mã tài khoản':''):'không có'));
+ if(host==='sellercenter.lazada.vn'&&/login|register/i.test(location.pathname)){      // đang ở trang đăng nhập Lazada: hiện + chép vết để chẩn đoán
+   let v='';try{v=(JSON.parse(sessionStorage.getItem('ketoanVet')||'[]')).join('\n')}catch(e){}
+   v='Tiện ích '+(chrome.runtime.getManifest().version)+' — trang '+location.href+'\nCookie hiện thấy: '+(document.cookie?'có ('+document.cookie.split(';').length+')':'không')+'\n'+v;
+   try{const t=document.createElement('textarea');t.value=v;t.style.cssText='position:fixed;left:-9999px';document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}catch(e){}
+   __ketoanBao('Lazada đưa về trang đăng nhập. Đã COPY vết chẩn đoán — dán (Ctrl+V) cho người hỗ trợ.','#b00020')}
  const ORDER={'banhang.shopee.vn':'https://banhang.shopee.vn/portal/sale/order','seller-vn.tiktok.com':'https://seller-vn.tiktok.com/order?selected_sort=6&tab=all','sellercenter.lazada.vn':'https://sellercenter.lazada.vn/apps/order/list'};
  const hien=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
  const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(hien);
@@ -15,6 +22,7 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
  const DANG_NHAP={'sellercenter.lazada.vn':'https://sellercenter.lazada.vn/apps/seller/login?login=1&redirect_url=https%3A%2F%2Fsellercenter.lazada.vn%2Fapps%2Forder%2Flist','seller-vn.tiktok.com':'https://seller-vn.tiktok.com/account/login'};
  const dangXuat=async(c,lan,user)=>{      // xoá cookie sàn + dữ liệu đăng nhập lưu trên trang, rồi mở trang đăng nhập
    __ketoanBao('Chrome đang mở tài khoản khác — đang đăng xuất để đăng nhập '+user+'…','#1565c0');
+   vet('ĐĂNG XUẤT (xoá cookie) — tài khoản '+user+', lần '+lan);
    const kq=await gui({loai:'dang-xuat',host});
    try{localStorage.clear()}catch(e){}try{sessionStorage.clear()}catch(e){}await luuCho({c,han:Date.now()+900000,dx:lan,user,vedn:0});
    if(kq.loi_nen||!kq.n){__ketoanBao('Tiện ích chưa xoá được cookie đăng nhập ('+(kq.loi_nen?'phần nền không trả lời':'0 cookie')+') — vào chrome://extensions bấm 🔄 tải lại tiện ích rồi bấm Mở trang lại; hoặc tự đăng xuất rồi đăng nhập '+user+'.','#b00020');return}
@@ -85,6 +93,7 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
       for(let i=0;i<12;i++){if(i%4===0)__ketoanBao('đang kiểm tra tài khoản đang mở trên Chrome…');      // chờ trang tải xong phần đầu trang (tên shop) — dò 4 lần/giây, thấy tên shop là đi tiếp ngay
         if(oMk()||(document.body.innerText||'').toLowerCase().includes(can)||(i>=3&&(document.body.innerText||'').length>3000))break;await sl(250)}
       // Lazada không hiện SĐT/email tài khoản trên trang -> nếu chưa nhập "Tên shop hiển thị" thì không so được: đã đăng nhập rồi thì dùng luôn, KHÔNG đăng xuất
+      vet('kiểm tra tài khoản: user='+r.user+' ten_shop='+(r.ten_shop||'')+' oMatKhau='+!!oMk());
       const khongSo=host==='sellercenter.lazada.vn'&&!oMk()&&!/login|register/i.test(location.pathname);      // Lazada: đã vào được trang đơn hàng (không phải trang đăng nhập) thì LUÔN dùng tiện, không đăng xuất
       if(!khongSo&&(oMk()||!(document.body.innerText||'').toLowerCase().includes(can))){await dangXuat(c,1,r.user);return}
       gui({loai:'xoa-tk'})}}
