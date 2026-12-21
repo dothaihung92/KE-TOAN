@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.622"
+APP_BUILD = "2026-12-21.623"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN

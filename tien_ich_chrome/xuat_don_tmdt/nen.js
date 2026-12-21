@@ -29,6 +29,13 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},20000));
       for(const ty of ['mouseMoved','mousePressed','mouseReleased'])await chrome.debugger.sendCommand(t,'Input.dispatchMouseEvent',{type:ty,x:m.x,y:m.y,button:'left',buttons:ty==='mousePressed'?1:0,clickCount:ty==='mouseMoved'?0:1});
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
+    if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo
+      const t={tabId:s.tab.id};
+      if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
+      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},20000));
+      const k=m.key||'Escape',ma={Escape:27,Enter:13}[k]||0;
+      for(const ty of ['rawKeyDown','keyUp'])await chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:ty,key:k,code:k,windowsVirtualKeyCode:ma,nativeVirtualKeyCode:ma});
+      await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
     if(m.loai==='cho-tai'){await chrome.storage.session.set({cho_tai:{san:m.san,tabId:s.tab&&s.tab.id,han:Date.now()+(+m.ms||180000)}});await chrome.storage.session.remove('kq_tai_'+m.san);tl({});return}
     if(m.loai==='kq-tai'){tl((await chrome.storage.session.get('kq_tai_'+m.san))['kq_tai_'+m.san]||{});return}
     if(m.loai==='luu-cong'){await chrome.storage.local.set({cong:+m.p||8686});tl({});return}

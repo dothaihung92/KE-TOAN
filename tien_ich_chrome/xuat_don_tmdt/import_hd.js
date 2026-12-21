@@ -80,7 +80,15 @@
    if(!tt){const tho=quet(document,[],0);const moTa=tho.map(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e);return e.tagName.toLowerCase()+'.'+(e.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.')+' '+Math.round(r.width)+'x'+Math.round(r.height)+' display='+cs.display+' vis='+cs.visibility+' cha='+(e.parentElement?e.parentElement.tagName.toLowerCase()+'.'+(e.parentElement.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.'):'')}).join('\n');
      const coChu=(document.body.innerText||'').includes('Tiếp tục nhập khẩu'),soDlg=document.querySelectorAll('[role=dialog],[class*=dialog],[class*=popup],[class*=modal]').length,soIf=document.querySelectorAll('iframe').length;
      sao('Không thấy hộp thông báo điều chỉnh (tiện ích '+chrome.runtime.getManifest().version+'):\nchữ trên trang có "Tiếp tục nhập khẩu": '+coChu+' | số phần tử chứa đúng chữ: '+tho.length+' | hộp thoại: '+soDlg+' | iframe: '+soIf+'\n'+moTa+'\n---\n'+(document.body.innerText||'').slice(0,1500)+'\n'+nutHien());}
-   if(tt){bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
+   // cách 1 (theo yêu cầu): nhấn Esc để đóng hộp thông báo, giữ trạng thái "Hóa đơn điều chỉnh"
+   if(conHop()){bao('nhấn Esc để đóng hộp thông báo…');
+     const esc=t=>{for(const ty of ['keydown','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}))}catch(_){}};
+     esc(document.activeElement||document.body);esc(document);await sl(1200);
+     if(conHop()){await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:'Escape'},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(1500)}
+     if(!conHop()){bao('đã đóng hộp thông báo bằng Esc');tt=null;
+       let o=null;for(let p=radio,k=0;p&&k<4&&!o;p=p.parentElement,k++)o=p.querySelector&&p.querySelector('input[type=radio]');      // Esc có làm MISA quay về "Hóa đơn mới" không?
+       if(o&&!o.checked){await ketThuc(false,'Nhấn Esc làm MISA bỏ chọn "Hóa đơn điều chỉnh" — không nhập khẩu tiếp để tránh nhập file điều chỉnh thành hoá đơn mới. Hãy chọn lại và bấm tay "Tiếp tục nhập khẩu".');return}}}
+   if(tt&&conHop()){bao('bấm "Tiếp tục nhập khẩu" ('+tt.tagName.toLowerCase()+')…');await bam(tt);
      for(let l=0;l<3&&nutTiepTuc();l++){bao('hộp thông báo vẫn còn — bấm lại bằng chuột thật…');await thatBam(nutTiepTuc());await sl(2000)}}
    if(conHop()){if(tt)sao('Đã bấm nhưng hộp "Tiếp tục nhập khẩu" vẫn còn (tiện ích '+chrome.runtime.getManifest().version+'):\n'+(tt.outerHTML||'').slice(0,600)+'\n---\n'+(tt.closest('[class*=dialog],[class*=popup],[class*=modal],[role=dialog]')||tt.parentElement||tt).outerHTML.slice(0,3000));
      if(!(await choTay())){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận sau 5 phút — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}}
