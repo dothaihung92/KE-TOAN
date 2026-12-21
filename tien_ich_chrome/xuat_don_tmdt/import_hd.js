@@ -75,18 +75,23 @@
    ok2=await doi(buoc2,20000)}
  if(!ok2){sao('Sau khi chọn tệp, MISA không cho bấm Tiếp theo:\n'+(document.body.innerText||'').slice(0,800)+'\n'+nutHien());await ketThuc(false,'Đã đưa tệp vào nhưng nút "Tiếp theo" chưa sáng (MISA chưa nhận tệp hoặc chưa chọn mẫu). Đã COPY cấu trúc trang — dán (Ctrl+V) cho người hỗ trợ.');return}
  // 4) Tiếp theo -> Tiếp theo -> Nhập khẩu
+ const thatBam=e=>new Promise(r=>{try{e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const bam=async(n)=>{      // bấm giả lập; trang không đổi sau 2,5 giây (MISA bỏ qua sự kiện giả) -> bấm bằng chuột THẬT (Chrome debugger)
+   const t0=(document.body.innerText||'');kich(n);await sl(2500);
+   if((document.body.innerText||'')===t0&&n.isConnected){bao('bấm lại bằng chuột thật…');await thatBam(n);await sl(2500)}};
+ await sl(2500);      // chờ MISA đọc xong tệp (Chọn Sheet / dòng tiêu đề) rồi mới bấm
  let da=0;
  for(let lan=0;lan<4;lan++){
    const nk=timNut(/^Nhập khẩu$/,true);if(nk&&da>=1)break;
    const n=await doi(()=>timNut(/^Tiếp theo$/,true)||(da>=1&&timNut(/^Nhập khẩu$/,true)),60000);
    if(!n)break;
    if(/^Nhập khẩu$/.test(chu(n)))break;
-   bao('bấm Tiếp theo ('+(da+1)+')…');kich(n);da++;await sl(2500);
+   bao('bấm Tiếp theo ('+(da+1)+')…');await bam(n);da++;
    if(da>=2)break}
  const nhapKhau=await doi(()=>timNut(/^Nhập khẩu$/,true),90000);
  if(!nhapKhau){const kho=timNut(/^Nhập khẩu$/,false);sao('Không bấm được Nhập khẩu:\n'+(document.body.innerText||'').slice(0,1200)+'\n'+nutHien());await ketThuc(false,kho?'Nút "Nhập khẩu" đang bị KHOÁ — xem trước dữ liệu MISA có dòng lỗi/không hợp lệ không. Đã COPY nội dung trang.':'Không thấy nút "Nhập khẩu" sau 2 lần Tiếp theo. Đã COPY nội dung trang.');return}
  const truoc=(document.body.innerText||'').length;
- bao('bấm Nhập khẩu…');kich(nhapKhau);
+ bao('bấm Nhập khẩu…');await bam(nhapKhau);
  // 5) hộp xác nhận (nếu có) + kết quả
  let kq='',gioi=Date.now();
  while(Date.now()-gioi<120000){
