@@ -6074,7 +6074,7 @@ async function moHangLoatSan(){
     return `<div style="background:#fff;border:2px solid #c9c9bd;border-radius:12px;margin-bottom:18px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#1f3d33;color:#fff;padding:7px 12px"><span style="background:#e8b04b;color:#1f3d33;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${ci+1}</span>
         <label style="display:flex;gap:6px;align-items:center;font-weight:700;font-size:14.5px"><input type="checkbox" class="hlCt" checked data-c="${c.id}" onchange="document.querySelectorAll('.hlTk[data-c=&quot;${c.id}&quot;]').forEach(x=>x.checked=this.checked)">${ssEsc(c.ten)}</label><span style="opacity:.8;font-size:12px">MST ${ssEsc(c.mst)}</span>
-        <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button></div>
+        <button class="btn sm" style="margin:0 0 0 auto;padding:3px 10px;font-size:12px;background:#fff;color:#1f3d33" onclick="hlDongBo(${c.id},'${c.san[0].san}')">🔄 Đồng bộ hoá đơn đầu ra</button><span id="hlSt_${c.id}" style="flex-basis:100%;font-size:12px"></span></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:6px 12px;background:#f7f7f2;font-size:12.5px">
         <label>Thuế suất GTGT <input id="hlThue_${c.id}" value="${ssEsc(tc.thue_suat||'5')}" oninput="hlTcLuu(${c.id})" style="${inp};width:55px" title="% hoặc KCT"> %</label>
         <label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="hlGom_${c.id}" ${tc.gom_vat===false?'':'checked'} onchange="hlTcLuu(${c.id})">Giá đã gồm VAT</label>
@@ -6083,7 +6083,7 @@ async function moHangLoatSan(){
   o.innerHTML=`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">🛒 Xuất hoá đơn Sàn TMĐT hàng loạt</h2><button class="btn ghost" style="margin-left:auto" onclick="hlDong()">✖ Đóng</button></div>
     <div class="hint" style="margin-bottom:8px">Các công ty đã lưu tài khoản sàn (thiết lập ở màn "Hỗ trợ xuất hoá đơn" của từng công ty — mọi thay đổi ở đây đồng bộ với màn đó). Bấm Chạy: phần mềm lần lượt từng công ty, từng tài khoản: mở Chrome riêng → lấy file đơn hàng → xuất file import hoá đơn MISA và lưu ra Desktop. Sàn hỏi OTP/captcha thì nhập tay.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:#f4f4f0;padding:6px 0;z-index:2">
-      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
+      <button class="btn" id="hlNutChay" style="background:#c2410c" onclick="hlChay()">▶ Chạy hàng loạt</button><button class="btn" style="background:#1f6b4a" onclick="hlDongBoLoat()">🔄 Đồng bộ hàng loạt</button><button class="btn ghost" onclick="hlDungChay()">⏹ Dừng</button>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" id="hlDongBoTruoc" checked> Đồng bộ hoá đơn đầu ra trước khi xuất</label>
       <label style="font-size:13px;display:flex;gap:5px;align-items:center"><input type="checkbox" onchange="document.querySelectorAll('.hlCt,.hlTk').forEach(x=>x.checked=this.checked)" checked> Chọn tất cả</label></div>
     <div id="hlTt" style="margin-bottom:10px;font-size:13px"></div>
@@ -6091,9 +6091,30 @@ async function moHangLoatSan(){
   document.body.appendChild(o);
 }
 function hlDungChay(){hlDung=true;xhdDungLoat=true;toast('Sẽ dừng sau bước hiện tại','ok')}
+async function hlDongBo1(cid,san){      // đồng bộ 1 công ty: hiện tiến trình ngay trên thẻ công ty; trả về true nếu xong
+  const st=document.getElementById('hlSt_'+cid),ve=(t,m)=>{if(st)st.innerHTML=`<span style="color:${m||'#ffe08a'}">${t}</span>`};
+  let ok=false,iv=null;
+  try{ve('⏳ Đang mở công ty…');await selectCompany(cid);await moXuatHdSan(san);await new Promise(z=>setTimeout(z,1500));
+    xhdGdtTxt='';iv=setInterval(()=>{if(xhdGdtTxt)ve('⏳ '+ssEsc(xhdGdtTxt))},1000);
+    ve('⏳ Đang đồng bộ hoá đơn đầu ra…');ok=await xhdDongBoGdt(true,false)}
+  catch(e){ok=false;ve('❌ Lỗi: '+ssEsc(e.message||e),'#ffb3b3')}
+  if(iv)clearInterval(iv);
+  if(ok)ve('✅ Đã đồng bộ xong lúc '+new Date().toLocaleTimeString('vi-VN'),'#9be29b');else if(st&&!/Lỗi/.test(st.textContent))ve('⚠️ '+ssEsc(xhdGdtTxt||'Chưa đồng bộ được'),'#ffb3b3');
+  return ok}
 async function hlDongBo(cid,san){
   if(hlDangChay||xhdChayLoat){toast('Đang chạy — chờ xong','err');return}
-  try{await selectCompany(cid);await moXuatHdSan(san);await new Promise(z=>setTimeout(z,1500));toast('Đang đồng bộ hoá đơn đầu ra…','ok');await xhdDongBoGdt(true,false);toast('Đã đồng bộ hoá đơn đầu ra','ok')}catch(e){toast(e.message,'err')}
+  hlDangChay=true;try{await hlDongBo1(cid,san)}finally{hlDangChay=false}
+}
+async function hlDongBoLoat(){      // lần lượt từng công ty được chọn: đồng bộ xong công ty này mới sang công ty kế tiếp
+  if(hlDangChay||xhdChayLoat){toast('Đang chạy — chờ xong','err');return}
+  const ds=hlDs.filter(c=>(document.querySelector('.hlCt[data-c="'+c.id+'"]')||{}).checked);
+  if(!ds.length){toast('Chưa chọn công ty nào','err');return}
+  hlDangChay=true;hlDung=false;const tt=document.getElementById('hlTt'),kq=[];
+  const ve=(x,dong)=>{if(tt)tt.innerHTML=`<div style="background:${x?'#e9f6ee':'#fff8e1'};border:1px solid ${x?'#9ccc9c':'#ffd54f'};border-radius:8px;padding:8px 12px"><b>${x?'✅ ĐÃ ĐỒNG BỘ XONG '+kq.filter(l=>l.startsWith('✅')).length+'/'+ds.length+' công ty':'⏳ Đang đồng bộ hoá đơn đầu ra hàng loạt…'}</b><br>${kq.join('<br>')}${dong&&!x?'<br>⏳ '+dong:''}</div>`};
+  ds.forEach(c=>{const st=document.getElementById('hlSt_'+c.id);if(st)st.innerHTML='<span style="color:#ccc">chờ đến lượt…</span>'});
+  for(let i=0;i<ds.length&&!hlDung;i++){const c=ds[i];ve(false,`${i+1}/${ds.length} ${ssEsc(c.ten)}`);
+    const ok=await hlDongBo1(c.id,c.san[0].san);kq.push(`${ok?'✅':'❌'} ${ssEsc(c.ten)}: ${ok?'đã đồng bộ xong':'chưa đồng bộ được (xem dòng trạng thái ở thẻ công ty)'}`);ve(false,'')}
+  hlDangChay=false;ve(true);toast(hlDung?'Đã dừng đồng bộ':'Đã đồng bộ xong các công ty đã chọn','ok');
 }
 async function hlChay(){
   if(hlDangChay||xhdChayLoat){toast('Đang chạy rồi','err');return}
