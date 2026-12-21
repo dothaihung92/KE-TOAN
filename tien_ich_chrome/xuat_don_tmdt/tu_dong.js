@@ -85,7 +85,7 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
       for(let i=0;i<12;i++){if(i%4===0)__ketoanBao('đang kiểm tra tài khoản đang mở trên Chrome…');      // chờ trang tải xong phần đầu trang (tên shop) — dò 4 lần/giây, thấy tên shop là đi tiếp ngay
         if(oMk()||(document.body.innerText||'').toLowerCase().includes(can)||(i>=3&&(document.body.innerText||'').length>3000))break;await sl(250)}
       // Lazada không hiện SĐT/email tài khoản trên trang -> nếu chưa nhập "Tên shop hiển thị" thì không so được: đã đăng nhập rồi thì dùng luôn, KHÔNG đăng xuất
-      const khongSo=host==='sellercenter.lazada.vn'&&!r.ten_shop&&!oMk()&&!/login|register/i.test(location.pathname);
+      const khongSo=host==='sellercenter.lazada.vn'&&!oMk()&&!/login|register/i.test(location.pathname);      // Lazada: đã vào được trang đơn hàng (không phải trang đăng nhập) thì LUÔN dùng tiện, không đăng xuất
       if(!khongSo&&(oMk()||!(document.body.innerText||'').toLowerCase().includes(can))){await dangXuat(c,1,r.user);return}
       gui({loai:'xoa-tk'})}}
  }
