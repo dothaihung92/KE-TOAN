@@ -32,7 +32,28 @@
  const ketThuc=async(ok,msg,mau)=>{bao(msg,mau||(ok?'#2e7d32':'#b00020'));if(job)await gui({loai:'ih-bao',ma:job.ma,ok,msg,p:job.p});await gui({loai:'ih-xoa'})};
  if(job){window.__ihMa=job.ma;window.__ihP=job.p;bao('đã nhận việc import file '+job.ten+' (tiện ích '+chrome.runtime.getManifest().version+')')}
  if(loiLay||!job){bao(loiLay||'Không có việc import đang chờ — bấm Import trong phần mềm kế toán.','#b00020');return}
+ // giám sát kết quả nhập khẩu: dùng cho cả lần bấm Nhập khẩu vừa rồi lẫn khi trang bị MISA tải lại/chuyển đi giữa chừng
+ const giamSat=async()=>{
+ let kq='',gioi=Date.now(),thayTT=false,luTT=Date.now();
+ const dangNhap=()=>/Đang thực hiện nhập khẩu/i.test(vanBan().normalize('NFC'));
+ const vungKq=()=>{const d=[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal],[class*=toast],[class*=notif]')].filter(vis).map(e=>(e.innerText||'')).join('\n');return (d.trim()?d:vanBan()).normalize('NFC')};
+ while(Date.now()-gioi<40*60000&&!window.__ihDung){
+   await sl(2000);
+   if(dangNhap()){thayTT=true;luTT=Date.now();bao('MISA đang nhập khẩu hoá đơn (dữ liệu nhiều có thể mất vài phút) — đã chờ '+Math.round((Date.now()-gioi)/1000)+' giây…');continue}
+   const xn=!thayTT&&[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal]')].filter(vis).map(d=>timNut.call(null,/^(Đồng ý|Đồng ý nhập khẩu|Có|Xác nhận|Tiếp tục)$/,true)).filter(Boolean)[0];
+   if(xn){kich(xn);bao('xác nhận nhập khẩu…');await sl(1500);continue}
+   const m=vungKq().match(/[^\n]*(nhập khẩu thành công|thành công|không hợp lệ|thất bại|không thành công|lỗi)[^\n]*/i);
+   if(m&&(thayTT||Date.now()-gioi>8000)){kq=m[0].trim();break}
+   if(thayTT&&Date.now()-luTT>25000)break}      // hộp tiến trình đã tắt >25 giây mà không thấy thông báo -> dừng chờ
+ const ton=vungKq().split('\n').filter(l=>/(hợp lệ|thành công|thất bại|lỗi|không)/i.test(l)).slice(0,6).join(' | ').slice(0,500);
+ const thanhCong=/thành công/i.test(kq)&&!/không hợp lệ|thất bại|không thành công/i.test(kq);
+ await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'MISA không hiện thông báo kết quả, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
+ };
  const dich=new URL(job.target).pathname;
+ // đã bấm Nhập khẩu ở lần tải trang trước (MISA có thể TẢI LẠI / CHUYỂN về danh sách hoá đơn sau khi nhập) -> không chạy lại từ đầu
+ if(job.daBam){
+   if(!location.pathname.startsWith(dich)){await ketThuc(true,'MISA đã chuyển về danh sách hoá đơn sau khi bấm Nhập khẩu — coi là đã nhập xong (hãy kiểm tra lại số hoá đơn trong MISA).','#2e7d32');return}
+   bao('trang MISA tải lại sau khi bấm Nhập khẩu — tiếp tục theo dõi kết quả…');await giamSat();return}
  // 2) chờ tới trang nhập khẩu (đăng nhập nếu cần)
  let t0=Date.now(),lanDi=0,nhacDn=0;
  while(!location.pathname.startsWith(dich)){
@@ -152,20 +173,7 @@
  const nhapKhau=await doi(()=>timNut(/^Nhập khẩu$/,true),90000);
  if(!nhapKhau){const kho=timNut(/^Nhập khẩu$/,false);sao('Không bấm được Nhập khẩu:\n'+vanBan().slice(0,1200)+'\n'+nutHien());await ketThuc(false,kho?'Nút "Nhập khẩu" đang bị KHOÁ — xem trước dữ liệu MISA có dòng lỗi/không hợp lệ không. Đã COPY nội dung trang.':'Không thấy nút "Nhập khẩu" sau 2 lần Tiếp theo. Đã COPY nội dung trang.');return}
  const truoc=vanBan().length;
- bao('bấm Nhập khẩu…');await bam(nhapKhau);await sl(800);if(coHopHoi())await xuLyHoi();
- // 5) hộp xác nhận (nếu có) + CHỜ MISA nhập khẩu xong (dữ liệu nhiều có thể mất nhiều phút: hộp "Đang thực hiện nhập khẩu hóa đơn") + kết quả
- let kq='',gioi=Date.now(),thayTT=false,luTT=Date.now();
- const dangNhap=()=>/Đang thực hiện nhập khẩu/i.test(vanBan().normalize('NFC'));
- const vungKq=()=>{const d=[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal],[class*=toast],[class*=notif]')].filter(vis).map(e=>(e.innerText||'')).join('\n');return (d.trim()?d:vanBan()).normalize('NFC')};
- while(Date.now()-gioi<40*60000&&!window.__ihDung){
-   await sl(2000);
-   if(dangNhap()){thayTT=true;luTT=Date.now();bao('MISA đang nhập khẩu hoá đơn (dữ liệu nhiều có thể mất vài phút) — đã chờ '+Math.round((Date.now()-gioi)/1000)+' giây…');continue}
-   const xn=!thayTT&&[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal]')].filter(vis).map(d=>timNut.call(null,/^(Đồng ý|Đồng ý nhập khẩu|Có|Xác nhận|Tiếp tục)$/,true)).filter(Boolean)[0];
-   if(xn){kich(xn);bao('xác nhận nhập khẩu…');await sl(1500);continue}
-   const m=vungKq().match(/[^\n]*(nhập khẩu thành công|thành công|không hợp lệ|thất bại|không thành công|lỗi)[^\n]*/i);
-   if(m&&(thayTT||Date.now()-gioi>8000)){kq=m[0].trim();break}
-   if(thayTT&&Date.now()-luTT>25000)break}      // hộp tiến trình đã tắt >25 giây mà không thấy thông báo -> dừng chờ
- const ton=vungKq().split('\n').filter(l=>/(hợp lệ|thành công|thất bại|lỗi|không)/i.test(l)).slice(0,6).join(' | ').slice(0,500);
- const thanhCong=/thành công/i.test(kq)&&!/không hợp lệ|thất bại|không thành công/i.test(kq);
- await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'MISA không hiện thông báo kết quả, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
+ bao('bấm Nhập khẩu…');await gui({loai:'ih-bam'});await bam(nhapKhau);await sl(800);if(coHopHoi())await xuLyHoi();
+ // 5) theo dõi kết quả nhập khẩu (hàm giamSat, định nghĩa phía trên)
+ await giamSat();
 })();

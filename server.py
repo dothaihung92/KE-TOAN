@@ -57,7 +57,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-21.632"
+APP_BUILD = "2026-12-22.633"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50812,7 +50812,7 @@ def ih_bao(body: dict = Body(...)):
 @app.get("/api/import-hd/ket-qua")
 def ih_ket_qua(ma: str):
     v = _IH_JOB.get(str(ma or "")) or {}
-    return {"ket_qua": v.get("ket_qua"), "ton_tai": bool(v), "da_lay": bool(v.get("da_lay")), "buoc": v.get("buoc", ""),
+    return {"ket_qua": v.get("ket_qua"), "ton_tai": bool(v), "da_lay": bool(v.get("da_lay")), "buoc": v.get("buoc", ""), "buoc_cach_day": (round(time.time() - v["buoc_luc"]) if v.get("buoc_luc") else None),
             "tien_ich_hoi_cach_day": (round(time.time() - _IH_HOI["luc"]) if _IH_HOI.get("luc") else None)}
 
 
