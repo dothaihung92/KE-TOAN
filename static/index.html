@@ -3406,6 +3406,7 @@ function tdXuLy(td,m){
   if(m.stage==='download'&&m.total&&m.combo){      // máy chủ ghi rõ tổ hợp: đếm theo SỐ FILE — 1 hóa đơn thường tải xong không kéo cả 10.000 file máy tính tiền lên 85%
     td.buoc=Math.max(td.buoc,2);const f=td.file[m.combo]||(td.file[m.combo]={cur:0,total:0});
     if(!/Thử lại/.test(m.nhan||'')){f.cur=Math.max(f.cur,m.cur);f.total=m.total}
+    td.conGiay='con_giay' in m?{s:m.con_giay}:null;      // bước lấy nốt chi tiết: máy chủ đo tốc độ liên tục nên dùng số của máy chủ (cửa sổ bị che thì trình duyệt lấy mẫu thưa, ước sai)
     return}
   if(m.stage==='download'&&m.total){const k=/bán ra/.test(tx)?'ban':/mua vào/.test(tx)?'mua':'x';td.dl[k]=Math.max(td.dl[k]||0,m.cur/m.total);td.buoc=Math.max(td.buoc,2);return}
   if(/kết xuất Excel|đối chiếu|số dư đầu kỳ/i.test(tx))td.buoc=Math.max(td.buoc,3);
@@ -3419,6 +3420,7 @@ function tdFile(td){      // tổng số file đã tải / cần tải của cá
   return {cur,total}}
 function tdEta(td,gio){      // đang tải file: ước theo TỐC ĐỘ TẢI THẬT khoảng 3 phút gần nhất (trước đây suy từ % chung nên báo "còn 18 phút" trong khi thực tế còn hơn 2 giờ)
   const f=tdFile(td);if(td.buoc!==2||!f.total||f.cur>=f.total)return null;
+  if(td.conGiay)return td.conGiay.s;
   const M=td.mau;if(!M.length||M[M.length-1].c!==f.cur)M.push({t:gio,c:f.cur});
   while(M.length>2&&gio-M[0].t>180000)M.shift();
   const s=(gio-M[0].t)/1000,d=f.cur-M[0].c;
@@ -3450,7 +3452,7 @@ function tdVe(td){
   if(eta){
     if(xong)eta.textContent='Đã xong — mất '+tdThoiGian((Date.now()-td.t0)/1000);
     else{const el=(Date.now()-td.t0)/1000,ef=tdEta(td,Date.now()),dangTai=td.buoc===2&&tdFile(td).total>0;
-      if(dangTai)eta.textContent=`Đã chạy ${tdThoiGian(el)} — `+(ef===null?'đang đo tốc độ tải file…':`tải file còn khoảng ${tdThoiGian(ef)}`);
+      if(dangTai)eta.textContent=`Đã chạy ${tdThoiGian(el)} — `+(ef===null?'đang đo tốc độ…':`${td.conGiay?'lấy chi tiết':'tải file'} còn khoảng ${tdThoiGian(ef)}`);
       else eta.textContent=(pct>=8&&el>=15)?`Đã chạy ${tdThoiGian(el)} — còn khoảng ${tdThoiGian(el*(100-pct)/pct)}`:`Đã chạy ${tdThoiGian(el)}…`}
   }
 }

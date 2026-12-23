@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.649"
+APP_BUILD = "2026-12-23.650"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -9543,9 +9543,11 @@ def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
                     moc.popleft()
                 giay = moc[-1][0] - moc[0][0]
                 toc_do = f" — {round((moc[-1][1] - moc[0][1]) * 60 / giay)} hóa đơn/phút" if giay >= 20 else ""
+                da_them = moc[-1][1] - moc[0][1]
+                con_giay = round((len(can_nap) - da_xong_tam) * giay / da_them) if giay >= 20 and da_them > 0 else None
                 if nhip.so_429:
                     toc_do += f"; bị trang Thuế giới hạn tốc độ (429) {nhip.so_429} lần"
-                msg(stage="download", cur=da_xong_tam, total=len(can_nap), combo="chi tiết dòng hàng", nhan="Lấy nốt",
+                msg(stage="download", cur=da_xong_tam, total=len(can_nap), combo="chi tiết dòng hàng", nhan="Lấy nốt", con_giay=con_giay,
                     text=f"Đang lấy nốt chi tiết dòng hàng: {da_xong_tam}/{len(can_nap)} "
                          f"(còn {len(can_nap) - da_xong_tam}){toc_do}")
         _luu(cho_luu)

@@ -18,5 +18,6 @@ f('bán ra (máy tính tiền)', 10142, 10142); assert.strictEqual(ctx.tdTinh(td
 const t2 = ctx.tdMoi();
 ctx.tdXuLy(t2, { text: 'bán ra (máy tính tiền): [TIẾN ĐỘ chung] ✓ xong 12/12 tháng — đã lấy 10166 hóa đơn' });
 const g = n => ctx.tdXuLy(t2, { stage: 'download', combo: 'chi tiết dòng hàng', nhan: 'Lấy nốt', text: 'Đang lấy nốt chi tiết dòng hàng', cur: n, total: 6855 });
-g(73); assert.strictEqual(ctx.tdTinh(t2), 45); ctx.tdEta(t2, 0); g(173); assert(Math.abs(ctx.tdEta(t2, 60000) - 6682 / 100 * 60) < 5); g(6855); assert.strictEqual(ctx.tdTinh(t2), 85);
+g(73); assert.strictEqual(ctx.tdTinh(t2), 45); ctx.tdEta(t2, 0); g(173); assert(Math.abs(ctx.tdEta(t2, 60000) - 6682 / 100 * 60) < 5); ctx.tdXuLy(t2, { stage: 'download', combo: 'chi tiết dòng hàng', nhan: 'Lấy nốt', text: 'x', cur: 423, total: 6855, con_giay: 600 }); assert.strictEqual(ctx.tdEta(t2, 1e6), 600, 'dùng số máy chủ đo');
+g(6855); assert.strictEqual(ctx.tdTinh(t2), 85);
 console.log('PASS: thanh % và thời gian còn lại tính theo số file và tốc độ tải thật');
