@@ -13,10 +13,16 @@
       o.files=dt.files;o.dispatchEvent(new Event('input',{bubbles:true}));o.dispatchEvent(new Event('change',{bubbles:true}));kq='ok'}}
   catch(x){kq='loi:'+(x&&x.message||x)}
   document.documentElement.setAttribute('data-ih-dat',kq)});
- // Ghi nhận lệnh trang gửi lên máy chủ MISA (chỉ phương thức + đường dẫn + mã trả về, KHÔNG đọc nội dung): biết chắc cú bấm Nhập khẩu đã ăn hay chưa
- const bao=(m,u,s)=>{try{const x=new URL(u,location.href);if(/^(GET|HEAD|OPTIONS)$/i.test(m))return;document.dispatchEvent(new CustomEvent('ketoan-ih-mang',{detail:m.toUpperCase()+' '+x.host+x.pathname+' '+s}))}catch(_){}};
+ // Ghi nhận lệnh trang gửi lên máy chủ MISA: mỗi lệnh 1 số thứ tự để biết lệnh nào gửi SAU cú bấm và lệnh nào còn đang chờ.
+ // Chỉ lấy phương thức + đường dẫn + mã trả về; riêng lệnh nhập khẩu lấy thêm vài trường trạng thái (Success/ErrorMessage…), KHÔNG lấy dữ liệu hoá đơn.
+ let so=0;
+ const bao=d=>{try{document.dispatchEvent(new CustomEvent('ketoan-ih-mang',{detail:JSON.stringify(d)}))}catch(_){}};
+ const dau=(m,u)=>{try{const x=new URL(u,location.href);if(!/^http/.test(x.protocol))return null;const d={id:++so,m:String(m||'GET').toUpperCase(),u:x.host+x.pathname};bao(Object.assign({k:'gui'},d));return d}catch(_){return null}};
+ const laNhap=d=>/import|nhap-?khau/i.test(d.u)&&d.m!=='GET';
+ const tomTat=t=>{try{const o=JSON.parse(t),kq=[];const lay=(x,sau)=>{if(!x||typeof x!=='object'||Array.isArray(x)||sau>1)return;for(const [k,v] of Object.entries(x)){if(v!==null&&typeof v==='object')lay(v,sau+1);else if(/success|error|message|code|status/i.test(k)&&v!==null&&v!=='')kq.push(k+'='+String(v).slice(0,150))}};lay(o,0);return kq.slice(0,6).join('; ')}catch(_){return ''}};
+ const cuoi=(d,s,t)=>d&&bao(Object.assign({k:'xong',s,t:t&&laNhap(d)?tomTat(t):''},d));
  const mo=XMLHttpRequest.prototype.open,gu=XMLHttpRequest.prototype.send;
- XMLHttpRequest.prototype.open=function(m,u){this.__ih=[String(m),String(u)];return mo.apply(this,arguments)};
- XMLHttpRequest.prototype.send=function(){const i=this.__ih;if(i){bao(i[0],i[1],'gửi');this.addEventListener('loadend',()=>bao(i[0],i[1],this.status))}return gu.apply(this,arguments)};
- const f0=window.fetch;window.fetch=function(a,o){const u=a&&a.url||String(a),m=(o&&o.method)||(a&&a.method)||'GET';bao(m,u,'gửi');const r=f0.apply(this,arguments);r.then(x=>bao(m,u,x.status),()=>bao(m,u,'rớt'));return r};
+ XMLHttpRequest.prototype.open=function(m,u){this.__ih=[m,u];return mo.apply(this,arguments)};
+ XMLHttpRequest.prototype.send=function(){const i=this.__ih,d=i&&dau(i[0],String(i[1]));if(d)this.addEventListener('loadend',()=>{let t='';try{if(laNhap(d))t=this.responseType===''||this.responseType==='text'?this.responseText:this.responseType==='json'?JSON.stringify(this.response):''}catch(_){}cuoi(d,this.status,t)});return gu.apply(this,arguments)};
+ const f0=window.fetch;window.fetch=function(a,o){const d=dau((o&&o.method)||(a&&a.method)||'GET',a&&a.url||String(a)),r=f0.apply(this,arguments);if(d)r.then(x=>{if(laNhap(d))x.clone().text().then(t=>cuoi(d,x.status,t),()=>cuoi(d,x.status));else cuoi(d,x.status)},()=>cuoi(d,0));return r};
 })();
