@@ -78,7 +78,7 @@ def chay(c, body=None, xoa=True):
 
 
 server.time.sleep, _ngu = (lambda s, g=time.sleep: g(min(s, 0.25))), time.sleep      # rút ngắn các quãng nghỉ cố định
-goc = server._so_luong_chi_tiet_som
+goc = f_so = server._so_luong_chi_tiet_som
 server._so_luong_chi_tiet_som = lambda b, d: 0
 cu, _ = chay(Client()); server._so_luong_chi_tiet_som = goc
 c = Client(); moi, ms = chay(c)
@@ -88,7 +88,10 @@ print(f"PASS 1: lấy ngay lúc tra cứu, không trùng ({c.som[0]}/{N} lấy t
 
 for che_do, chu in (("429", "429"), ("ngat", "bị ngắt")):
     c = Client(che_do=che_do); _, ms = chay(c)
-    assert any("ngừng sớm" in m and chu in m for m in ms) and c.som[0] <= 12, (c.som, ms[-6:])      # ngừng ngay, không dội thêm lệnh; bước lấy nốt vẫn lấy đủ
+    assert any("ngừng sớm" in m and chu in m for m in ms) and c.som[0] <= 12, (c.som, ms[-6:])
+    assert f_so({}, {}) == 0 and f_so({"batch": True}, {}) == 0      # vừa bị chặn: công ty kế tiếp / đang chạy song song cũng không lấy sẵn
+    server._LayChiTietSom.CHAN["toi"] = 0
+         # ngừng ngay, không dội thêm lệnh; bước lấy nốt vẫn lấy đủ
 print("PASS 2: bị giới hạn tốc độ / ngắt kết nối -> tự ngừng sớm, danh sách không hỏng, bước lấy nốt vẫn đủ.")
 
 c = Client(che_do="401"); chay(c)
@@ -97,9 +100,9 @@ print("PASS 3: phiên hết hạn -> chờ luồng tra cứu đăng nhập lại
 
 f = server._so_luong_chi_tiet_som
 assert f({"loai_list": ["sold"]}, {"purchase": ["xml"], "sold": []}) == 4 and f({"loai_list": ["sold"]}, {"sold": ["xml"]}) == 0      # có tải XML -> không xen 2 loại lệnh (từng bị chặn IP)
-assert f({"batch": True}, {}) == 0 and f({"chi_danh_sach": True}, {}) == 0
+assert f({"batch": True}, {}) == 2 and f({"batch": True, "loai_list": ["sold"]}, {"sold": ["xml"]}) == 0 and f({"chi_danh_sach": True}, {}) == 0
 server.CURRENT_SPEED = "safe"; assert f({}, {}) == 0; server.CURRENT_SPEED = "fast"
-print("PASS 4: không chạy khi có tải file XML / tra cứu hàng loạt / chế độ chậm & an toàn.")
+print("PASS 4: không chạy khi có tải file XML / chỉ lấy danh sách / chế độ chậm & an toàn.")
 
 c = Client(); chay(c, xoa=False)
 assert sum(c.nk.values()) == 0
@@ -115,4 +118,26 @@ da = sum(c.nk.values()); c2 = Client(); chay(c2)
 assert da > 0 and sum(c2.nk.values()) <= N - da + 4, (da, sum(c2.nk.values()))
 cn = server.db(); assert cn.execute("SELECT COUNT(*) FROM chi_tiet_som").fetchone()[0] == 0; cn.close()
 print(f"PASS 6: dừng giữa chừng sau {da} hóa đơn -> lần sau chỉ lấy {sum(c2.nk.values())} hóa đơn còn lại.")
+
+# HÀNG LOẠT: 3 công ty cùng lúc -> đều lấy sẵn, tổng số lệnh chi tiết cùng lúc vẫn <= 4
+dang, dinh, kk = [0], [0], threading.Lock()
+class C2(Client):
+    def get_detail(s, *a, **k):
+        with kk: dang[0] += 1; dinh[0] = max(dinh[0], dang[0])
+        try: return super().get_detail(*a, **k)
+        finally:
+            with kk: dang[0] -= 1
+cn = server.db()
+for i in (2, 3): cn.execute("INSERT INTO companies (ten, mst, password) VALUES (?,?,'x')", (f"CTY{i}", "0316267842"))
+cn.execute("DELETE FROM invoices"); cn.commit(); cn.close()
+cs = {i: C2(cho_trang=.3) for i in (1, 2, 3)}; server.get_client = lambda cid: cs[cid]
+dam_bao, server._dam_bao_du_chi_tiet_hoa_don = server._dam_bao_du_chi_tiet_hoa_don, lambda *a, **k: []      # chỉ đo phần lấy sẵn
+server.BATCH_JOBS[5] = {"running": True, "total": 3, "done": 0, "current_list": [], "order": [1, 2, 3], "items": {i: {"cid": i, "ten": f"CTY{i}", "status": "wait"} for i in cs}}
+server._batch_luu_db = lambda *a, **k: None
+server._run_batch(5, [1, 2, 3], {"tu_ngay": "01/10/2026", "den_ngay": "31/10/2026", "loai_list": ["sold"], "he_thong_list": ["sco-query"], "batch": True, "so_luong": 3})
+server._dam_bao_du_chi_tiet_hoa_don = dam_bao
+cn = server.db(); r = {x[0]: x[1] for x in cn.execute("SELECT company_id, COUNT(detail_json) FROM invoices GROUP BY company_id")}; cn.close()
+assert set(r) == {1, 2, 3} and min(r.values()) >= N * .4 and 2 <= dinh[0] <= 4, (r, dinh)
+assert any("chi tiết dòng hàng" in k for k in server.FETCH_JOBS[2].get("tien_do", {}))      # màn hàng loạt hiện dòng tiến độ này cho từng công ty
+print(f"PASS 7: hàng loạt 3 công ty cùng lúc — lấy sẵn {r}, cùng lúc cao nhất {dinh[0]} lệnh chi tiết.")
 print("ALL DONE")

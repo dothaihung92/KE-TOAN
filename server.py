@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.647"
+APP_BUILD = "2026-12-23.648"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -9327,13 +9327,18 @@ class _LayChiTietSom:
     hết danh sách mới quay lại lấy từng hóa đơn (ca thật: 10.166 HĐ máy tính tiền, danh sách mất 18 phút rồi mới bắt đầu lấy 6.855 chi tiết).
 
     AN TOÀN — trước đây từng lấy chi tiết XEN với tải file XML nhiều luồng và bị tường lửa trang Thuế CHẶN CẢ IP, nên:
-    - nơi gọi chỉ bật khi lượt tra cứu KHÔNG tải file XML, không phải tra cứu hàng loạt, không ở chế độ "Chậm & an toàn";
-    - ít luồng; gặp 429 thì mọi luồng nghỉ 2 giây; 429 liên tiếp hoặc bị ngắt kết nối liên tiếp -> TỰ NGỪNG HẲN, phần còn lại để bước
+    - nơi gọi chỉ bật khi lượt tra cứu KHÔNG tải file XML, không ở chế độ "Chậm & an toàn";
+    - ít luồng; tra cứu HÀNG LOẠT nhiều công ty cùng lúc vẫn chung 1 hạn mức TONG_TOI_DA lệnh, và 1 công ty có dấu hiệu bị chặn thì
+      MỌI công ty ngừng lấy sẵn NGHI_SAU_CHAN giây (cùng 1 địa chỉ mạng nên chặn là chặn chung); gặp 429 thì mọi luồng nghỉ 2 giây; 429 liên tiếp hoặc bị ngắt kết nối liên tiếp -> TỰ NGỪNG HẲN, phần còn lại để bước
       "lấy nốt" sau khi có đủ danh sách (như cũ), không làm hỏng việc tra cứu danh sách;
     - dùng bản sao phiên: 401 ở đây không đánh dấu phiên chính là chết; phiên hết hạn thì chờ luồng tra cứu đăng nhập lại rồi chạy tiếp.
     Kết quả ghi dần vào bảng chi_tiet_som nên dừng/lỗi giữa chừng thì lần tra cứu sau vẫn dùng lại được."""
     NGUONG_429 = 5
     NGUONG_KET_NOI = 3
+    TONG_TOI_DA = 4
+    NGHI_SAU_CHAN = 600
+    HAN_MUC = threading.BoundedSemaphore(TONG_TOI_DA)      # dùng chung mọi công ty
+    CHAN = {"toi": 0.0}
     TRUONG = ("khmshdon", "khhdon", "shdon", "nbmst")
 
     def __init__(self, cid, client, so_luong, bo_qua=None, bao=None, huy=None):
@@ -9383,7 +9388,9 @@ class _LayChiTietSom:
                 self._phu_token = tk
             return self._phu, tk
 
-    def _dung_han(self, ly_do):
+    def _dung_han(self, ly_do, bi_chan=False):
+        if bi_chan:
+            self.CHAN["toi"] = time.time() + self.NGHI_SAU_CHAN
         with self.khoa:
             self.ngung_vi = self.ngung_vi or ly_do
             self.ngung = True
@@ -9408,6 +9415,12 @@ class _LayChiTietSom:
                 return self._dung_han("đã dừng tra cứu")
             if con_nghi > 0:
                 self._nghi(con_nghi)
+            while not self.HAN_MUC.acquire(timeout=1):
+                if self.ngung:
+                    return
+            if self.ngung or time.time() < self.CHAN["toi"]:
+                self.HAN_MUC.release()
+                return self._dung_han("trang Thuế vừa giới hạn một công ty khác")
             (km, khh, sho, mst), tthai, loai, ht = viec
             d, loi, tk = None, "", None
             try:
@@ -9416,6 +9429,8 @@ class _LayChiTietSom:
                 loi = "" if d else phu.loi_chi_tiet_cuoi()
             except Exception as e:
                 loi = f"{type(e).__name__}: {e}"
+            finally:
+                self.HAN_MUC.release()
             if d and (d.get("hdhhdvu") or d.get("nbmst")):
                 with self.khoa:
                     self.lien_tiep_429 = self.lien_tiep_kn = 0
@@ -9438,7 +9453,7 @@ class _LayChiTietSom:
                     self.nghi_toi = time.time() + _cho_429(1)
                     qua = self.lien_tiep_429 >= self.NGUONG_429
                 if qua:
-                    return self._dung_han("trang Thuế giới hạn tốc độ (429) liên tiếp")
+                    return self._dung_han("trang Thuế giới hạn tốc độ (429) liên tiếp", bi_chan=True)
                 self._nghi(_cho_429(1))
             elif loi and not loi.startswith("HTTP "):      # ngắt kết nối/timeout: dấu hiệu tường lửa -> ngừng sớm
                 with self.khoa:
@@ -9446,7 +9461,7 @@ class _LayChiTietSom:
                     self.lien_tiep_kn += 1
                     qua = self.lien_tiep_kn >= self.NGUONG_KET_NOI
                 if qua:
-                    return self._dung_han("kết nối tới trang Thuế bị ngắt liên tiếp")
+                    return self._dung_han("kết nối tới trang Thuế bị ngắt liên tiếp", bi_chan=True)
                 self._nghi(3)
             # lỗi HTTP khác / không có dữ liệu: bỏ qua ở đây, bước "lấy nốt" sẽ thử đủ các cách khác
 
@@ -9504,11 +9519,12 @@ class _LayChiTietSom:
 
 def _so_luong_chi_tiet_som(body, dl_map):
     """Số luồng lấy chi tiết ngay lúc tra cứu danh sách; 0 = không làm (xem điều kiện an toàn ở _LayChiTietSom)."""
-    if body.get("chi_danh_sach") or body.get("batch"):
+    if body.get("chi_danh_sach") or time.time() < _LayChiTietSom.CHAN["toi"]:
         return 0
     if any(dl_map.get(x) for x in body.get("loai_list", ["purchase", "sold"])):
         return 0      # có tải file XML: file đã đủ dòng hàng, và tuyệt đối không xen 2 loại lệnh
-    return {"fast": 4, "balanced": 2}.get(CURRENT_SPEED, 0)
+    so = {"fast": 4, "balanced": 2}.get(CURRENT_SPEED, 0)
+    return min(so, 2) if body.get("batch") else so      # hàng loạt: mỗi công ty tối đa 2 luồng, tổng mọi công ty không quá TONG_TOI_DA
 
 
 def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
