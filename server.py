@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.638"
+APP_BUILD = "2026-12-23.639"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50707,6 +50707,7 @@ _IH_PM = {
              "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
 }
+_KHOA_IH_NHAT_KY = threading.Lock()
 _IH_HOI = {}        # lần cuối tiện ích Chrome hỏi phần mềm có việc import chờ (để chẩn đoán tiện ích có chạy không)
 _IH_JOB = {}        # mã -> {cid, duong_dan, ten, loai, han, ket_qua}
 
@@ -50916,6 +50917,40 @@ def ih_bao(body: dict = Body(...)):
     if v:
         v["ket_qua"] = {"ok": bool(body.get("ok")), "msg": str(body.get("msg") or "")[:1500], "luc": time.time()}
     return {"ok": True}
+
+
+def _ih_nhat_ky_duong_dan():
+    d = os.path.join(DATA_DIR, "import_hd")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "nhat_ky.txt")
+
+
+@app.post("/api/import-hd/nhat-ky")
+def ih_nhat_ky_ghi(body: dict = Body(...)):
+    """Tiện ích Chrome ghi nhật ký từng bước import (bước nào, bấm gì, trang có nhận không) — để chẩn đoán đúng chỗ kẹt."""
+    v = _IH_JOB.get(str(body.get("ma") or ""))
+    if not v or not isinstance(body.get("dong"), list):
+        return {"ok": False}
+    p = _ih_nhat_ky_duong_dan()
+    with _KHOA_IH_NHAT_KY:
+        cu = ""
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                cu = f.read()[-300000:]
+        dau = "" if v.get("da_ghi_nk") else f"\n===== {datetime.datetime.now():%d/%m/%Y %H:%M:%S} — MST {v.get('mst', '')} — {v['ten']} =====\n"
+        v["da_ghi_nk"] = True
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(cu + dau + "".join(str(x)[:400].replace("\n", " ") + "\n" for x in body["dong"][:200]))
+    return {"ok": True}
+
+
+@app.get("/api/import-hd/nhat-ky")
+def ih_nhat_ky_xem():
+    try:
+        with open(_ih_nhat_ky_duong_dan(), encoding="utf-8") as f:
+            return {"text": f.read()[-30000:].strip()}
+    except FileNotFoundError:
+        return {"text": ""}
 
 
 @app.get("/api/import-hd/ket-qua")

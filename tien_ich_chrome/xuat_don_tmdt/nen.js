@@ -2,6 +2,14 @@
 // (2) xoá cookie đăng nhập của sàn để đăng xuất tài khoản đang mở; (3) giữ tài khoản tạm + việc đang chờ (bộ nhớ phiên, theo TỪNG SÀN — trang đăng nhập có thể mở ở thẻ mới).
 const MIEN={'banhang.shopee.vn':'shopee.vn','accounts.shopee.vn':'shopee.vn','seller-vn.tiktok.com':'tiktok.com','sellercenter.lazada.vn':'lazada.vn'};
 const GAN=new Map();      // thẻ đang gắn debugger -> hẹn giờ gỡ
+// Gắn debugger vào thẻ + GIẢ LẬP TRANG ĐANG MỞ. Đo thật: thẻ/cửa sổ Chrome bị che (phần mềm kế toán nằm trên) thì đồng hồ trang chậm 10 lần và cú bấm chuột
+// TREO vô thời hạn; bật giả lập này thì chạy bình thường dù bị che, không cần cướp màn hình của người dùng. Trả true nếu vừa gắn mới (trang dịch xuống vì thanh vàng).
+const hanCho=(p,ms,ten)=>Promise.race([p,new Promise((_,x)=>setTimeout(()=>x(new Error((ten||'lệnh')+' quá '+ms/1000+' giây')),ms))]);
+const ganThe=async(id,giu)=>{const t={tabId:id};let moi=false;
+  if(!GAN.has(id)){await hanCho(chrome.debugger.attach(t,'1.3'),5000,'gắn');GAN.set(id,0);moi=true}
+  clearTimeout(GAN.get(id));GAN.set(id,setTimeout(async()=>{GAN.delete(id);try{await chrome.debugger.detach(t)}catch(e){}},giu||60000));
+  try{await hanCho(chrome.debugger.sendCommand(t,'Emulation.setFocusEmulationEnabled',{enabled:true}),3000)}catch(e){}
+  return moi};
 chrome.debugger.onDetach.addListener((src)=>{if(src.tabId)GAN.delete(src.tabId)});
 chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
   let h='';try{h=new URL(s.url||(s.tab&&s.tab.url)||'').host}catch(e){}
@@ -24,24 +32,17 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
     if(m.loai==='co-tk'){const o=(await chrome.storage.session.get(k))[k];tl({co:!!(o&&o.han>Date.now()&&o.lan<2),chua_dung:!!(o&&o.han>Date.now()&&o.lan===0)});return}
     if(m.loai==='xoa-tk'){await chrome.storage.session.remove(k);tl({});return}
     if(m.loai==='click-that'){      // chuột THẬT (isTrusted) qua chrome.debugger; giữ kết nối ~20 giây để các lần bấm liên tiếp không chớp thanh 'đang gỡ lỗi'
-      const t={tabId:s.tab.id};
-      if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
-      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},60000));
-      for(const ty of ['mouseMoved','mousePressed','mouseReleased'])await chrome.debugger.sendCommand(t,'Input.dispatchMouseEvent',{type:ty,x:m.x,y:m.y,button:'left',buttons:ty==='mousePressed'?1:0,clickCount:ty==='mouseMoved'?0:1});
+      const t={tabId:s.tab.id};await ganThe(t.tabId);
+      for(const ty of ['mouseMoved','mousePressed','mouseReleased'])await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchMouseEvent',{type:ty,x:m.x,y:m.y,button:'left',buttons:ty==='mousePressed'?1:0,clickCount:ty==='mouseMoved'?0:1}),5000,'bấm chuột');
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
-    if(m.loai==='gan-debugger'){const t={tabId:s.tab.id};let moi=false;
-      if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0);moi=true}
-      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},60000));
-      tl({ok:1,moi});return}
+    if(m.loai==='gan-debugger'){tl({ok:1,moi:await ganThe(s.tab.id,m.giu)});return}
     if(m.loai==='chu-that'){      // gõ chữ THẬT (isTrusted) vào ô đang chọn, thay chữ đang bôi đen
       const t={tabId:s.tab.id};if(!GAN.has(t.tabId)){tl({});return}
-      await chrome.debugger.sendCommand(t,'Input.insertText',{text:String(m.chu||'')});tl({ok:1});return}
+      await hanCho(chrome.debugger.sendCommand(t,'Input.insertText',{text:String(m.chu||'')}),5000,'gõ chữ');tl({ok:1});return}
     if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo
-      const t={tabId:s.tab.id};
-      if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
-      clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},20000));
+      const t={tabId:s.tab.id};await ganThe(t.tabId);
       const k=m.key||'Escape',ma={Escape:27,Enter:13}[k]||0;
-      for(const ty of [m.chu?'keyDown':'rawKeyDown','keyUp'])await chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',Object.assign({type:ty,key:k,code:k,windowsVirtualKeyCode:ma,nativeVirtualKeyCode:ma},m.chu&&ty==='keyDown'?{text:m.chu}:{}));      // chu:'\r' -> Enter gửi được form
+      for(const ty of [m.chu?'keyDown':'rawKeyDown','keyUp'])await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',Object.assign({type:ty,key:k,code:k,windowsVirtualKeyCode:ma,nativeVirtualKeyCode:ma},m.chu&&ty==='keyDown'?{text:m.chu}:{})),5000,'phím');      // chu:'\r' -> Enter gửi được form
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
     if(m.loai==='cho-tai'){await chrome.storage.session.set({cho_tai:{san:m.san,tabId:s.tab&&s.tab.id,han:Date.now()+(+m.ms||180000)}});await chrome.storage.session.remove('kq_tai_'+m.san);tl({});return}
     if(m.loai==='kq-tai'){tl((await chrome.storage.session.get('kq_tai_'+m.san))['kq_tai_'+m.san]||{});return}
@@ -98,7 +99,8 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
     if(m.loai==='ih-dn'){      // đếm số lần đã tự điền đăng nhập (nhớ qua các lần tải trang): tránh thử sai mật khẩu nhiều lần làm khoá tài khoản
       const o=(await chrome.storage.session.get('ih_job')).ih_job;let lan=0;if(o){const k='dn_'+(m.buoc||'b1');lan=o[k]=(o[k]||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan});return}
     if(m.loai==='ih-bam'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.daBam=Date.now();await chrome.storage.session.set({ih_job:o})}tl({});return}
-    if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});return}
+    if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});const id=s.tab&&s.tab.id;if(GAN.has(id)){clearTimeout(GAN.get(id));GAN.delete(id);try{await chrome.debugger.detach({tabId:id})}catch(e){}}return}
+    if(m.loai==='ih-nk'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/nhat-ky',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,dong:m.dong})})}catch(e){}tl({});return}
     if(m.loai==='ih-bao'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/bao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,ok:!!m.ok,msg:m.msg||'',buoc:!!m.buoc})})}catch(e){}tl({});return}
     if(m.loai==='luu-cho'){await chrome.storage.session.set({[kc]:m.cho});tl({});return}
     if(m.loai==='lay-cho'){const o=(await chrome.storage.session.get(kc))[kc];tl({cho:o&&o.han>Date.now()?o:null});return}

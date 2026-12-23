@@ -13,8 +13,13 @@
  if(!mm2&&!(await gui({loai:'ih-cho'})).job)return;
  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
  if(window.__ketoanIh)return;window.__ketoanIh=1;
+ // NHẬT KÝ từng bước gửi về phần mềm (nút 📋 Copy nhật ký import) để biết chính xác kẹt ở đâu, không phải đoán
+ const NK=[];let nkCuoi='',nkHen=0;const ghiNK=t=>{t=String(t).replace(/đã chờ \d+ giây/,'đã chờ …');if(t===nkCuoi)return;nkCuoi=t;NK.push(new Date().toLocaleTimeString('vi-VN')+' '+location.pathname.slice(-24)+(document.hidden?' [BỊ CHE]':'')+' | '+t);if(!nkHen)nkHen=setTimeout(dayNK,1500)};
+ const dayNK=async()=>{nkHen=0;if(!NK.length||!window.__ihMa)return;const d=NK.splice(0);await gui({loai:'ih-nk',ma:window.__ihMa,p:window.__ihP,dong:d})};
+ const MANG=[];document.addEventListener('ketoan-ih-mang',e=>{const t=String(e.detail||'');if(!/meinvoice|misa|127\.0\.0\.1/i.test(t)||/log|track|notif|signalr|hub|ping|heartbeat|analytic/i.test(t))return;MANG.push([Date.now(),t]);ghiNK('  ↳ trang gửi: '+t)});
+ addEventListener('click',e=>{const n=e.target&&e.target.closest&&(e.target.closest('button,[role=button],a')||e.target);if(n)ghiNK('  ↳ trang NHẬN bấm '+(e.isTrusted?'thật':'giả lập')+': <'+n.tagName.toLowerCase()+'> '+(n.matches('button,[role=button],a,input[type=submit],input[type=button]')?String(n.innerText||n.value||'').trim().slice(0,30):''))},true);
  const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
- const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}window.__ihTxt=[chu,mau];b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu;if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
+ const bao=(chu,mau)=>{let b=document.getElementById('ketoan-ih');if(!b){b=document.createElement('div');b.id='ketoan-ih';b.style.cssText='pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2147483647;max-width:560px;font-size:14px;font-weight:700;padding:8px 12px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:pre-wrap';(document.body||document.documentElement).appendChild(b)}window.__ihTxt=[chu,mau];b.style.background=mau||'#1565c0';b.textContent='Kế toán — Import MISA: '+chu+'  ·  v'+chrome.runtime.getManifest().version;ghiNK(chu);if(window.__ihMa)gui({loai:'ih-bao',ma:window.__ihMa,ok:false,msg:chu,buoc:true,p:window.__ihP})};      // mỗi bước báo về phần mềm để màn Import hiện tiến trình
  const vanBan=()=>{const t=document.body?(document.body.innerText||''):'';const b=document.getElementById('ketoan-ih');return b?t.split(b.innerText||'\u0000').join(''):t};      // chữ trên trang KHÔNG tính thanh báo của tiện ích (thanh báo có thể chứa chữ "Tiếp tục nhập khẩu")
  setInterval(()=>{if(window.__ihTxt&&!document.getElementById('ketoan-ih'))bao(window.__ihTxt[0],window.__ihTxt[1])},1500);      // MISA vẽ lại trang có thể xoá thanh báo -> dựng lại
  const khung=e=>{let b=e.getBoundingClientRect();if(!(b.width>0)){try{const g=document.createRange();g.selectNodeContents(e);b=g.getBoundingClientRect()}catch(_){}}return b};      // phần tử display:contents: lấy khung của chính dòng chữ
@@ -29,9 +34,12 @@
  const sao=t=>{try{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;left:-9999px';document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();return true}catch(e){return false}};
  const nutHien=()=>[...document.querySelectorAll('button,[role=button],input,select,[class*=combo],[class*=select]')].filter(vis).slice(0,60).map(e=>e.tagName.toLowerCase()+'.'+((e.getAttribute('class')||'').split(/\s+/).slice(0,2).join('.'))+'['+chu(e).slice(0,40)+']'+(bat(e)?'':'(khoá)')).join('\n');
  let job=(await gui({loai:'ih-cho'})).job;
- const ketThuc=async(ok,msg,mau)=>{bao(msg,mau||(ok?'#2e7d32':'#b00020'));if(job)await gui({loai:'ih-bao',ma:job.ma,ok,msg,p:job.p});await gui({loai:'ih-xoa'})};
+ const ketThuc=async(ok,msg,mau)=>{bao(msg,mau||(ok?'#2e7d32':'#b00020'));clearTimeout(nkHen);await dayNK();if(job)await gui({loai:'ih-bao',ma:job.ma,ok,msg,p:job.p});window.__ihXong=1;await gui({loai:'ih-xoa'})};
  if(job){window.__ihMa=job.ma;window.__ihP=job.p;bao('đã nhận việc import file '+job.ten+' (tiện ích '+chrome.runtime.getManifest().version+')')}
  if(loiLay||!job){bao(loiLay||'Không có việc import đang chờ — bấm Import trong phần mềm kế toán.','#b00020');return}
+ const ganDbg=()=>gui({loai:'gan-debugger',giu:600000});      // gắn + giả lập trang đang mở (xem nen.js); không gắn được thì trả {loi…} và quay về bấm giả lập
+ {const bc=document.hidden,g=await ganDbg();ghiNK('gắn điều khiển: '+(g.ok?'được':'KHÔNG được ('+(g.loi||g.loi_nen||'?')+')')+(bc?' — trang đang bị che, đã bật giả lập đang mở':''));if(g.moi)await sl(1000)}      // gắn SỚM và giữ suốt lượt: Chrome bị che vẫn chạy đúng tốc độ, bấm không treo, trang không nhảy lên xuống
+ const giuGan=setInterval(()=>{if(window.__ihXong)clearInterval(giuGan);else ganDbg()},45000);
  // giám sát kết quả nhập khẩu: dùng cho cả lần bấm Nhập khẩu vừa rồi lẫn khi trang bị MISA tải lại/chuyển đi giữa chừng
  const giamSat=async()=>{
  let kq='',gioi=Date.now(),thayTT=false,luTT=Date.now();
@@ -44,13 +52,13 @@
    if(xn){kich(xn);bao('xác nhận nhập khẩu…');await sl(1500);continue}
    const m=vungKq().match(/[^\n]*(nhập khẩu thành công|thành công|không hợp lệ|thất bại|không thành công|lỗi)[^\n]*/i);
    if(m&&(thayTT||Date.now()-gioi>8000)){kq=m[0].trim();break}
+   if(!thayTT&&Date.now()-gioi>150000&&location.pathname.startsWith(new URL(job.target).pathname)){await ketThuc(false,'Đã gửi lệnh Nhập khẩu nhưng sau 2,5 phút MISA không hiện kết quả. HÃY XEM danh sách hoá đơn trong MISA trước khi import lại, để không nhập trùng.');return}
    if(thayTT&&Date.now()-luTT>25000)break}      // hộp tiến trình đã tắt >25 giây mà không thấy thông báo -> dừng chờ
  const ton=vungKq().split('\n').filter(l=>/(hợp lệ|thành công|thất bại|lỗi|không)/i.test(l)).slice(0,6).join(' | ').slice(0,500);
  const thanhCong=/thành công/i.test(kq)&&!/không hợp lệ|thất bại|không thành công/i.test(kq);
  await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'MISA không hiện thông báo kết quả, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
  };
  const dich=new URL(job.target).pathname;
- const ganDbg=()=>new Promise(r=>{try{chrome.runtime.sendMessage({loai:'gan-debugger'},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
  // điểm bấm được trên phần tử: nằm TRONG màn hình và không bị bong bóng chat / thanh nổi che (MISA có nút chat nổi ngay trên "Tiếp theo")
  const cua=(e,t)=>!!t&&(t===e||e.contains(t)||!!(t.closest&&t.closest(BTN)&&t.closest(BTN)===e.closest(BTN)));
  const diemBam=e=>{const b=khung(e);for(const fy of [.5,.3,.7,.12,.88])for(const fx of [.5,.3,.7,.12,.88]){const x=b.left+b.width*fx,y=b.top+b.height*fy;if(x<1||y<1||x>innerWidth-2||y>innerHeight-2)continue;if(cua(e,document.elementFromPoint(x,y)))return [x,y]}return null};
@@ -62,7 +70,8 @@
    let p=diemBam(e);if(!p){e.scrollIntoView&&e.scrollIntoView({block:'center'});await sl(300);p=diemBam(e)}
    const tat=[];for(let k=0;!p&&k<4;k++){const t=cheBoi(e);if(!t||manLon(t))break;t.style.setProperty('pointer-events','none','important');tat.push(t);p=diemBam(e)}      // vật nhỏ che nút: cho chuột xuyên qua trong lúc bấm
    if(!p&&!e.matches('button,[role=button],input')){const b=khung(e);if(b.width>0)p=[b.left+b.width/2,b.top+b.height/2]}
-   let kq={};if(p&&(!conDung||conDung()))kq=await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'click-that',x:p[0],y:p[1]},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+   let kq={};if(p&&(!conDung||conDung()))kq=await gui({loai:'click-that',x:p[0],y:p[1]});
+   ghiNK('  chuột thật '+(p?Math.round(p[0])+','+Math.round(p[1]):'KHÔNG có chỗ bấm')+' -> '+(kq.ok?'đã gửi':'lỗi '+(kq.loi||kq.loi_nen||'')));
    tat.forEach(t=>t.style.removeProperty('pointer-events'));return kq};
  // ---- TRANG ĐĂNG NHẬP MISA: bước 1 = mã số thuế + email/SĐT -> "Tiếp tục"; bước 2 = mật khẩu -> "Đăng nhập" ----
  const oChu=()=>[...document.querySelectorAll('input')].filter(e=>vis(e)&&!e.disabled&&!e.readOnly&&/^(text|email|tel|number|search|)$/i.test(e.getAttribute('type')||''));
@@ -72,7 +81,7 @@
  const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
  const go=async(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
    if(e.value!==v){e.focus();e.select();document.execCommand('insertText',false,v);await sl(200)}e.dispatchEvent(new Event('blur',{bubbles:true}));return e.value===v};
- const nenDn=(m)=>new Promise(r=>{try{chrome.runtime.sendMessage(m,x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const nenDn=gui;      // có hạn chờ 10 giây, không treo
  const nutDn=re=>{const ds=[...document.querySelectorAll('button,input[type=submit],input[type=button],[role=button],a,div,span')].filter(e=>vis(e)&&re.test(chu(e)));      // MISA có thể dùng <input type=submit value="Tiếp tục">
    const hang=e=>/^(BUTTON|INPUT)$/.test(e.tagName)?0:e.closest('button,[role=button]')?1:/^A$/.test(e.tagName)?2:3;const e=ds.sort((a,b)=>hang(a)-hang(b)||a.querySelectorAll('*').length-b.querySelectorAll('*').length)[0];return e&&(e.closest('button,[role=button],a')||e)};
  const RE_LOI_DN=/[^\n]*(không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa)[^\n]*/i;
@@ -163,10 +172,10 @@
    const t0=Date.now();while(conHop()&&Date.now()-t0<300000)await sl(800);return !conHop()};
  const nhanEsc=async()=>{const esc=t=>{for(const ty of ['keydown','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}))}catch(_){}};
    esc(document.activeElement||document.body);esc(document);await sl(1200);
-   await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:'Escape'},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(2000)};
+   await gui({loai:'phim-that',key:'Escape'});await sl(2000)};
  const nhanPhim=async(k)=>{const ma={Escape:27,Enter:13}[k];const ph=t=>{for(const ty of ['keydown','keypress','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:k,code:k,keyCode:ma,which:ma,bubbles:true,cancelable:true}))}catch(_){}};
    ph(document.activeElement||document.body);await sl(1000);
-   await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:k},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(2000)};
+   await gui({loai:'phim-that',key:k});await sl(2000)};
  // hộp hỏi "Bạn có muốn tiếp tục không?" (Không / Có) — vd cột ghép trùng ở bước Ghép cột: nhấn Enter (người dùng hướng dẫn), còn hộp thì bấm "Có"
  const coHopHoi=()=>/Bạn có muốn tiếp tục không/i.test(vanBan().normalize('NFC').replace(/\s+/g,' '));
  const xuLyHoi=async()=>{for(let l=0;l<4&&coHopHoi();l++){
@@ -190,7 +199,7 @@
    if(conHop()){bao('nhấn Esc để đóng hộp thông báo…');
      const esc=t=>{for(const ty of ['keydown','keyup'])try{t.dispatchEvent(new KeyboardEvent(ty,{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true}))}catch(_){}};
      esc(document.activeElement||document.body);esc(document);await sl(1200);
-     if(conHop()){await new Promise(r=>{try{chrome.runtime.sendMessage({loai:'phim-that',key:'Escape'},x=>{void chrome.runtime.lastError;r(x)})}catch(_){r()}});await sl(1500)}
+     if(conHop()){await gui({loai:'phim-that',key:'Escape'});await sl(1500)}
      if(!conHop()){let o=null;for(let p=radio,k=0;p&&k<4&&!o;p=p.parentElement,k++)o=p.querySelector&&p.querySelector('input[type=radio]');
        if(o&&!o.checked){await ketThuc(false,'Nhấn Esc làm MISA bỏ chọn "Hóa đơn điều chỉnh" — dừng để tránh nhập file điều chỉnh thành hoá đơn mới.');return}}}
    if(conHop()&&!(await xacNhanHop(true))){await ketThuc(false,'Hộp "Nhập khẩu hóa đơn điều chỉnh" chưa được xác nhận sau 5 phút — hãy bấm "Tiếp tục nhập khẩu" rồi bấm Import lại.');return}
@@ -218,11 +227,11 @@
  const buocNay=()=>{const t=vanBan().normalize('NFC');if(nutNK(false))return 3;if(/Cột thông tin trên (tệp dữ liệu|MISA)/i.test(t))return 2;if(/Chọn mẫu h(óa|oá) đơn muốn nhập khẩu|Trạng thái h(óa|oá) đơn cần nhập khẩu|Chọn Sheet chứa dữ liệu/i.test(t))return 1;return 0};      // 0 = đang chuyển trang / chưa rõ
  const dangNK=()=>/Đang thực hiện nhập khẩu/i.test(vanBan().normalize('NFC'));
  const doiMot=async(f,ms)=>{for(const t=Date.now();Date.now()-t<ms;){if(f())return true;await sl(250)}return !!f()};
- // bấm 1 nút theo lượt: giả lập -> chuột thật -> Enter thật -> chuột thật -> …
+ // bấm 1 nút theo lượt: chuột thật (như người dùng) -> giả lập -> Enter thật -> chuột thật -> …
  const bamLuot=async(tim,luot,conDung)=>{const n=tim();if(!n||!conDung())return;
-   if(luot===0){kich(n);return}
+   if(luot%3===1){kich(n);return}
    if(luot%3===2){const g=await ganDbg();if(g.moi)await sl(1000);const m=tim();if(!m||!conDung())return;const o=m.matches('button,input,a,[tabindex]')?m:m.querySelector('button,input,a,[tabindex]');if(o){o.focus();if(document.activeElement===o&&conDung()){await nenDn({loai:'phim-that',key:'Enter',chu:'\r'});return}}}
-   const m=tim();if(m)await thatBam(m,()=>conDung()&&m.isConnected)};
+   const m=tim();if(m){const k=await thatBam(m,()=>conDung()&&m.isConnected);if(!k.ok&&conDung()&&m.isConnected)kich(m)}};
  const TEN_B=['','Chọn tệp nguồn','Ghép cột dữ liệu','Xem trước dữ liệu'];
  const quaBuoc=async tu=>{      // từ bước tu sang bước kế; true = chắc chắn đã qua
    const qua=()=>buocNay()>tu,conO=()=>buocNay()===tu&&!coHopHoi()&&!dangNK();let luot=0,t0=Date.now(),tPhu=0;
@@ -252,13 +261,23 @@
  // chờ nút Nhập khẩu sáng (MISA kiểm tra dữ liệu, file lớn có thể lâu)
  for(let i=0;i<240&&!nutNK(true)&&!dangNK();i++){await sl(1000);if(i%5===4)bao('chờ MISA kiểm tra dữ liệu xem trước — '+(i+1)+' giây…')}
  if(!nutNK(true)&&!dangNK()){sao('Nút Nhập khẩu bị khoá:\n'+vanBan().slice(0,1500)+'\n'+nutHien());await ketThuc(false,'Nút "Nhập khẩu" đang bị KHOÁ — xem bước xem trước dữ liệu trên MISA có dòng lỗi/không hợp lệ không. CHƯA nhập khẩu. Đã COPY nội dung trang.');return}
- // Bấm Nhập khẩu: chỉ bấm lại khi CHẮC CHẮN lần trước chưa ăn (nút còn sáng, không bị phủ, không có hộp nào) để không nhập TRÙNG hoá đơn
- await gui({loai:'ih-bam'});let daAn=dangNK();
- for(let l=0;l<4&&!daAn;l++){
-   const an=()=>dangNK()||coHopHoi()||!location.pathname.startsWith(dich)||!nutNK(true)||biPhu(nutNK(true));
-   bao('bấm Nhập khẩu'+(l?' — lần '+(l+1):'')+'…');await bamLuot(()=>nutNK(true),l,()=>!an());daAn=await doiMot(an,10000)}
- if(!daAn){sao('Không bấm được Nhập khẩu (tiện ích '+chrome.runtime.getManifest().version+'):\n'+nutHien());await ketThuc(false,'Không bấm được nút "Nhập khẩu" — CHƯA nhập khẩu. Bạn bấm tay giúp trên trang MISA. Đã COPY chẩn đoán.');return}
- if(coHopHoi())await xuLyHoi();
+ // Bấm Nhập khẩu. "Đã ăn" CHỈ khi có bằng chứng thật: MISA hiện hộp đang nhập/kết quả, rời trang, hoặc trang đã gửi lệnh nhập lên máy chủ.
+ // Nút tạm khoá / bị phủ = MISA đang xử lý -> chờ; hết phủ mà vẫn đứng yên ở bước 3, chưa gửi lệnh nào -> bấm lại. Đã gửi lệnh thì KHÔNG bấm lại (tránh nhập TRÙNG hoá đơn).
+ await gui({loai:'ih-bam'});
+ const RE_KQ=/(nhập khẩu thành công|không thành công|thất bại|không hợp lệ|hoàn thành|hoàn tất)/i;
+ const hopKq=()=>[...document.querySelectorAll('[role=dialog],.modal,[class*=dialog],[class*=popup],[class*=modal],[class*=toast]')].some(e=>vis(e)&&RE_KQ.test((e.innerText||'').normalize('NFC')));
+ let tBam=0;const daGui=()=>MANG.some(([t,u])=>t>=tBam&&/import|nhap-?khau/i.test(u.split(' ')[1]||''));
+ const dangCho=()=>{const c={};for(const [t,u] of MANG)if(t>=tBam&&Date.now()-t<60000){const [m,d,k]=u.split(' ');c[m+d]=(c[m+d]||0)+(k==='gửi'?1:-1)}return Object.values(c).some(x=>x>0)};      // còn lệnh đang chờ máy chủ MISA trả lời -> chưa được coi là đứng yên
+ const chacAn=()=>dangNK()||hopKq()||!location.pathname.startsWith(dich)||(tBam>0&&daGui());
+ let an=dangNK();
+ for(let l=0;l<7&&!an;l++){
+   tBam=Date.now();bao('bấm Nhập khẩu'+(l?' — lần '+(l+1):'')+'…');await bamLuot(()=>nutNK(true),l,()=>!chacAn()&&!coHopHoi()&&!!nutNK(true)&&!biPhu(nutNK(true)));
+   for(let yen=0,t=Date.now();Date.now()-t<180000;){      // yen: số giây trang đứng yên (nút sáng, không hộp nào)
+     if(chacAn()){an=true;break}
+     if(coHopHoi()){await xuLyHoi();yen=0;continue}
+     const n=nutNK(true);if(!n||biPhu(n)||dangCho()){yen=0;bao('MISA đang xử lý lệnh Nhập khẩu — đã chờ '+Math.round((Date.now()-t)/1000)+' giây…')}else if(++yen>=12)break;
+     await sl(500)}}
+ if(!an){sao('Không bấm được Nhập khẩu (tiện ích '+chrome.runtime.getManifest().version+'):\n'+nutHien());await ketThuc(false,'Không bấm được nút "Nhập khẩu" sau 7 lần — CHƯA nhập khẩu. Bạn bấm tay giúp trên trang MISA, rồi bấm "📋 Copy nhật ký import" trong phần mềm gửi người hỗ trợ.');return}
  // 5) theo dõi kết quả nhập khẩu (hàm giamSat, định nghĩa phía trên)
  await giamSat();
 })();

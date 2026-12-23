@@ -1,4 +1,4 @@
-# Trang nhập khẩu MISA GIẢ để thử tiện ích import_hd.js: thuong | hut (hụt vài lần bấm) | that (chỉ nhận chuột thật) | chat (bong bóng chat che nút) | cat (nút bị cắt mép dưới) | cham | khoa | hop | dc
+# Trang nhập khẩu MISA GIẢ để thử tiện ích import_hd.js: thuong | hut (hụt vài lần bấm) | that (chỉ nhận chuột thật) | chat (bong bóng chat che nút) | cat (nút bị cắt mép dưới) | cham | khoa | hop | dc | che (Chrome bị cửa sổ khác che) | nkhut (bấm Nhập khẩu lần đầu: nút khoá 1,5 giây rồi sáng lại, không nhập)
 import http.server,json,base64,sys
 CA=sys.argv[1]; PORT=int(sys.argv[2]); ST={"nk":0,"kq":[]}
 DC=CA.startswith('dc')
@@ -13,8 +13,9 @@ function ve(){$('nd').innerHTML=b==1?'<div>Chọn mẫu hóa đơn muốn nhập
  $('n').textContent=b==3?'Nhập khẩu':'Tiếp theo';$('n').disabled=b==1&&!tep||b==3&&ban;
  if($('rd'))$('rd').onclick=()=>{dc=1;$('h1').style.display='block'};if($('ch'))$('ch').onclick=()=>{const i=document.createElement('input');i.type='file';i.onchange=()=>{tep=1;ve()};i.click()}}
 function sang(){$('tai').style.display='block';setTimeout(()=>{$('tai').style.display='none';b++;if(b==3&&CA==='khoa'){ban=1;setTimeout(()=>{ban=0;ve()},9000)}ve()},cham)}
-$('n').onclick=e=>{if((CA==='that'||CA==='chat'||CA==='cat')&&!e.isTrusted)return;if(boqua[b]>0){boqua[b]--;return}if(b==1&&dc&&!okdc){$('h1').style.display='block';return}if(b==2&&!okh){$('h2').style.display='block';$('kh').focus();return}
- if(b<3)return sang();fetch('/nk',{method:'POST',body:'{}'});$('nd').innerHTML='<div role=dialog>Đang thực hiện nhập khẩu hóa đơn</div>';$('n').disabled=true;setTimeout(()=>$('nd').innerHTML='<div role=dialog>Nhập khẩu thành công 5 hóa đơn</div>',4000)};
+document.addEventListener('visibilitychange',()=>fetch('/vet',{method:'POST',body:JSON.stringify({buoc:1,v:document.visibilityState})}));fetch('/vet',{method:'POST',body:JSON.stringify({buoc:1,v:document.visibilityState})});
+$('n').onclick=e=>{fetch('/vet',{method:'POST',body:JSON.stringify({buoc:1,v:'bấm '+$('n').textContent+' thật='+e.isTrusted+' '+document.visibilityState})});if((CA==='that'||CA==='che'||CA==='chat'||CA==='cat')&&!e.isTrusted)return;if(boqua[b]>0){boqua[b]--;return}if(b==1&&dc&&!okdc){$('h1').style.display='block';return}if(b==2&&!okh){$('h2').style.display='block';$('kh').focus();return}
+ if(b<3)return sang();if(CA==='nkhut'&&!window.lan1){window.lan1=1;$('n').disabled=true;setTimeout(()=>$('n').disabled=false,1500);return}fetch('/nk',{method:'POST',body:'{}'});$('nd').innerHTML='<div role=dialog>Đang thực hiện nhập khẩu hóa đơn</div>';$('n').disabled=true;setTimeout(()=>$('nd').innerHTML='<div role=dialog>Nhập khẩu thành công 5 hóa đơn</div>',4000)};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('h1').style.display==='block'){$('h1').style.display='none';if(b==1&&tep){okdc=1;sang()}}if(e.key==='Enter'&&$('h2').style.display==='block'){e.preventDefault();$('h2').style.display='none';okh=1;sang()}});ve()</script>'''.replace('@CA',CA).replace('@DAY','-24px' if CA=='cat' else '6px')
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a):pass
@@ -28,6 +29,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(s):
         b=json.loads(s.rfile.read(int(s.headers['Content-Length'])) or '{}')
         if s.path=='/nk': ST["nk"]+=1
+        elif s.path=='/vet': ST.setdefault("vet",[]).append(b["v"])
+        elif s.path.endswith('/nhat-ky'): ST.setdefault("log",[]).extend(b["dong"])
         elif not b.get("buoc"): ST["kq"].append(b)
         s.gui('{}','application/json')
 http.server.ThreadingHTTPServer(('127.0.0.1',PORT),H).serve_forever()

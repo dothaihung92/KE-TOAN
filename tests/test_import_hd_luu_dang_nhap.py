@@ -50,4 +50,10 @@ server.ih_cau_hinh_luu(cid, {"phan_mem": "pmx", "loai": "t", "xoa_dang_nhap": Tr
 assert lay("pmx", "t") is None and lay() == DN
 try: server.ih_cau_hinh_luu(cid, dict(co_ban, dang_nhap={"user": ""})); assert False
 except HTTPException as e: assert "Email" in e.detail
+# nhật ký import: chỉ nhận theo mã việc thật, có tiêu đề công ty/file, giới hạn độ dài
+ma = server.ih_chay(cid, {"phan_mem": "misa", "loai": "mtt", "ten_file": ten})["ma"]
+assert not server.ih_nhat_ky_ghi({"ma": "sai", "dong": ["x"]})["ok"] and server.ih_nhat_ky_xem()["text"] == ""
+server.ih_nhat_ky_ghi({"ma": ma, "dong": ["bấm Tiếp theo", "y" * 999]}); server.ih_nhat_ky_ghi({"ma": ma, "dong": ["bấm Nhập khẩu"]})
+t = server.ih_nhat_ky_xem()["text"]
+assert t.count("=====") == 2 and "0316267842" in t and "bấm Nhập khẩu" in t and "y" * 401 not in t
 print("PASS: tài khoản đăng nhập lưu riêng từng phần mềm hoá đơn (ô khác nhau), mã hoá, giữ/xoá đúng, chỉ giao cho tiện ích 1 lần.")
