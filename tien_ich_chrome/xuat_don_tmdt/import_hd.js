@@ -86,7 +86,8 @@
    for(let p=e.parentElement,k=0;p&&k<3;p=p.parentElement,k++){if(p.querySelectorAll('input').length>1)break;t+=' '+(p.innerText||'').slice(0,80)}return t.normalize('NFC')};      // MISA dùng nhãn nổi trên ô (không phải placeholder) -> đọc cả chữ quanh ô
  const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(vis);
  const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
- const go=async(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
+ const go=async(e,v)=>{e.focus();e.select();if(document.activeElement===e){document.execCommand('insertText',false,v);await sl(150);if(e.value===v)return true}      // execCommand sinh sự kiện THẬT -> trang chỉ nhận chữ gõ thật vẫn nhận
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
    if(e.value!==v){e.focus();e.select();document.execCommand('insertText',false,v);await sl(200)}e.dispatchEvent(new Event('blur',{bubbles:true}));return e.value===v};
  const nenDn=gui;      // có hạn chờ 10 giây, không treo
  const nutDn=re=>{const ds=[...document.querySelectorAll('button,input[type=submit],input[type=button],[role=button],a,div,span')].filter(e=>vis(e)&&re.test(chu(e)));      // MISA có thể dùng <input type=submit value="Tiếp tục">
@@ -102,7 +103,7 @@
  const loiDn=()=>{const v=vanBan().normalize('NFC').match(RE_LOI_DN);if(v)return v[0].trim();const k=khungDn(),m=k&&(k.innerText||'').normalize('NFC').match(/[^\n]*(không hợp lệ|không tìm thấy|chưa (được )?đăng ký|chưa có tài khoản|chưa được cấp)[^\n]*/i);return m?m[0].trim():''};
  const lenhSau=t=>[...MANG.values()].filter(x=>x.t0>=t&&x.m!=='GET'&&!/chat|support|bot/i.test(x.u));      // lệnh trang gửi đi sau thời điểm t
  // gõ vào 1 ô bằng bàn phím THẬT (trang chỉ nhận chữ do người gõ thì chữ điền giả lập bị xoá trắng khi bấm Tiếp tục); không gõ thật được mới điền giả lập
- const goO=async(o,v,tungPhim)=>{const g=await ganDbg();if(g.moi)await sl(1000);
+ const goO=async(o,v,tungPhim)=>{const g=await ganDbg();loiGan=g.ok?'':String(g.loi||'phần nền không trả lời').slice(0,60);if(loiGan)ghiNK('  không gõ được bằng phím thật ('+loiGan+') — điền cách khác');if(g.moi)await sl(1000);
    if(g.ok&&o.isConnected){o.focus();o.select();if(document.activeElement===o){await nenDn({loai:'chu-that',chu:v,phim:tungPhim?1:0});await sl(200);if(o.value===v)return true}}      // chỉ gõ khi con trỏ đang ở đúng ô — không gõ mật khẩu vào chỗ khác
    return o.isConnected&&await go(o,v)};
  const giaTriDn=(b2,dn)=>{const o=oDn();return b2?[[o.mk,dn.pass],...(o.om?[[o.om,dn.mst]]:[]),...(o.ou?[[o.ou,dn.user]]:[])]:[[o.om,dn.mst],[o.ou,dn.user]].filter(x=>x[0])};
@@ -115,7 +116,8 @@
  // bấm nút của 1 bước và chờ tới khi trang THẬT SỰ qua bước. Trả: 'qua' | 'gui' (trang đã gửi lên máy chủ nhưng vẫn ở bước này) | '' (trang không nhận)
  const nopBuoc=async(re,b2,dn,tungPhim)=>{
    const qua=()=>!laDangNhap()||(b2?!oMk():!!oMk())||!!loiDn();
-   let truoc=new Set();const gom=()=>{if(!b2||!daGuiMk)return;for(const x of dongTrang())if(!truoc.has(x)&&x.length>5&&x.length<200&&!x.includes(dn.pass)){truoc.add(x);ghiNK('  chữ mới hiện trên trang: '+x);if(!traLoiMk)traLoiMk=x}
+   let truoc=new Set();const gom=()=>{if(!b2)return;if(!daGuiMk&&dangNop){const o=oMk();if(o&&o.value==='')demGui()}      // bấm xong ô mật khẩu bị xoá trắng = trang đã xử lý cú bấm -> tính 1 lần, không bấm dồn
+     if(!daGuiMk)return;for(const x of dongTrang())if(!truoc.has(x)&&x.length>5&&x.length<200&&!x.includes(dn.pass)){truoc.add(x);ghiNK('  chữ mới hiện trên trang: '+x);if(!traLoiMk)traLoiMk=x}
      const g=lenhSau(daGuiMk-300).filter(x=>x.tt).pop();if(g){const m=/(?:[\w]*Message[\w]*)=([^;]+)/i.exec(g.tt);if(m)traLoiMk=m[1].trim()}};
    const cho=async tB=>{for(let t=Date.now();Date.now()-t<(lenhSau(tB).some(x=>x.s===undefined)?45000:b2&&daGuiMk?10000:6000);){gom();if(qua()){await sl(700);if(qua())return 'qua'}await sl(250)}return qua()?'qua':lenhSau(tB).length||(b2&&daGuiMk)?'gui':''};      // máy chủ chưa trả lời thì chờ, KHÔNG bấm thêm
    for(const cach of tungPhim?['Enter','chuột','giả lập']:['chuột','Enter','giả lập']){
@@ -128,11 +130,12 @@
      const kq=await cho(tB);dangNop=false;if(kq)return kq}
    return ''};
  // theo dõi việc GỬI MẬT KHẨU: chỉ tính trong lúc tiện ích đang bấm; đếm ngay khi trang gửi đi (trang có thể tải lại liền sau đó)
- let dangNop=false,daGuiMk=0;const demGui=()=>{if(dangNop&&!daGuiMk){daGuiMk=Date.now();gui({loai:'ih-dn',buoc:'b2g'});ghiNK('  ↳ trang ĐÃ GỬI mật khẩu lên MISA')}};
+ let dangNop=false,daGuiMk=0,coLenh=false,loiGan='';const demGui=()=>{if(dangNop&&!daGuiMk){daGuiMk=Date.now();gui({loai:'ih-dn',buoc:'b2g'});ghiNK('  ↳ tính là ĐÃ GỬI mật khẩu ('+(coLenh?'trang có gửi lệnh lên MISA':'trang gửi form / xoá trắng ô sau khi bấm')+')')}};
  addEventListener('submit',()=>{if(dangNop)demGui()},true);
- document.addEventListener('ketoan-ih-mang',e=>{if(!dangNop)return;try{const d=JSON.parse(e.detail);if(d.k==='gui'&&d.m!=='GET'&&/meinvoice|misa|127\.0\.0\.1/i.test(d.u)&&/login|sign-?in|auth|account|password|token/i.test(d.u))demGui()}catch(_){}});
+ document.addEventListener('ketoan-ih-mang',e=>{if(!dangNop)return;try{const d=JSON.parse(e.detail);if(d.k==='gui'&&d.m!=='GET'&&/meinvoice|misa|127\.0\.0\.1/i.test(d.u)&&!/chat|support|bot|import-hd|(^|[/._-])logs?([/._-]|$)|logging|track|analytic/i.test(d.u)){coLenh=true;demGui()}}catch(_){}});
  addEventListener('pagehide',()=>{if(dangNop)demGui();clearTimeout(nkHen);dayNK()});
  const dongTrang=()=>new Set(vanBan().normalize('NFC').split('\n').map(x=>x.trim()).filter(Boolean));
+ const nghiMk=p=>/[^\x20-\x7e]/.test(p)?' (mật khẩu đã lưu có CHỮ CÓ DẤU — có thể do bật Unikey lúc gõ)':p!==p.trim()?' (mật khẩu đã lưu có KHOẢNG TRẮNG ở đầu/cuối)':'';      // chỉ nói dấu hiệu, không lộ mật khẩu
  let traLoiMk='';      // MISA trả lời gì sau khi nhận mật khẩu (câu mới hiện trên trang, hoặc thông báo trong trả lời của máy chủ)
  let quaB1=!!job.dn_b1;      // đã tự nhập mã số thuế + email ở bước 1 trong việc này -> trang mật khẩu đúng là của tài khoản đã lưu
  let dnDung='';      // lý do dừng tự đăng nhập -> chuyển sang chờ người dùng đăng nhập tay
@@ -156,7 +159,7 @@
    const b2=!!mk,TD=b2?4:6,{lan}=await gui({loai:'ih-dn',buoc:b2?'b2':'b1'}),guiMk=b2?(((await gui({loai:'ih-cho'})).job||{}).dn_b2g||0):0;if(!b2)quaB1=true;
    if(b2?(!lan||lan>TD||guiMk>=2):lan>TD){const k=khungDn(),hien=k?(k.innerText||'').replace(/\s+/g,' ').trim().slice(0,160):'';
      if(k){const c=k.outerHTML.replace(/ value=("[^"]*"|'[^']*'|[^\s>]+)/g,'').replace(/\s+/g,' ');for(let q=0;q<4&&q*360<c.length;q++)ghiNK('  form '+(q+1)+': '+c.slice(q*360,(q+1)*360))}      // cấu trúc form (KHÔNG kèm giá trị đã điền) để chẩn đoán
-     dnDung=b2?(guiMk?'MISA đã nhận mật khẩu '+guiMk+' lần nhưng vẫn hỏi lại'+(traLoiMk?' (MISA trả lời: '+traLoiMk.slice(0,120)+')':'')+' — có thể mật khẩu đã lưu không đúng. Dừng để tránh khoá tài khoản; hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm':'chưa gửi được mật khẩu: trang MISA xoá ô hoặc không nhận nút "Đăng nhập" (CHƯA thử mật khẩu lần nào) — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ'):'đã thử '+TD+' lần chưa qua được bước nhập mã số thuế/email (trang đang hiện: '+hien+') — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ';return false}
+     dnDung=b2?(guiMk?(coLenh?'MISA đã nhận mật khẩu ':'đã gửi mật khẩu ')+guiMk+' lần nhưng MISA vẫn hỏi lại'+(traLoiMk?' (MISA trả lời: '+traLoiMk.slice(0,120)+')':'')+' — nhiều khả năng mật khẩu đã lưu của công ty này không đúng'+nghiMk(dn.pass)+'. Dừng để tránh khoá tài khoản; hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm':'chưa gửi được mật khẩu: '+(loiGan?'Chrome không cho tiện ích gõ phím ('+loiGan+')':'trang MISA xoá ô hoặc không nhận nút "Đăng nhập"')+' — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ'):'đã thử '+TD+' lần chưa qua được bước nhập mã số thuế/email (trang đang hiện: '+hien+') — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ';return false}
    bao(b2?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+(lan>1?' (lần '+lan+')':'')+'…');
    await choSan(lan>1?20000:12000);if(lan>1)await sl(Math.min(lan-1,4)*2500);      // lần sau chờ lâu hơn: trang có thể khởi động chậm
    if(!!oMk()!==b2||!laDangNhap())return true;      // trong lúc chờ trang đã sang bước khác
@@ -164,7 +167,7 @@
    if(!await dienDu(b2,dn,tungPhim)){ghiNK('  không giữ được chữ trong ô đăng nhập');await sl(1500);return true}      // vòng sau thử lại (đã đếm lượt)
    const kq=await nopBuoc(b2?/^(Đăng nhập|Login|Sign in|Tiếp tục)$/i:/^(Tiếp tục|Tiếp theo|Continue|Next|Đăng nhập)$/i,b2,dn,tungPhim);
    ghiNK('  kết quả bấm bước '+(b2?2:1)+': '+(kq||'trang không nhận'));
-   if(b2&&kq==='gui'&&/sai|không|chưa thành công|incorrect|invalid|wrong/i.test(traLoiMk)){dnDung='MISA không nhận mật khẩu đã lưu (MISA trả lời: '+traLoiMk.slice(0,120)+') — hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm';return false}      // MISA đã nói rõ lý do -> không gửi lại lần 2
+   if(b2&&kq==='gui'&&/sai|không|chưa thành công|incorrect|invalid|wrong/i.test(traLoiMk)){dnDung='MISA không nhận mật khẩu đã lưu'+nghiMk(dn.pass)+' (MISA trả lời: '+traLoiMk.slice(0,120)+') — hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm';return false}      // MISA đã nói rõ lý do -> không gửi lại lần 2
    if(kq!=='qua')await sl(1500);
    return true};
  // đã bấm Nhập khẩu ở lần tải trang trước (MISA có thể TẢI LẠI / CHUYỂN về danh sách hoá đơn sau khi nhập) -> không chạy lại từ đầu

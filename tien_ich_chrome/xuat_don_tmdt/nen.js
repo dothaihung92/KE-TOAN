@@ -6,7 +6,9 @@ const GAN=new Map();      // thẻ đang gắn debugger -> hẹn giờ gỡ
 // TREO vô thời hạn; bật giả lập này thì chạy bình thường dù bị che, không cần cướp màn hình của người dùng. Trả true nếu vừa gắn mới (trang dịch xuống vì thanh vàng).
 const hanCho=(p,ms,ten)=>Promise.race([p,new Promise((_,x)=>setTimeout(()=>x(new Error((ten||'lệnh')+' quá '+ms/1000+' giây')),ms))]);
 const ganThe=async(id,giu)=>{const t={tabId:id};let moi=false;
-  if(!GAN.has(id)){await hanCho(chrome.debugger.attach(t,'1.3'),5000,'gắn');GAN.set(id,0);moi=true}
+  if(!GAN.has(id)){try{await hanCho(chrome.debugger.attach(t,'1.3'),5000,'gắn');moi=true}
+    catch(e){try{await hanCho(chrome.debugger.sendCommand(t,'Emulation.setFocusEmulationEnabled',{enabled:true}),3000)}catch(_){throw e}}      // phần nền vừa khởi động lại nên QUÊN là đã gắn: Chrome báo 'đã gắn' nhưng lệnh vẫn chạy được -> dùng tiếp
+    GAN.set(id,0)}
   clearTimeout(GAN.get(id));GAN.set(id,setTimeout(async()=>{GAN.delete(id);try{await chrome.debugger.detach(t)}catch(e){}},giu||60000));
   try{await hanCho(chrome.debugger.sendCommand(t,'Emulation.setFocusEmulationEnabled',{enabled:true}),3000)}catch(e){}
   return moi};
@@ -37,7 +39,7 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
     if(m.loai==='gan-debugger'){tl({ok:1,moi:await ganThe(s.tab.id,m.giu)});return}
     if(m.loai==='chu-that'){      // gõ chữ THẬT (isTrusted) vào ô đang chọn, thay chữ đang bôi đen
-      const t={tabId:s.tab.id};if(!GAN.has(t.tabId)){tl({});return}
+      const t={tabId:s.tab.id};await ganThe(t.tabId);
       if(m.phim){for(const c of String(m.chu||'')){await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:'keyDown',key:c,text:c,unmodifiedText:c}),3000,'gõ phím');await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:'keyUp',key:c}),3000,'gõ phím')}tl({ok:1});return}      // gõ TỪNG PHÍM: cho trang nghe keydown/keyup
       await hanCho(chrome.debugger.sendCommand(t,'Input.insertText',{text:String(m.chu||'')}),5000,'gõ chữ');tl({ok:1});return}
     if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo

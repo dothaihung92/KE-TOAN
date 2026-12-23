@@ -1,20 +1,21 @@
 # Trang đăng nhập MISA GIẢ (2 bước) để thử tiện ích: python3 trang_dang_nhap.py <tình huống> <cổng>. Tài khoản trong file là giả.
 # dung, submit, that (chỉ nhận chuột/phím thật), sai, otp, nho_khac, nho_dung, chet, khong (chưa lưu tài khoản),
 # velai (trang vẽ lại form 3 lần khi khởi động), xoatrang (giá trị gõ giả lập bị bỏ, bấm Tiếp tục thì form trắng lại), tailai (bấm trước khi trang sẵn sàng thì tải lại trang), tailai2 (như tailai nhưng 9 giây mới sẵn sàng),
+# nhothat (MISA nhớ tài khoản, chỉ nhận chữ gõ thật, bấm khi trống thì viền đỏ), mkla (sai mật khẩu, lệnh đăng nhập đi qua địa chỉ không có chữ login),
 # mktoast (sai mật khẩu, trả lời sau 9 giây, chữ báo lạ hiện 0,9 giây rồi mất, ô trắng lại), mkkin (sai mật khẩu, không hiện gì, ô trắng lại), mkform (sai mật khẩu, trang tự tải lại), mkxoa (ô mật khẩu bị xoá liên tục, không gửi được),
 # cham (máy chủ trả lời bước 1 sau 9 giây), chamb2 (máy chủ trả lời mật khẩu sau 9 giây), b1sai (MISA báo tài khoản không hợp lệ ở bước 1)
 import http.server,json,base64,sys,time
 CA=sys.argv[1]; PORT=int(sys.argv[2]); ST={"vao":False,"nop":0,"tai_login":0,"kq":[]}
-NHO={'nho_khac':'0307293740','nho_dung':'0316267842'}.get(CA,'')
+NHO={'nho_khac':'0307293740','nho_dung':'0316267842','nhothat':'0316267842','mkla':'0316267842'}.get(CA,'')
 LOGIN='''<!doctype html><meta charset=utf-8><body><h1>Phần mềm hóa đơn điện tử MISA meInvoice</h1><p>'''+'Trụ sở chính: Tầng 9, tòa nhà Technosoft, phố Duy Tân. '*12+'''</p><div id=f></div>
 <script>const V={},$=i=>document.getElementById(i);let nho='@NHO';const O=(id,ty,l)=>'<div class=g><div class=fl>'+l+'</div><input id='+id+' type='+ty+'></div>';
-function noi(){for(const i of ['a','b','m'])if($(i))$(i).addEventListener('input',x=>{if(('@CA'==='that'||'@CA'==='xoatrang')&&!x.isTrusted)return;V[i]=x.target.value})}
+function noi(){for(const i of ['a','b','m'])if($(i))$(i).addEventListener('input',x=>{if(('@CA'==='that'||'@CA'==='xoatrang'||'@CA'==='nhothat')&&!x.isTrusted)return;V[i]=x.target.value})}
 function kieu(){const n=$('n');if('@CA'==='submit'){const t=n.innerText,s=document.createElement('input');s.type='submit';s.id='n';s.value=t;n.replaceWith(s)}
  if('@CA'==='that'||'@CA'==='chet')n.addEventListener('click',x=>{if('@CA'==='chet'||!x.isTrusted)x.stopImmediatePropagation()},true)}
 function b1(){$('f').innerHTML='<h3>Đăng nhập tài khoản MISA</h3>'+O('a','text','Mã số thuế hoặc CCCD chủ hộ')+O('b','text','Email hoặc số điện thoại')+'<button id=n>Tiếp tục</button>';noi();kieu();$('n').onclick=async()=>{if('@CA'==='xoatrang'&&(!V.a||!V.b)){b1();return}if(!V.a||!V.b)return;await fetch('/login/b1',{method:'POST',body:'{}'});if('@CA'==='b1sai'){if(!$('e1'))$('f').insertAdjacentHTML('beforeend','<div id=e1>Mã số thuế hoặc email không hợp lệ</div>');return}b2(V.a)}}
 function b2(mst){$('f').innerHTML='<h3>Chào mừng, NGƯỜI DÙNG</h3><p>Hãy nhập mật khẩu để tiếp tục làm việc với mã số thuế<br><b>'+mst+'</b></p>'+('@CA'==='otp'?O('o','text','Mã xác thực OTP'):O('m','password','Mật khẩu'))+'<button id=n>Đăng nhập</button> <a id=k href="javascript:void 0">Quên mật khẩu?</a> <a id=kh href="javascript:void 0">Đăng nhập tài khoản khác</a><div id=e></div>';noi();kieu();
  $('kh').onclick=()=>{delete V.a;delete V.b;setTimeout(b1,400)};
- $('n').onclick=async()=>{const r=await(await fetch('/login/nop',{method:'POST',body:JSON.stringify(V)})).json();if(r.ok)location.href='/v3/hoa-don';else if('@CA'==='mktoast'||'@CA'==='mkkin'){$('m').value='';delete V.m;if('@CA'==='mktoast'){$('e').innerText='Đăng nhập chưa thành công, xin thử lại';setTimeout(()=>$('e').innerText='',900)}}else if('@CA'==='mkform')location.reload();else $('e').innerText='Tên đăng nhập hoặc mật khẩu không chính xác'};if('@CA'==='mkxoa')setInterval(()=>{if($('m')){$('m').value='';delete V.m}},400)}
+ $('n').onclick=async()=>{if('@CA'==='nhothat'&&!V.m){$('m').value='';$('m').style.border='1px solid red';return}const r=await(await fetch('@CA'==='mkla'?'/api/v3/nguoidung/ktra':'/login/nop',{method:'POST',body:JSON.stringify(V)})).json();if(r.ok)location.href='/v3/hoa-don';else if('@CA'==='mktoast'||'@CA'==='mkkin'||'@CA'==='mkla'){$('m').value='';delete V.m;if('@CA'==='mktoast'){$('e').innerText='Đăng nhập chưa thành công, xin thử lại';setTimeout(()=>$('e').innerText='',900)}}else if('@CA'==='mkform')location.reload();else $('e').innerText='Tên đăng nhập hoặc mật khẩu không chính xác'};if('@CA'==='mkxoa')setInterval(()=>{if($('m')){$('m').value='';delete V.m}},400)}
 nho?b2(nho):b1();
 if('@CA'==='velai'){for(const g of [900,2600,4300])setTimeout(()=>{if($('a')){for(const k in V)delete V[k];b1()}},g)}
 if('@CA'.startsWith('tailai')){let sang=false;setTimeout(()=>sang=true,'@CA'==='tailai2'?9000:2500);if('@CA'==='tailai2')document.addEventListener('keydown',x=>{if(x.key==='Enter'&&!sang)location.reload()},true);document.addEventListener('click',x=>{if(x.target.id==='n'&&!sang){x.stopImmediatePropagation();location.reload()}},true)}</script>'''.replace('@CA',CA).replace('@NHO',NHO)
@@ -35,8 +36,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(s):
         b=json.loads(s.rfile.read(int(s.headers['Content-Length'])))
         if s.path=='/login/b1': ST['b1']=ST.get('b1',0)+1; time.sleep(9 if CA=='cham' else .5); s.gui('{}','application/json'); return
-        if s.path=='/login/nop': ST["nop"]+=1; time.sleep(9 if CA in('chamb2','mktoast') else 0); ok=CA not in('sai','mktoast','mkkin','mkform','otp','chet','khong') and b=={"a":"0316267842","b":"ke.toan@vd.vn","m":"Mk#1đúng"}; ST["vao"]=ok; s.gui(json.dumps({"ok":ok,"Success":ok,"UserMessage":"" if ok else "MK_SAI_TU_MAY_CHU","AccessToken":"TOKENBIMAT"}),'application/json')
+        if s.path in('/login/nop','/api/v3/nguoidung/ktra'): ST["nop"]+=1; time.sleep(9 if CA in('chamb2','mktoast') else 0); ok=CA not in('sai','mkla','mktoast','mkkin','mkform','otp','chet','khong') and b=={"a":"0316267842","b":"ke.toan@vd.vn","m":"Mk#1đúng"}; ST["vao"]=ok; s.gui(json.dumps({"ok":ok,"Success":ok,"UserMessage":"" if ok else "MK_SAI_TU_MAY_CHU","AccessToken":"TOKENBIMAT"}),'application/json')
         elif s.path.endswith("/nhat-ky"): ST.setdefault("log",[]).extend(b["dong"])
         else: ST["kq"].append(b.get("msg",""))
-        if s.path!='/login/nop': s.gui('{}','application/json')
+        if s.path not in('/login/nop','/api/v3/nguoidung/ktra'): s.gui('{}','application/json')
 http.server.ThreadingHTTPServer(('127.0.0.1',PORT),H).serve_forever()
