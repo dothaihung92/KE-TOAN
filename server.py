@@ -5,6 +5,7 @@
   Backend: FastAPI + SQLite
 ============================================================
 """
+import collections
 import os
 import io
 import uuid
@@ -57,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-22.633"
+APP_BUILD = "2026-12-23.634"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -472,6 +473,7 @@ TRA_CUU_DS_DONG_THOI = 2
 _KHOA_TRA_CUU_DS = threading.BoundedSemaphore(TRA_CUU_DS_DONG_THOI)
 
 
+_KHOA_THONG_KE_TAI = threading.Lock()
 _KHOA_MTT_LOCK = threading.Lock()
 # Đã có lần tra cứu danh sách máy tính tiền DÙNG ĐƯỢC mã captcha trong phiên phần mềm này -> trang Thuế đòi mã cho mọi lượt tra cứu máy tính tiền:
 # lần tra cứu sau (kể cả công ty khác) xin mã NGAY thay vì gọi thử không mã (bị 401 -> tưởng hết token -> đăng nhập lại -> xin mã: tốn thêm lượt và lần hỏi).
@@ -1904,6 +1906,20 @@ class GDTClient:
             return results, total_expected
         return results
 
+    def _dem_tai(self, muc, giay=0.0, ghi_chu=""):
+        """Thống kê tải file (để màn tra cứu nói rõ vì sao chậm): muc = 'ok' (giay = thời gian trang Thuế trả 1 file) / '429' / 'mang' / 'http'."""
+        with _KHOA_THONG_KE_TAI:
+            tk = self.__dict__.setdefault("_tk_tai", {"ok": 0, "giay_ok": 0.0, "429": 0, "mang": 0, "http": 0, "loi_cuoi": ""})
+            tk[muc] += 1
+            if muc == "ok":
+                tk["giay_ok"] += giay
+            elif ghi_chu:
+                tk["loi_cuoi"] = str(ghi_chu)[:160]
+
+    def thong_ke_tai(self):
+        with _KHOA_THONG_KE_TAI:
+            return dict(self.__dict__.get("_tk_tai") or {"ok": 0, "giay_ok": 0.0, "429": 0, "mang": 0, "http": 0, "loi_cuoi": ""})
+
     # --- Tải file XML của 1 hóa đơn ---
     def download_xml(self, nbmst, khhdon, khmshdon, shdon, loai="purchase",
                      he_thong="query", max_retry=None):
@@ -1932,18 +1948,20 @@ class GDTClient:
         t_bat_dau_thu = time.time()
         NGUONG_THOI_GIAN_THU_LAI = 150  # giây — chặn cộng dồn khi hệ thống (vd
                                           # máy tính tiền) phản hồi chậm/treo liên tục
-        for attempt in range(so_lan):
-            if time.time() - t_bat_dau_thu > NGUONG_THOI_GIAN_THU_LAI:
-                break
+        attempt = 0
+        while attempt < so_lan and time.time() - t_bat_dau_thu <= NGUONG_THOI_GIAN_THU_LAI:
             extra_headers["request-id"] = str(uuid.uuid4())   # UUID mới mỗi lượt, đúng trang thật
             phien = None
+            t_goi = time.time()
             try:
                 phien = self._phien_mot_lan()       # mỗi lượt tải = 1 kết nối MỚI, tải xong đóng hẳn
                 r = phien.get(url, params=params, headers=extra_headers, timeout=90)
             except Exception as e:
                 last_err = e
+                self._dem_tai("mang", ghi_chu=f"{type(e).__name__}: {e}")
                 self._xu_ly_loi_http2(e)
-                time.sleep(min(sp["retry_base"] * (attempt + 1), 60))
+                attempt += 1
+                time.sleep(min(sp["retry_base"] * attempt, 60))
                 continue
             finally:
                 if phien is not None:
@@ -1952,19 +1970,23 @@ class GDTClient:
                     except Exception:
                         pass
             if r.status_code == 200 and r.content[:5] not in (b'{"mes', b'{"err'):
+                self._dem_tai("ok", time.time() - t_goi)
                 return r.content  # bytes của file zip
             if r.status_code == 401:
                 self._token_dead = True
                 return None   # hết phiên, thử lại vô ích
             if r.status_code == 429:
-                ra = r.headers.get("Retry-After")
-                try:
-                    wait = int(ra) if ra else sp["retry_base"] * (attempt + 1)
-                except Exception:
-                    wait = sp["retry_base"] * (attempt + 1)
-                time.sleep(min(wait, 60))
+                # CỐ ĐỊNH 2 giây như mọi chỗ gặp 429 khác (xem _cho_429). Trước đây riêng tải file chờ 4, 8, 12... tới 60 giây mà vẫn GIỮ CHỖ của
+                # luồng tải -> tải nhiều file thì gần hết số luồng ngồi chờ. 429 không tính vào số lần thử (chỉ chặn bằng tổng thời gian ở trên)
+                # để không bỏ sót file, trừ khi bên gọi tự giới hạn max_retry.
+                self._dem_tai("429", ghi_chu="HTTP 429")
+                if max_retry:
+                    attempt += 1
+                time.sleep(_cho_429(1))
                 continue
             last_err = f"status={r.status_code}"
+            self._dem_tai("http", ghi_chu=f"HTTP {r.status_code}")
+            attempt += 1
             time.sleep(sp["retry_base"])
         return None
 
@@ -1974,7 +1996,7 @@ class GDTClient:
         trên trang Thuế (chỉ xem dữ liệu, không phải in/tải file).
         max_retry: giới hạn số lần thử (khi xuất Excel hàng loạt -> đặt nhỏ để
         1 hóa đơn lỗi không làm nghẽn cả luồng nhiều phút).
-        cho_khi_429: True (mặc định) -> gặp 429 thì CHỜ theo Retry-After rồi thử lại
+        cho_khi_429: True (mặc định) -> gặp 429 thì CHỜ 2 giây (_cho_429) rồi thử lại
         (dùng cho tra cứu tương tác, không vội). False -> BỎ QUA NGAY khi bị giới
         hạn tốc độ, không chờ (dùng cho xuất Excel hàng loạt hàng nghìn hóa đơn,
         để 1 lượt rớt không kéo cả tiến trình chờ hàng chục phút).
@@ -2006,7 +2028,10 @@ class GDTClient:
         sp = SP()
         so_lan = max_retry if max_retry else sp["retry_max"]
         self._ghi_loi_chi_tiet("")
-        for attempt in range(so_lan):
+        attempt = 0
+        t_bat_dau_thu = time.time()
+        while attempt < so_lan and time.time() - t_bat_dau_thu <= 150:
+            attempt += 1
             extra_headers["request-id"] = str(uuid.uuid4())   # UUID mới mỗi lượt, đúng trang thật
             phien = None
             try:
@@ -2027,12 +2052,9 @@ class GDTClient:
                 if r.status_code == 429:
                     if not cho_khi_429:
                         return None   # bỏ ngay, không chờ (chế độ nhanh)
-                    ra = r.headers.get("Retry-After")
-                    try:
-                        wait = int(ra) if ra else sp["retry_base"] * (attempt + 1)
-                    except Exception:
-                        wait = sp["retry_base"] * (attempt + 1)
-                    time.sleep(min(wait, 60))
+                    if not max_retry:
+                        attempt -= 1      # 429 không tính vào số lần thử (chỉ chặn bằng tổng 150 giây)
+                    time.sleep(_cho_429(1))      # cố định 2 giây như mọi chỗ gặp 429 khác
                     continue
                 if not cho_khi_429:
                     return None
@@ -9660,6 +9682,24 @@ def _tu_dong_ket_xuat_bao_cao(cid, tu, den, msg, total_saved=0, file_saved=0,
         msg(stage="warn", text=f"Không tự kết xuất được XML TNCN: {str(e)[:120]}")
 
 
+def _mo_ta_toc_do_tai(moc, dau, nay):
+    """Đuôi dòng 'Đang tải file': tốc độ thật + trang Thuế trả 1 file mất bao lâu + số lần bị giới hạn/lỗi — nhìn là biết chậm do đâu."""
+    kq = []
+    giay = moc[-1][0] - moc[0][0]
+    if giay >= 15 and moc[-1][1] > moc[0][1]:
+        kq.append(f"{round((moc[-1][1] - moc[0][1]) * 60 / giay)} file/phút")
+    ok = nay["ok"] - dau["ok"]
+    if ok > 0:
+        kq.append(f"trang Thuế trả 1 file mất {(nay['giay_ok'] - dau['giay_ok']) / ok:.1f} giây")
+    for muc, ten in (("429", "bị giới hạn tốc độ (429)"), ("mang", "rớt kết nối"), ("http", "trang Thuế báo lỗi")):
+        so = nay[muc] - dau[muc]
+        if so:
+            kq.append(f"{ten} {so} lần")
+    if nay.get("loi_cuoi") and (nay["mang"] > dau["mang"] or nay["http"] > dau["http"]):
+        kq.append(f"lỗi gần nhất: {nay['loi_cuoi'][:80]}")
+    return " — " + "; ".join(kq) if kq else ""
+
+
 def _thu_lai_tai_file_loi(tai_lai_fn, loi_ban_dau, so_lan_toi_da=8, canh_bao_fn=None,
                           nen_dung_fn=None, sleep_fn=time.sleep):
     """Thử lại NHIỀU LƯỢT việc tải các file (XML hóa đơn) bị lỗi ở lượt đầu,
@@ -10562,6 +10602,8 @@ def _run_fetch_job(cid: int, body: dict):
                             so_khong_ma = 0
                             so_xong = 0
                             n_ds = len(ds_inv)
+                            tk_dau = client.thong_ke_tai()
+                            moc_tai = collections.deque([(time.time(), 0)])      # (lúc, số file ĐÃ TẢI MỚI) trong ~2 phút gần nhất -> tốc độ thật
                             with _cf.ThreadPoolExecutor(max_workers=SO_LUONG_SONG_SONG) as ex:
                                 futs = {ex.submit(_tai_1_file, inv): inv for inv in ds_inv}
                                 for fut in _cf.as_completed(futs):
@@ -10571,9 +10613,14 @@ def _run_fetch_job(cid: int, body: dict):
                                     except Exception:
                                         kq = "fail"
                                     so_xong += 1
-                                    msg(stage="download",
+                                    tk_nay = client.thong_ke_tai()
+                                    moc_tai.append((time.time(), tk_nay["ok"] - tk_dau["ok"]))
+                                    while len(moc_tai) > 2 and moc_tai[-1][0] - moc_tai[0][0] > 120:
+                                        moc_tai.popleft()
+                                    msg(stage="download", combo=f"{loai_txt}{ht_txt}", nhan=nhan,
                                         text=f"{nhan} {loai_txt}: {so_xong}/{n_ds} (còn {n_ds - so_xong})"
-                                             + (f" — đã có sẵn trên máy {so_bo_qua}, tải mới {so_ok - so_bo_qua}" if so_bo_qua else ""),
+                                             + (f" — đã có sẵn trên máy {so_bo_qua}, tải mới {so_ok - so_bo_qua}" if so_bo_qua else "")
+                                             + _mo_ta_toc_do_tai(moc_tai, tk_dau, tk_nay),
                                         cur=so_xong, total=n_ds)
                                     if kq == "skip":
                                         so_ok += 1; so_bo_qua += 1
@@ -10593,7 +10640,12 @@ def _run_fetch_job(cid: int, body: dict):
                                         loi.append(inv)
                             return so_ok, loi, so_bo_qua, so_khong_ma
 
+                        tk_truoc, t_truoc = client.thong_ke_tai(), time.time()
                         ok_1, loi_file, bo_qua, khong_ma = _tai_nhieu_file(invs, "Đang tải file")
+                        tk_sau = client.thong_ke_tai()
+                        if tk_sau["ok"] - tk_truoc["ok"] >= 50:      # tổng kết tốc độ để biết chậm do đâu (chỉ khi tải nhiều)
+                            msg(stage="info", text=f"⏱ {loai_txt}{ht_txt}: tải {tk_sau['ok'] - tk_truoc['ok']} file trong {_dinh_dang_giay(time.time() - t_truoc)}"
+                                                   + _mo_ta_toc_do_tai([(t_truoc, 0), (time.time(), tk_sau['ok'] - tk_truoc['ok'])], tk_truoc, tk_sau))
                         with khoa_tonghop:
                             file_saved += ok_1
 

@@ -3392,22 +3392,37 @@ async function doFetch(){
 // chuyển công ty chỉ NGỪNG THEO DÕI ở giao diện, job vẫn chạy nền bình
 // thường, quay lại là tự hiện lại đúng tiến độ và tiếp tục theo dõi.
 // ---- THANH TIẾN ĐỘ CHUNG 0–100%: lấy danh sách (45%) + tải file (40%) + đối chiếu/kết xuất Excel (15%) — đầy 100% là xong ----
-function tdMoi(){return {t0:Date.now(),combo:{},dl:{},buoc:1,xong:false,loi:false,max:0}}
+function tdMoi(){return {t0:Date.now(),combo:{},dl:{},file:{},mau:[],buoc:1,xong:false,loi:false,max:0}}
 function tdXuLy(td,m){
   const tx=String(m.text||'');
   const g=RE_TAG_THANG.exec(tx);
   if(g){
     const tienTo=g[1],loaiTag=g[2],sub=g[4];
     const c=td.combo[tienTo]||(td.combo[tienTo]={a:0,b:0,part:0});
-    if(loaiTag==='TIẾN ĐỘ'){const r=/xong (\d+)\/(\d+) tháng/.exec(sub);if(r){const a=+r[1],b=+r[2];if(a>c.a)c.part=0;c.a=a;c.b=b}}
+    if(loaiTag==='TIẾN ĐỘ'){const r=/xong (\d+)\/(\d+) tháng/.exec(sub);if(r){const a=+r[1],b=+r[2];if(a>c.a)c.part=0;c.a=a;c.b=b}const h=/đã lấy (\d+) hóa đơn/.exec(sub);if(h)c.hd=+h[1]}
     else{const r=/đã lấy (\d+)\/(\d+) hóa đơn/.exec(sub);if(r&&+r[2]>0)c.part=Math.max(c.part,Math.min(1,+r[1]/+r[2]))}
     return;
   }
+  if(m.stage==='download'&&m.total&&m.combo){      // máy chủ ghi rõ tổ hợp: đếm theo SỐ FILE — 1 hóa đơn thường tải xong không kéo cả 10.000 file máy tính tiền lên 85%
+    td.buoc=Math.max(td.buoc,2);const f=td.file[m.combo]||(td.file[m.combo]={cur:0,total:0});
+    if(!/Thử lại/.test(m.nhan||'')){f.cur=Math.max(f.cur,m.cur);f.total=m.total}
+    return}
   if(m.stage==='download'&&m.total){const k=/bán ra/.test(tx)?'ban':/mua vào/.test(tx)?'mua':'x';td.dl[k]=Math.max(td.dl[k]||0,m.cur/m.total);td.buoc=Math.max(td.buoc,2);return}
   if(/kết xuất Excel|đối chiếu|số dư đầu kỳ/i.test(tx))td.buoc=Math.max(td.buoc,3);
   if(m.stage==='done')td.xong=true;
   if(m.stage==='error')td.loi=true;
 }
+function tdFile(td){      // tổng số file đã tải / cần tải của các tổ hợp (tổ hợp chưa bắt đầu tải thì lấy số hóa đơn đã dò được)
+  let cur=0,total=0;if(!Object.keys(td.file).length)return {cur,total};
+  const loai=k=>k.replace(/ \(máy tính tiền\)$/,''),coTai=new Set(Object.keys(td.file).map(loai));      // loại không tick tải XML thì không tính
+  new Set([...Object.keys(td.file),...Object.keys(td.combo).filter(k=>coTai.has(loai(k)))]).forEach(k=>{const f=td.file[k],h=(td.combo[k]||{}).hd||0;cur+=f?f.cur:0;total+=f?f.total:h});
+  return {cur,total}}
+function tdEta(td,gio){      // đang tải file: ước theo TỐC ĐỘ TẢI THẬT khoảng 3 phút gần nhất (trước đây suy từ % chung nên báo "còn 18 phút" trong khi thực tế còn hơn 2 giờ)
+  const f=tdFile(td);if(td.buoc!==2||!f.total||f.cur>=f.total)return null;
+  const M=td.mau;if(!M.length||M[M.length-1].c!==f.cur)M.push({t:gio,c:f.cur});
+  while(M.length>2&&gio-M[0].t>180000)M.shift();
+  const s=(gio-M[0].t)/1000,d=f.cur-M[0].c;
+  return s>=20&&d>0?(f.total-f.cur)*s/d:null}
 function tdTinh(td){
   const cs=Object.entries(td.combo);
   const n=cs.length||1;
@@ -3415,6 +3430,7 @@ function tdTinh(td){
   let avgList=0,avgDl=0;
   cs.forEach(([tt,c])=>{const l=lst(c);avgList+=l;avgDl+=l>=1?(td.dl[/^bán/.test(tt)?'ban':'mua']||0):0});
   avgList/=n;avgDl/=n;
+  const f=tdFile(td);if(f.total)avgDl=avgList*f.cur/f.total;
   let pct=45*avgList+40*avgDl;
   if(td.buoc>=3)pct=Math.max(pct,85);
   if(td.xong)pct=100;else pct=Math.min(99,pct);
@@ -3433,10 +3449,12 @@ function tdVe(td){
     st.innerHTML=ten.map((t,i)=>{const k=i+1,xg=buoc>k,dg=buoc===k;return `<span style="padding:2px 9px;border-radius:12px;background:${xg?'#1f6b4a':dg?'#fff3b0':'#fff'};color:${xg?'#fff':'#333'};border:1px solid ${xg?'#1f6b4a':dg?'#e0b800':'#cfd8d3'};font-weight:${dg?700:500}">${xg?'✓':dg?'⏳':'○'} ${k}. ${t}</span>`}).join('')}
   if(eta){
     if(xong)eta.textContent='Đã xong — mất '+tdThoiGian((Date.now()-td.t0)/1000);
-    else{const el=(Date.now()-td.t0)/1000;eta.textContent=(pct>=8&&el>=15)?`Đã chạy ${tdThoiGian(el)} — còn khoảng ${tdThoiGian(el*(100-pct)/pct)}`:`Đã chạy ${tdThoiGian(el)}…`}
+    else{const el=(Date.now()-td.t0)/1000,ef=tdEta(td,Date.now()),dangTai=td.buoc===2&&tdFile(td).total>0;
+      if(dangTai)eta.textContent=`Đã chạy ${tdThoiGian(el)} — `+(ef===null?'đang đo tốc độ tải file…':`tải file còn khoảng ${tdThoiGian(ef)}`);
+      else eta.textContent=(pct>=8&&el>=15)?`Đã chạy ${tdThoiGian(el)} — còn khoảng ${tdThoiGian(el*(100-pct)/pct)}`:`Đã chạy ${tdThoiGian(el)}…`}
   }
 }
-function tdThoiGian(sec){sec=Math.max(0,Math.round(sec));if(sec<60)return sec+' giây';const m=Math.floor(sec/60),s=sec%60;return m+' phút'+(s?' '+s+' giây':'')}
+function tdThoiGian(sec){sec=Math.max(0,Math.round(sec));if(sec<60)return sec+' giây';if(sec>=3600)return Math.floor(sec/3600)+' giờ '+Math.floor(sec%3600/60)+' phút';const m=Math.floor(sec/60),s=sec%60;return m+' phút'+(s?' '+s+' giây':'')}
 async function watchFetchProgress(fetchCid){
   const box=document.getElementById('progressBox');
   const ptext=document.getElementById('progressText');
