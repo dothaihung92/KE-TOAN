@@ -12,6 +12,8 @@ const ganThe=async(id,giu)=>{const t={tabId:id};let moi=false;
   clearTimeout(GAN.get(id));GAN.set(id,setTimeout(async()=>{GAN.delete(id);try{await chrome.debugger.detach(t)}catch(e){}},giu||60000));
   try{await hanCho(chrome.debugger.sendCommand(t,'Emulation.setFocusEmulationEnabled',{enabled:true}),3000)}catch(e){}
   return moi};
+// sửa việc import đang nhớ: XẾP HÀNG từng lần đọc-sửa-ghi, hai lần cùng lúc sẽ đè mất nhau (từng làm quên số lần đã gửi mật khẩu)
+let HANG=Promise.resolve();const suaJob=f=>{const p=HANG.then(async()=>{const o=(await chrome.storage.session.get('ih_job')).ih_job;if(!o)return null;const k=f(o);await chrome.storage.session.set({ih_job:o});return k===undefined?null:k});HANG=p.catch(()=>{});return p};
 chrome.debugger.onDetach.addListener((src)=>{if(src.tabId)GAN.delete(src.tabId)});
 chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
   let h='';try{h=new URL(s.url||(s.tab&&s.tab.url)||'').host}catch(e){}
@@ -97,12 +99,14 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       const p=(await chrome.storage.local.get('cong')).cong||8686;let r=null;
       try{const x=await fetch('http://127.0.0.1:'+p+'/api/import-hd/cho');if(x.ok)r=await x.json()}catch(e){}
       tl(r&&r.ma?{ma:r.ma,p}:{});return}
-    if(m.loai==='ih-cho'){const o=(await chrome.storage.session.get('ih_job')).ih_job;tl({job:o&&o.han>Date.now()?o:null});return}
-    if(m.loai==='ih-lan'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.lan=(o.lan||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan:o?o.lan:0});return}
+    if(m.loai==='ih-cho'){await HANG;const o=(await chrome.storage.session.get('ih_job')).ih_job;tl({job:o&&o.han>Date.now()?o:null});return}
+    if(m.loai==='ih-lan'){tl({lan:(await suaJob(o=>o.lan=(o.lan||0)+1))||0});return}
     if(m.loai==='ih-dn'){      // đếm số lần đã tự điền đăng nhập (nhớ qua các lần tải trang): tránh thử sai mật khẩu nhiều lần làm khoá tài khoản
-      const o=(await chrome.storage.session.get('ih_job')).ih_job;let lan=0;if(o){const k='dn_'+(m.buoc||'b1');lan=o[k]=(o[k]||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan});return}
-    if(m.loai==='ih-bam'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.daBam=Date.now();await chrome.storage.session.set({ih_job:o})}tl({});return}
-    if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});const id=s.tab&&s.tab.id;if(GAN.has(id)){clearTimeout(GAN.get(id));GAN.delete(id);try{await chrome.debugger.detach({tabId:id})}catch(e){}}return}
+      const k='dn_'+(m.buoc||'b1');tl({lan:(await suaJob(o=>o[k]=(o[k]||0)+1))||0});return}
+    if(m.loai==='ih-ghi'){      // nhớ qua các lần tải trang: nop = lúc bấm gửi mật khẩu, vao = đã vào được MISA sau khi gửi, vet = nhật trình ngắn các lần thử
+      await suaJob(o=>{if('nop' in m)o.nop=m.nop;if('vao' in m)o.vao=m.vao;if(m.vet)o.vet=[...(o.vet||[]),String(m.vet).slice(0,160)].slice(-6)});tl({ok:1});return}
+    if(m.loai==='ih-bam'){await suaJob(o=>{o.daBam=Date.now()});tl({});return}
+    if(m.loai==='ih-xoa'){await HANG;await chrome.storage.session.remove('ih_job');tl({});const id=s.tab&&s.tab.id;if(GAN.has(id)){clearTimeout(GAN.get(id));GAN.delete(id);try{await chrome.debugger.detach({tabId:id})}catch(e){}}return}
     if(m.loai==='ih-nk'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/nhat-ky',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,dong:m.dong})})}catch(e){}tl({});return}
     if(m.loai==='ih-bao'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/bao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,ok:!!m.ok,msg:m.msg||'',buoc:!!m.buoc})})}catch(e){}tl({});return}
     if(m.loai==='luu-cho'){await chrome.storage.session.set({[kc]:m.cho});tl({});return}
