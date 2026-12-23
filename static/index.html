@@ -726,7 +726,7 @@ td.nv-sel{background:#cfe3ff !important;outline:1px solid #4a86d8;outline-offset
         <label class="chk"><input type="checkbox" id="bDT" checked> HĐ điện tử thường</label>
         <label class="chk"><input type="checkbox" id="bMTT" checked> HĐ máy tính tiền</label>
         <label class="chk"><input type="checkbox" id="bNganHang"> Lấy cả HĐ ngân hàng</label>
-        <label class="chk"><input type="checkbox" id="bDlXml"> Tải file XML về máy <span style="font-size:12px;color:#888">(không tick: lấy chi tiết dòng hàng ngay trong lúc tra cứu, nhanh hơn)</span></label>
+        <label class="chk"><input type="checkbox" id="bDlXml"> Tải file XML về máy</label>
       </div>
     </div>
 
@@ -3397,7 +3397,7 @@ function tdXuLy(td,m){
   const tx=String(m.text||'');
   const g=RE_TAG_THANG.exec(tx);
   if(g){
-    const tienTo=g[1],loaiTag=g[2],sub=g[4];if(/^chi tiết/.test(tienTo))return;      // dòng "lấy sẵn chi tiết" không phải 1 tổ hợp danh sách -> không tính vào %
+    const tienTo=g[1],loaiTag=g[2],sub=g[4];
     const c=td.combo[tienTo]||(td.combo[tienTo]={a:0,b:0,part:0});
     if(loaiTag==='TIẾN ĐỘ'){const r=/xong (\d+)\/(\d+) tháng/.exec(sub);if(r){const a=+r[1],b=+r[2];if(a>c.a)c.part=0;c.a=a;c.b=b}const h=/đã lấy (\d+) hóa đơn/.exec(sub);if(h)c.hd=+h[1]}
     else{const r=/đã lấy (\d+)\/(\d+) hóa đơn/.exec(sub);if(r&&+r[2]>0)c.part=Math.max(c.part,Math.min(1,+r[1]/+r[2]))}

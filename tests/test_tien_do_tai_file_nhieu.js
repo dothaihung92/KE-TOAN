@@ -14,8 +14,8 @@ const p = ctx.tdTinh(td); assert(p >= 59 && p <= 61, '3854/10142 ≈ 60%: ' + p)
 const e = ctx.tdEta(td, 60000); assert(Math.abs(e - 6288 / 46 * 60) < 5, 'còn ≈ 2 giờ 17 phút: ' + e);
 assert.strictEqual(ctx.tdThoiGian(e), '2 giờ 16 phút');
 f('bán ra (máy tính tiền)', 10142, 10142); assert.strictEqual(ctx.tdTinh(td), 85); assert.strictEqual(ctx.tdEta(td, 99999), null);
-// Bước "lấy nốt chi tiết dòng hàng" (không tải XML): 73/6855 từng báo "còn 30 phút" suy từ % — nay theo tốc độ thật; dòng "lấy sẵn chi tiết" không làm sai %
-const t2 = ctx.tdMoi(); ctx.tdXuLy(t2, { text: 'chi tiết dòng hàng: [TIẾN ĐỘ chung] đã lấy sẵn 5012/6855 trong lúc chờ danh sách' }); assert.strictEqual(Object.keys(t2.combo).length, 0);
+// Bước "lấy nốt chi tiết dòng hàng" (không tải XML): 73/6855 từng báo "còn 30 phút" suy từ % — nay theo tốc độ thật
+const t2 = ctx.tdMoi();
 ctx.tdXuLy(t2, { text: 'bán ra (máy tính tiền): [TIẾN ĐỘ chung] ✓ xong 12/12 tháng — đã lấy 10166 hóa đơn' });
 const g = n => ctx.tdXuLy(t2, { stage: 'download', combo: 'chi tiết dòng hàng', nhan: 'Lấy nốt', text: 'Đang lấy nốt chi tiết dòng hàng', cur: n, total: 6855 });
 g(73); assert.strictEqual(ctx.tdTinh(t2), 45); ctx.tdEta(t2, 0); g(173); assert(Math.abs(ctx.tdEta(t2, 60000) - 6682 / 100 * 60) < 5); g(6855); assert.strictEqual(ctx.tdTinh(t2), 85);

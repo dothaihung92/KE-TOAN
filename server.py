@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.648"
+APP_BUILD = "2026-12-23.649"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -1024,6 +1024,12 @@ class GDTClient:
                 return s_from, s_to, ket_qua
 
             het_token = []
+            def _tien_do_doan(xong):
+                if progress:
+                    progress(f"[TIẾN ĐỘ chung] {'✓ ' if xong == len(chi_cac_doan) else ''}xong {xong}/{len(chi_cac_doan)} đoạn còn lại (chỉ dò tiếp đoạn chưa xong, "
+                             f"phần đã lấy giữ nguyên) — lấy thêm {len(all_results)} hóa đơn")
+            _tien_do_doan(0)
+            so_doan_xong = 0
             with _cf.ThreadPoolExecutor(max_workers=so_luong_song_song) as ex:
                 futs = {ex.submit(_xu_ly_doan, doan): doan for doan in chi_cac_doan}
                 for fut in _cf.as_completed(futs):
@@ -1042,6 +1048,8 @@ class GDTClient:
                             continue
                         raise
                     _gop(s_from, s_to, ket_qua)
+                    so_doan_xong += 1
+                    _tien_do_doan(so_doan_xong)
             if het_token:
                 raise _loi_het_token((all_results, total_expected, loi_tich_luy, cac_doan_loi + [dict(d, total=0) for d in het_token]))
             return all_results, total_expected, loi_tich_luy, cac_doan_loi
@@ -1822,12 +1830,6 @@ class GDTClient:
                 if "/sco-query/" in url:
                     _MTT_DOI_CAPTCHA["co"] = True
             results.extend(datas)
-            _cb = self.__dict__.get("hd_moi_cb")
-            if _cb and datas:      # báo ngay trang vừa về để lấy chi tiết dòng hàng song song (xem _LayChiTietSom)
-                try:
-                    _cb(datas, "purchase" if "/purchase" in url else "sold", "sco-query" if "/sco-query/" in url else "query")
-                except Exception:
-                    pass
             # tổng số hóa đơn kỳ vọng (trang Thuế trả 'total')
             if total_expected is None:
                 total_expected = data.get("total")
@@ -9322,209 +9324,35 @@ def _chi_muc_file_hd(save_dir):
     return co_file
 
 
-class _LayChiTietSom:
-    """Lấy CHI TIẾT DÒNG HÀNG ngay trong lúc danh sách hóa đơn đang về từng trang (tận dụng cả lúc chờ mã captcha), thay vì đợi xong
-    hết danh sách mới quay lại lấy từng hóa đơn (ca thật: 10.166 HĐ máy tính tiền, danh sách mất 18 phút rồi mới bắt đầu lấy 6.855 chi tiết).
+class _NhipGoi:
+    """Giữ nhịp gọi chi tiết hóa đơn vừa sức trang Thuế: bị 429 thì MỌI luồng cùng nghỉ 2 giây (cố định, xem _cho_429) và giãn khoảng cách giữa 2 lệnh;
+    trôi chảy thì rút khoảng cách dần. Trước đây mỗi luồng tự chờ rồi gọi dồn (đổi hệ thống, đổi mã mẫu, tải XML) nên càng bị giới hạn nặng.
 
-    AN TOÀN — trước đây từng lấy chi tiết XEN với tải file XML nhiều luồng và bị tường lửa trang Thuế CHẶN CẢ IP, nên:
-    - nơi gọi chỉ bật khi lượt tra cứu KHÔNG tải file XML, không ở chế độ "Chậm & an toàn";
-    - ít luồng; tra cứu HÀNG LOẠT nhiều công ty cùng lúc vẫn chung 1 hạn mức TONG_TOI_DA lệnh, và 1 công ty có dấu hiệu bị chặn thì
-      MỌI công ty ngừng lấy sẵn NGHI_SAU_CHAN giây (cùng 1 địa chỉ mạng nên chặn là chặn chung); gặp 429 thì mọi luồng nghỉ 2 giây; 429 liên tiếp hoặc bị ngắt kết nối liên tiếp -> TỰ NGỪNG HẲN, phần còn lại để bước
-      "lấy nốt" sau khi có đủ danh sách (như cũ), không làm hỏng việc tra cứu danh sách;
-    - dùng bản sao phiên: 401 ở đây không đánh dấu phiên chính là chết; phiên hết hạn thì chờ luồng tra cứu đăng nhập lại rồi chạy tiếp.
-    Kết quả ghi dần vào bảng chi_tiet_som nên dừng/lỗi giữa chừng thì lần tra cứu sau vẫn dùng lại được."""
-    NGUONG_429 = 5
-    NGUONG_KET_NOI = 3
-    TONG_TOI_DA = 4
-    NGHI_SAU_CHAN = 600
-    HAN_MUC = threading.BoundedSemaphore(TONG_TOI_DA)      # dùng chung mọi công ty
-    CHAN = {"toi": 0.0}
-    TRUONG = ("khmshdon", "khhdon", "shdon", "nbmst")
+    KHÔNG lấy chi tiết song song với tra cứu DANH SÁCH: đã thử (build .647/.648) — trang Thuế tính giới hạn CHUNG, ca thật chi tiết dừng ở 129 hóa đơn
+    còn danh sách bị 429 liên tục, 13 phút chưa xong tháng nào (bình thường cả năm mất 18 phút)."""
+    def __init__(self):
+        self.khoa, self.ke_tiep, self.gian, self.luc_429, self.so_429 = threading.Lock(), 0.0, 0.0, 0.0, 0
 
-    def __init__(self, cid, client, so_luong, bo_qua=None, bao=None, huy=None):
-        self.cid, self.client, self.bo_qua, self.bao, self.huy = cid, client, bo_qua, bao, huy
-        self.khoa = threading.Condition()
-        self.hang = collections.deque()
-        self.da_thay, self.cho_ghi = set(), []
-        self.tong = self.xong = self.lien_tiep_429 = self.lien_tiep_kn = self.so_429 = 0
-        self.ngung, self.ngung_vi, self.nghi_toi, self.bao_luc = False, "", 0.0, 0.0
-        self._phu, self._phu_token = None, None
-        conn = db()
-        conn.execute("""CREATE TABLE IF NOT EXISTS chi_tiet_som(company_id INTEGER, khmshdon TEXT, khhdon TEXT, shdon TEXT, nbmst TEXT,
-            tthai TEXT, detail_json TEXT, luc REAL, UNIQUE(company_id, khmshdon, khhdon, shdon, nbmst))""")
-        conn.execute("DELETE FROM chi_tiet_som WHERE luc < ?", (time.time() - 7 * 86400,))
-        conn.commit()
-        self.da_co = {tuple(r)[:4]: r["tthai"] for r in conn.execute(
-            "SELECT khmshdon, khhdon, shdon, nbmst, tthai FROM chi_tiet_som WHERE company_id=?", (cid,))}
-        conn.close()
-        self.luong = [threading.Thread(target=self._lam, daemon=True) for _ in range(max(1, so_luong))]
-        for t in self.luong:
-            t.start()
-
-    def _khoa_hd(self, inv):
-        return tuple(str(inv.get(k) or "") for k in self.TRUONG)
-
-    def nhan(self, datas, loai, he_thong):
-        """1 trang danh sách vừa về: xếp hàng các hóa đơn cần lấy chi tiết (mỗi hóa đơn 1 lần, kể cả khi trang được dò lại)."""
+    def cho(self):
         with self.khoa:
-            if self.ngung:
-                return
-            for inv in datas:
-                k = self._khoa_hd(inv)
-                if k in self.da_thay:
-                    continue
-                self.da_thay.add(k)
-                if self.da_co.get(k) == str(inv.get("tthai") or "") or (self.bo_qua and self.bo_qua(inv, loai, he_thong)):
-                    continue
-                self.hang.append((k, str(inv.get("tthai") or ""), loai, he_thong))
-                self.tong += 1
-            self.khoa.notify_all()
+            luc = max(time.time(), self.ke_tiep)
+            self.ke_tiep = luc + self.gian
+        con = luc - time.time()
+        if con > 0:
+            time.sleep(con)
 
-    def _client_phu(self):
+    def bi_429(self):
         with self.khoa:
-            tk = getattr(self.client, "token", None)
-            if self._phu is None or self._phu_token != tk:
-                self._phu = self.client._ban_sao_phien_moi() if hasattr(self.client, "_ban_sao_phien_moi") else self.client
-                self._phu_token = tk
-            return self._phu, tk
+            nay = time.time()
+            self.so_429 += 1
+            if nay - self.luc_429 > 1:      # nhiều luồng cùng dính 1 đợt chỉ tính 1 lần
+                self.gian = min(4.0, max(0.4, self.gian * 1.6))
+            self.luc_429 = nay
+            self.ke_tiep = max(self.ke_tiep, nay + _cho_429(1))
 
-    def _dung_han(self, ly_do, bi_chan=False):
-        if bi_chan:
-            self.CHAN["toi"] = time.time() + self.NGHI_SAU_CHAN
+    def duoc(self):
         with self.khoa:
-            self.ngung_vi = self.ngung_vi or ly_do
-            self.ngung = True
-            self.khoa.notify_all()
-
-    def _nghi(self, giay):      # nghỉ nhưng thức ngay khi có lệnh ngừng
-        den = time.time() + giay
-        with self.khoa:
-            while not self.ngung and time.time() < den:
-                self.khoa.wait(min(0.5, max(0.01, den - time.time())))
-
-    def _lam(self):
-        while True:
-            with self.khoa:
-                while not self.ngung and not self.hang:
-                    self.khoa.wait(1)
-                if self.ngung:
-                    return
-                viec = self.hang.popleft()
-                con_nghi = self.nghi_toi - time.time()
-            if self.huy and self.huy():
-                return self._dung_han("đã dừng tra cứu")
-            if con_nghi > 0:
-                self._nghi(con_nghi)
-            while not self.HAN_MUC.acquire(timeout=1):
-                if self.ngung:
-                    return
-            if self.ngung or time.time() < self.CHAN["toi"]:
-                self.HAN_MUC.release()
-                return self._dung_han("trang Thuế vừa giới hạn một công ty khác")
-            (km, khh, sho, mst), tthai, loai, ht = viec
-            d, loi, tk = None, "", None
-            try:
-                phu, tk = self._client_phu()
-                d = phu.get_detail(mst, khh, km, sho, ht, max_retry=1, cho_khi_429=False, loai=loai)
-                loi = "" if d else phu.loi_chi_tiet_cuoi()
-            except Exception as e:
-                loi = f"{type(e).__name__}: {e}"
-            finally:
-                self.HAN_MUC.release()
-            if d and (d.get("hdhhdvu") or d.get("nbmst")):
-                with self.khoa:
-                    self.lien_tiep_429 = self.lien_tiep_kn = 0
-                    self.xong += 1
-                    self.cho_ghi.append((self.cid, km, khh, sho, mst, tthai, json.dumps(d, ensure_ascii=False), time.time()))
-                    ghi = len(self.cho_ghi) >= 40
-                if ghi:
-                    self._ghi_tam()
-                self._bao_tien_do()
-            elif loi.startswith("HTTP 401"):      # phiên hết hạn: không tự đăng nhập — chờ luồng tra cứu danh sách đăng nhập lại
-                with self.khoa:
-                    self.hang.appendleft(viec)
-                while not self.ngung and getattr(self.client, "token", None) == tk and not (self.huy and self.huy()):
-                    self._nghi(1)
-            elif loi.startswith("HTTP 429"):
-                with self.khoa:
-                    self.hang.appendleft(viec)
-                    self.so_429 += 1
-                    self.lien_tiep_429 += 1
-                    self.nghi_toi = time.time() + _cho_429(1)
-                    qua = self.lien_tiep_429 >= self.NGUONG_429
-                if qua:
-                    return self._dung_han("trang Thuế giới hạn tốc độ (429) liên tiếp", bi_chan=True)
-                self._nghi(_cho_429(1))
-            elif loi and not loi.startswith("HTTP "):      # ngắt kết nối/timeout: dấu hiệu tường lửa -> ngừng sớm
-                with self.khoa:
-                    self.hang.appendleft(viec)
-                    self.lien_tiep_kn += 1
-                    qua = self.lien_tiep_kn >= self.NGUONG_KET_NOI
-                if qua:
-                    return self._dung_han("kết nối tới trang Thuế bị ngắt liên tiếp", bi_chan=True)
-                self._nghi(3)
-            # lỗi HTTP khác / không có dữ liệu: bỏ qua ở đây, bước "lấy nốt" sẽ thử đủ các cách khác
-
-    def _bao_tien_do(self, bat_buoc=False):
-        if not self.bao or (not bat_buoc and time.time() - self.bao_luc < 2):
-            return
-        self.bao_luc = time.time()
-        self.bao(f"đã lấy sẵn {self.xong}/{self.tong} trong lúc chờ danh sách")
-
-    def _ghi_tam(self):
-        with self.khoa:
-            ds, self.cho_ghi = self.cho_ghi, []
-        if not ds:
-            return
-        try:
-            conn = db()
-            conn.executemany("INSERT OR REPLACE INTO chi_tiet_som VALUES (?,?,?,?,?,?,?,?)", ds)
-            conn.commit()
-            conn.close()
-        except Exception:      # DB đang bận: giữ lại, ghi ở lần sau
-            with self.khoa:
-                self.cho_ghi = ds + self.cho_ghi
-
-    def ket_thuc(self):
-        """Ngừng nhận việc, chờ các lượt đang gọi dở trả về (không để chạy chồng với bước lấy nốt), ghi hết xuống DB."""
-        with self.khoa:
-            self.ngung = True
-            self.khoa.notify_all()
-        for t in self.luong:
-            t.join(timeout=65)
-        self._ghi_tam()
-
-    def gan_vao_hoa_don(self):
-        """Gán chi tiết đã lấy sẵn vào các hóa đơn vừa lưu (đúng hóa đơn + đúng trạng thái). Trả số hóa đơn được gán."""
-        conn = db()
-        try:
-            som = {tuple(r)[:5]: r["detail_json"] for r in conn.execute(
-                "SELECT khmshdon, khhdon, shdon, nbmst, tthai, detail_json FROM chi_tiet_som WHERE company_id=?", (self.cid,))}
-            gan, dung = [], set()
-            if som:
-                for r in conn.execute("SELECT id, khmshdon, khhdon, shdon, nbmst, tthai FROM invoices WHERE company_id=? "
-                                      "AND (detail_json IS NULL OR detail_json='')", (self.cid,)):
-                    k = tuple(str(r[x] or "") for x in (*self.TRUONG, "tthai"))
-                    if k in som:
-                        gan.append((som[k], r["id"]))
-                        dung.add(k[:4])
-                conn.executemany("UPDATE invoices SET detail_json=? WHERE id=?", gan)
-                conn.executemany("DELETE FROM chi_tiet_som WHERE company_id=? AND khmshdon=? AND khhdon=? AND shdon=? AND nbmst=?",
-                                 [(self.cid, *k) for k in dung])
-                conn.commit()
-            return len(gan)
-        finally:
-            conn.close()
-
-
-def _so_luong_chi_tiet_som(body, dl_map):
-    """Số luồng lấy chi tiết ngay lúc tra cứu danh sách; 0 = không làm (xem điều kiện an toàn ở _LayChiTietSom)."""
-    if body.get("chi_danh_sach") or time.time() < _LayChiTietSom.CHAN["toi"]:
-        return 0
-    if any(dl_map.get(x) for x in body.get("loai_list", ["purchase", "sold"])):
-        return 0      # có tải file XML: file đã đủ dòng hàng, và tuyệt đối không xen 2 loại lệnh
-    so = {"fast": 4, "balanced": 2}.get(CURRENT_SPEED, 0)
-    return min(so, 2) if body.get("batch") else so      # hàng loạt: mỗi công ty tối đa 2 luồng, tổng mọi công ty không quá TONG_TOI_DA
+            self.gian = self.gian * 0.96 if self.gian > 0.05 else 0.0
 
 
 def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
@@ -9581,20 +9409,47 @@ def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
              f"(hóa đơn không mã/tải file lỗi) — để Xuất Excel sau này không phải tải bù...")
 
     ly_do_loi = {}
+    nhip = _NhipGoi()
+    da_huy = lambda: bool((FETCH_JOBS.get(cid) or {}).get("cancel"))
+
+    def _chi_tiet(r, km, ht):
+        """Gọi chi tiết 1 hóa đơn: 429 -> cả nhóm nghỉ rồi gọi lại ĐÚNG lệnh này (tối đa 150 giây); lỗi khác thử 2 lần. Trả (dữ liệu, lỗi)."""
+        bat_dau, lan, loi = time.time(), 0, "không có dữ liệu"
+        while lan < 2 and time.time() - bat_dau <= 150 and not da_huy():
+            nhip.cho()
+            d = client.get_detail(r["nbmst"], r["khhdon"], km, r["shdon"], ht, max_retry=1, cho_khi_429=False, loai=r["loai"])
+            if d and (d.get("hdhhdvu") or d.get("nbmst")):
+                nhip.duoc()
+                return d, ""
+            loi = client.loi_chi_tiet_cuoi() or "không có dữ liệu"
+            if loi.startswith("HTTP 429"):
+                nhip.bi_429()
+                continue
+            if loi.startswith("HTTP 401"):
+                break
+            lan += 1
+            if lan < 2 and loi != "không có dữ liệu":
+                time.sleep(SP()["retry_base"])
+        return None, loi
 
     def _goi(r):
         ht0 = r["he_thong"] or "query"
         loi = []
         for ht in [ht0, ("sco-query" if ht0 == "query" else "query")]:
             for km in _bien_the_khmshdon(r["khmshdon"]):
+                if da_huy() or getattr(client, "_token_dead", False):
+                    ly_do_loi[r["id"]] = "; ".join(loi[-3:]) or "chưa gọi"
+                    return r["id"], None
                 try:
-                    d = client.get_detail(r["nbmst"], r["khhdon"], km, r["shdon"], ht,
-                                          max_retry=2, cho_khi_429=True, loai=r["loai"])
-                    if d and (d.get("hdhhdvu") or d.get("nbmst")):
+                    d, ly_do = _chi_tiet(r, km, ht)
+                    if d:
                         return r["id"], json.dumps(d, ensure_ascii=False)
-                    loi.append(f"chi tiết[{ht}]: {client.loi_chi_tiet_cuoi() or 'không có dữ liệu'}")
                 except Exception as e:
-                    loi.append(f"chi tiết[{ht}]: {type(e).__name__}")
+                    ly_do = type(e).__name__
+                loi.append(f"chi tiết[{ht}]: {ly_do}")
+                if ly_do.startswith("HTTP 429"):      # đang bị giới hạn: đổi hệ thống/mã mẫu/tải XML đều vô ích, chỉ làm bị giới hạn nặng hơn -> để vòng sau
+                    ly_do_loi[r["id"]] = "; ".join(loi[-3:])
+                    return r["id"], None
         # DỰ PHÒNG: không lấy được chi tiết thì thử TẢI FILE XML (hóa đơn có mã) — có file là Xuất Excel đọc được đủ dòng hàng
         if save_dir and str(r["ttxly"] if "ttxly" in r.keys() else "").strip() != "6":
             for ht in [ht0, ("sco-query" if ht0 == "query" else "query")]:
@@ -9619,7 +9474,18 @@ def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
     so_vong_khong_tien = 0
     vong = 0
     ds = can_nap
+
+    def _luu(kq):      # lưu DẦN: đang lấy hàng nghìn hóa đơn mà tắt máy/dừng thì phần đã lấy không mất
+        kq = [(dj, i) for i, dj in kq if dj != "FILE"]                     # "FILE": đã tải bù được file XML — không cần detail_json
+        if kq:
+            cn = db()
+            for dong in kq:
+                cn.execute("UPDATE invoices SET detail_json=? WHERE id=?", dong)
+            cn.commit(); cn.close()
+    moc = collections.deque([(time.time(), 0)])      # (lúc, số đã xong) trong ~3 phút gần nhất -> tốc độ thật
     while ds:
+        if da_huy():
+            return []
         if getattr(client, "_token_dead", False):
             # Phiên hết hạn GIỮA CHỪNG lúc đang lấy nốt chi tiết -> TỰ ĐĂNG
             # NHẬP LẠI (dùng trình duyệt ẩn vẽ captcha chính xác, giống
@@ -9653,7 +9519,7 @@ def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
             client = get_client(cid)   # client mới (token mới) sau khi đăng nhập lại
             continue
         vong += 1
-        ket_qua = {}
+        ket_qua, cho_luu = {}, []
         # Dùng submit()+as_completed() thay vì ex.map() — map() trả kết quả
         # THEO ĐÚNG THỨ TỰ đưa vào (phải đợi hóa đơn ĐẦU DANH SÁCH xong mới
         # trả, dù hóa đơn SAU đó đã xong từ lâu), nên KHÔNG thể báo tiến độ
@@ -9668,16 +9534,21 @@ def _dam_bao_du_chi_tiet_hoa_don(cid, client, save_dir, msg, chi_ids=None):
                 inv_id, dj = fut.result()
                 if dj:
                     ket_qua[inv_id] = dj
+                    cho_luu.append((inv_id, dj))
+                    if len(cho_luu) >= 25:
+                        _luu(cho_luu); cho_luu = []
                 da_xong_tam = (len(can_nap) - len(ds)) + len(ket_qua)
+                moc.append((time.time(), da_xong_tam))
+                while len(moc) > 2 and moc[-1][0] - moc[0][0] > 180:
+                    moc.popleft()
+                giay = moc[-1][0] - moc[0][0]
+                toc_do = f" — {round((moc[-1][1] - moc[0][1]) * 60 / giay)} hóa đơn/phút" if giay >= 20 else ""
+                if nhip.so_429:
+                    toc_do += f"; bị trang Thuế giới hạn tốc độ (429) {nhip.so_429} lần"
                 msg(stage="download", cur=da_xong_tam, total=len(can_nap), combo="chi tiết dòng hàng", nhan="Lấy nốt",
                     text=f"Đang lấy nốt chi tiết dòng hàng: {da_xong_tam}/{len(can_nap)} "
-                         f"(còn {len(can_nap) - da_xong_tam})")
-        if ket_qua:
-            cn = db()
-            for inv_id, dj in ket_qua.items():
-                if dj != "FILE":                     # "FILE": đã tải bù được file XML — không cần detail_json
-                    cn.execute("UPDATE invoices SET detail_json=? WHERE id=?", (dj, inv_id))
-            cn.commit(); cn.close()
+                         f"(còn {len(can_nap) - da_xong_tam}){toc_do}")
+        _luu(cho_luu)
         ds = [r for r in ds if r["id"] not in ket_qua]
         da_xong = len(can_nap) - len(ds)
         msg(stage="download", cur=da_xong, total=len(can_nap), combo="chi tiết dòng hàng", nhan="Lấy nốt",
@@ -10109,7 +9980,6 @@ def _run_fetch_job(cid: int, body: dict):
 
     def run():
         conn = db()
-        som = None
         try:
             # Ghi nhớ TRẠNG THÁI (tthai) của các hóa đơn ĐÃ CÓ trước khi xóa —
             # dùng để phát hiện hóa đơn bị THAY THẾ/ĐIỀU CHỈNH so với lần tra
@@ -10932,42 +10802,11 @@ def _run_fetch_job(cid: int, body: dict):
                 finally:
                     conn.close()
 
-            so_luong_som = _so_luong_chi_tiet_som(body, dl_map)
-            if so_luong_som:
-                try:
-                    co_file = _chi_muc_file_hd(save_dir)
-
-                    def _khoi_lay_som(inv, loai, he_thong):
-                        if not lay_ngan_hang and la_hoa_don_ngan_hang(inv):
-                            return True
-                        k = (str(inv.get("khmshdon", "")), str(inv.get("khhdon", "")), str(inv.get("shdon", "")), loai, he_thong)
-                        if k in old_detail_json and old_status.get(k) == str(inv.get("tthai", "")):
-                            return True      # chi tiết lần trước còn dùng được
-                        return co_file(inv.get("khhdon"), inv.get("shdon"), inv.get("nbmst"))
-                    som = _LayChiTietSom(cid, client, so_luong_som, bo_qua=_khoi_lay_som,
-                                         bao=lambda t: msg(stage="query", text=f"chi tiết dòng hàng: [TIẾN ĐỘ chung] {t}"),
-                                         huy=lambda: bool((FETCH_JOBS.get(cid) or {}).get("cancel")))
-                    client.hd_moi_cb = som.nhan
-                except Exception as e:
-                    som = None
-                    msg(stage="info", text=f"Không lấy sẵn được chi tiết dòng hàng trong lúc tra cứu ({str(e)[:80]}) — sẽ lấy sau khi có đủ danh sách")
-
             combos = [(loai, he_thong) for loai in loai_list for he_thong in he_thong_list]
             with _cf.ThreadPoolExecutor(max_workers=max(1, len(combos))) as ex:
                 futs = [ex.submit(_xu_ly_to_hop, loai, he_thong) for loai, he_thong in combos]
                 for fut in _cf.as_completed(futs):
                     fut.result()
-            if som:
-                client.hd_moi_cb = None
-                som.ket_thuc()
-                so_gan = som.gan_vao_hoa_don()
-                if som.tong:
-                    msg(stage="query", text=f"chi tiết dòng hàng: [TIẾN ĐỘ chung] ✓ xong phần lấy sẵn: {som.xong}/{som.tong}"
-                                            + (f" — ngừng sớm vì {som.ngung_vi}, phần còn lại lấy nốt ngay sau đây" if som.ngung_vi else ""))
-                if so_gan:
-                    msg(stage="info", text=f"⚡ Đã lấy sẵn chi tiết dòng hàng của {so_gan} hóa đơn ngay trong lúc tra cứu danh sách"
-                                           + (f" (gặp giới hạn tốc độ {som.so_429} lần)" if som.so_429 else ""))
-                som = None
 
             # Đã dừng theo yêu cầu (chuyển công ty khác/bấm dừng) giữa chừng —
             # KHÔNG được báo "Hoàn tất" (dữ liệu có thể còn dở dang do bị dừng
@@ -11029,6 +10868,10 @@ def _run_fetch_job(cid: int, body: dict):
                 pass
             except Exception as e:
                 msg(stage="warn", text=f"Không lấy nốt được chi tiết dòng hàng: {str(e)[:120]}")
+            if (FETCH_JOBS.get(cid) or {}).get("cancel"):
+                msg(stage="done", text=f"⏹ Đã dừng theo yêu cầu — đã lưu {total_saved} hóa đơn, phần chi tiết dòng hàng đã lấy được giữ lại cho lần sau.",
+                    total_saved=total_saved, file_saved=file_saved)
+                return
 
             # ===== TỔNG KẾT số hóa đơn theo trang Thuế (để biết lấy đủ chưa) =====
             tk_mua = thongke["purchase"]
@@ -11167,12 +11010,6 @@ def _run_fetch_job(cid: int, body: dict):
             msg(stage="error", text=f"Lỗi: {str(e)[:160]}")
         finally:
             conn.close()
-            client.hd_moi_cb = None
-            if som:      # lỗi giữa chừng: vẫn dừng các luồng và giữ phần đã lấy cho lần tra cứu sau
-                try:
-                    som.ket_thuc()
-                except Exception:
-                    pass
             job = FETCH_JOBS.get(cid)
             if job is not None:
                 job["running"] = False
