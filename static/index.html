@@ -6186,7 +6186,7 @@ async function hlIhMo(cids){
       <label style="width:170px"><b>Ký hiệu mẫu</b> <span class="hint" style="margin:0">(tuỳ chọn)</span><input id="hlIhMau" value="${ssEsc(cfg.mau||'')}" placeholder="vd 2C26MYY" style="${inp}"></label></div>
     <div style="margin-bottom:8px"><b>Tệp dữ liệu (file đã xuất của công ty)</b><select id="hlIhFile" style="${inp}">${fl.length?fl.map(f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`).join(''):'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>'}</select></div>`
     :`<div style="margin-bottom:8px"><label><b>Loại file:</b> <select id="hlIhKieuFile" style="${inp};width:auto"><option value="hd">File xuất hoá đơn mới nhất</option><option value="dc">File hoá đơn điều chỉnh mới nhất</option></select></label></div>`}
-    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. MISA bị đăng xuất thì tiện ích đăng nhập bằng tài khoản đã lưu; chưa lưu (hoặc MISA hỏi OTP/captcha) thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 2.1 trở lên — tải lại ở chrome://extensions.)</div>
+    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. MISA bị đăng xuất thì tiện ích đăng nhập bằng tài khoản đã lưu; chưa lưu (hoặc MISA hỏi OTP/captcha) thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 2.2 trở lên — tải lại ở chrome://extensions.)</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="background:#0277bd" id="hlIhNut" onclick="hlIhChay()">▶ Bắt đầu import</button>${mot?'<button class="btn ghost" onclick="hlIhLuu()">💾 Lưu cấu hình</button>':''}<button class="btn ghost" onclick="hlIhNhatKy()" title="Nhật ký từng bước tiện ích đã làm trên trang MISA — gửi người hỗ trợ khi bị kẹt">📋 Copy nhật ký import</button></div>
     <div id="hlIhKq" style="margin-top:10px;font-size:13px"></div></div>`;
   document.body.appendChild(o);hlIhDoiPm();
@@ -6235,7 +6235,7 @@ async function hlIhChay(){
         if(st&&!res){let t;
           if(st.buoc)t='đang làm: '+ssEsc(st.buoc);
           else if(st.da_lay)t='tiện ích đã nhận file, đang chờ trang MISA…';
-          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 2.1 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
+          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 2.2 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
           else t='đang mở Chrome…';
           ve(`⏳ <b>${ssEsc(ct)}</b>: ${t}`)}}
       dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome`);ve()}
@@ -6248,7 +6248,7 @@ async function hlIhCho(cid,ten,loai,pm,ve,dieuChinh){      // mở Chrome import
   for(let i=0;i<900&&!hlQtDung;i++){await new Promise(z=>setTimeout(z,2000));let st=null;try{st=await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma))}catch(e){}
     if(st&&st.ket_qua)return st.ket_qua;
     if(st&&st.buoc&&st.buoc_cach_day!=null&&st.buoc_cach_day>420)return {ok:false,msg:'tiện ích không báo thêm gì suốt 7 phút (trang MISA có thể đã chuyển đi/đóng) — bước cuối tiện ích báo: «'+st.buoc+'». Hãy kiểm tra lại trong MISA rồi chạy tiếp công ty kế.'};      // tiện ích ngừng báo (trang bị đóng/chuyển) -> không treo cả quy trình
-    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 2.1 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
+    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 2.2 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
   return {ok:false,msg:hlQtDung?'đã dừng':'chưa nhận được kết quả sau 30 phút — xem trang MISA trên Chrome'}}
 async function hlQuyTrinhMo(){
   const cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);

@@ -38,6 +38,7 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
     if(m.loai==='gan-debugger'){tl({ok:1,moi:await ganThe(s.tab.id,m.giu)});return}
     if(m.loai==='chu-that'){      // gõ chữ THẬT (isTrusted) vào ô đang chọn, thay chữ đang bôi đen
       const t={tabId:s.tab.id};if(!GAN.has(t.tabId)){tl({});return}
+      if(m.phim){for(const c of String(m.chu||'')){await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:'keyDown',key:c,text:c,unmodifiedText:c}),3000,'gõ phím');await hanCho(chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:'keyUp',key:c}),3000,'gõ phím')}tl({ok:1});return}      // gõ TỪNG PHÍM: cho trang nghe keydown/keyup
       await hanCho(chrome.debugger.sendCommand(t,'Input.insertText',{text:String(m.chu||'')}),5000,'gõ chữ');tl({ok:1});return}
     if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo
       const t={tabId:s.tab.id};await ganThe(t.tabId);

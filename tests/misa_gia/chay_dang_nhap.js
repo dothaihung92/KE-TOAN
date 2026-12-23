@@ -1,0 +1,15 @@
+// Thử tự đăng nhập MISA trên trang GIẢ: node tests/misa_gia/chay_dang_nhap.js <thư mục tiện ích> <tình huống> <cổng>   (LOG=1 in nhật ký; HAN=<giây> giới hạn)
+const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');
+const [,,goc,ca,port]=process.argv,CHO={dung:'vao',submit:'vao',that:'vao',nho_khac:'vao',nho_dung:'vao',velai:'vao',xoatrang:'vao',tailai:'vao',tailai2:'vao',cham:'vao',chamb2:'vao',sai:'dung',otp:'dung',chet:'dung',b1sai:'dung',khong:'dung'};
+(async()=>{const tam=fs.mkdtempSync(path.join(os.tmpdir(),'misadn_')),ext=tam+'/ext';fs.cpSync(goc,ext,{recursive:true});
+ fs.writeFileSync(ext+'/manifest.json',fs.readFileSync(ext+'/manifest.json','utf8').replaceAll('https://*.meinvoice.vn/*','http://127.0.0.1/*'));
+ const sv=spawn('python3',[path.join(__dirname,'trang_dang_nhap.py'),ca,port]);await new Promise(r=>setTimeout(r,900));
+ const ctx=await chromium.launchPersistentContext(tam+'/prof',{headless:false,args:['--headless=new','--disable-extensions-except='+ext,'--load-extension='+ext,'--no-sandbox']});
+ const p=await ctx.newPage(),t0=Date.now();await p.goto(`http://127.0.0.1:${port}/V3#ketoan-import=thuong&kt=abc&p=${port}`);
+ let t='',vao=false,dung=false;const han=(+process.env.HAN||80)*1000;
+ while(Date.now()-t0<han){await p.waitForTimeout(500);t=await p.evaluate(()=>location.pathname+' | '+((document.getElementById('ketoan-ih')||{}).textContent||'')).catch(()=>'');if(/nhap-khau/.test(t)){vao=true;break}if(/Hãy ĐĂNG NHẬP/.test(t)){dung=true;break}}
+ const st=await(await fetch(`http://127.0.0.1:${port}/st`)).json();await p.waitForTimeout(1800);const st2=await(await fetch(`http://127.0.0.1:${port}/st`)).json();
+ const lo=/Mk#1/.test(JSON.stringify(st2)),dat=(CHO[ca]==='vao'?vao:dung)&&!lo&&st.nop<=(ca==='sai'?1:ca in{otp:1,chet:1,khong:1,b1sai:1}?0:1);
+ if(process.env.LOG)console.log((st2.log||[]).join('\n'));
+ console.log(`${dat?'ĐẠT':'HỎNG'} [${ca}] ${Math.round((Date.now()-t0)/1000)}s | nộp mật khẩu ${st.nop} lần | tải trang ${st.tai_login} | lộ mật khẩu: ${lo}\n   ${t}`);
+ await ctx.close();sv.kill();fs.rmSync(tam,{recursive:true,force:true});process.exit(dat?0:1)})();
