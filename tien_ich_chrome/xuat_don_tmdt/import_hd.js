@@ -8,9 +8,12 @@
  const mm=/ketoan-import=(\w+)&kt=([\w-]+)(?:&p=(\d+))?/.exec(hs);
  let mm2=mm;if(!mm2&&!(await gui({loai:'ih-cho'})).job){const h=await gui({loai:'ih-hoi'});if(h.ma)mm2=[0,'',h.ma,String(h.p)]}      // dự phòng: hỏi phần mềm kế toán có việc đang chờ không
  let loiLay='';
- if(mm2){if(mm)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+ // phần nền có cùng bản với phần này không? Khác bản thì đếm lượt, nhật ký, gõ phím… đều không chạy mà không báo gì -> dừng ngay và nói rõ cách sửa
+ if(mm2||(await gui({loai:'ih-cho'})).job){const b=chrome.runtime.getManifest().version;let r=await gui({loai:'ih-ban'});if(r.ban!==b){await sl(1500);r=await gui({loai:'ih-ban'})}
+   if(r.ban!==b){loiLay='Chrome ở hồ sơ này còn chạy PHẦN NỀN CŨ của tiện ích ('+(r.ban||'trước 2.7')+', cần '+b+'). Mở chrome://extensions, bấm nút ⟳ (tải lại) ở tiện ích "Kế toán", rồi bấm Import lại trong phần mềm.';if(mm2)await gui({loai:'ih-bao',ma:mm2[2],p:mm2[3],ok:false,msg:loiLay})}}
+ if(mm2&&!loiLay){if(mm)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
    const r=await gui({loai:'ih-lay',kt:mm2[2],p:mm2[3]});if(r.loi)loiLay=r.loi;else if(r.loi_nen)loiLay='Phần nền của tiện ích không trả lời — vào chrome://extensions bấm tải lại tiện ích rồi bấm Import lại.'}
- if(!mm2&&!(await gui({loai:'ih-cho'})).job)return;
+ if(!mm2&&!loiLay&&!(await gui({loai:'ih-cho'})).job)return;
  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
  if(window.__ketoanIh)return;window.__ketoanIh=1;
  // NHẬT KÝ từng bước gửi về phần mềm (nút 📋 Copy nhật ký import) để biết chính xác kẹt ở đâu, không phải đoán
@@ -170,7 +173,8 @@
    // Bước 1 (chưa có mật khẩu) thử lại nhiều lần được; bước 2 chỉ gửi mật khẩu tối đa 2 lần để không làm khoá tài khoản
    // b2g = số lần MISA THẬT SỰ nhận mật khẩu (tối đa 2); b2 = số lượt thử điền (trang xoá ô / không nhận nút thì chưa phải thử mật khẩu)
    const b2=!!mk,TD=b2?4:6,{lan}=await gui({loai:'ih-dn',buoc:b2?'b2':'b1'}),guiMk=b2?(((await gui({loai:'ih-cho'})).job||{}).dn_b2g||0):0;if(!b2)quaB1=true;
-   if(b2?(!lan||lan>TD||guiMk>=2||guiMk&&!job.vao&&/sai|không đúng|không chính xác|chưa khớp|không khớp|khóa|khoá|incorrect|invalid|wrong|locked/i.test(traLoiMk)):lan>TD){const k=khungDn(),hien=k?(k.innerText||'').replace(/\s+/g,' ').trim().slice(0,160):'';
+   if(!lan){dnDung='phần nền của tiện ích không trả lời — vào chrome://extensions bấm ⟳ tải lại tiện ích "Kế toán", rồi bấm Import lại';return false}
+   if(b2?(lan>TD||guiMk>=2||guiMk&&!job.vao&&/sai|không đúng|không chính xác|chưa khớp|không khớp|khóa|khoá|incorrect|invalid|wrong|locked/i.test(traLoiMk)):lan>TD){const k=khungDn(),hien=k?(k.innerText||'').replace(/\s+/g,' ').trim().slice(0,160):'';
      if(k){const c=k.outerHTML.replace(/ value=("[^"]*"|'[^']*'|[^\s>]+)/g,'').replace(/\s+/g,' ');for(let q=0;q<4&&q*360<c.length;q++)ghiNK('  form '+(q+1)+': '+c.slice(q*360,(q+1)*360))}      // cấu trúc form (KHÔNG kèm giá trị đã điền) để chẩn đoán
      dnDung=b2?(guiMk?(job.vao?'đã đăng nhập ĐƯỢC (mật khẩu đúng) nhưng MISA lại đưa về trang đăng nhập':'đã gửi mật khẩu '+guiMk+' lần nhưng MISA vẫn hỏi lại'+(traLoiMk?' (MISA trả lời: '+traLoiMk.slice(0,120)+')':' và không nói lý do')+(biDay?' — MISA có xử lý rồi đưa về trang đăng nhập, chưa chắc do sai mật khẩu':' — nhiều khả năng mật khẩu đã lưu của công ty này không đúng')+nghiMk(dn.pass))+'. Dừng để tránh khoá tài khoản; hãy đăng nhập tay'+(job.vao?'':' rồi lưu lại mật khẩu trong phần mềm')+((job.vet||[]).length?' ['+job.vet.map((x,i)=>(i+1)+') '+x).join('; ')+']':''):'chưa gửi được mật khẩu: '+(loiGan?'Chrome không cho tiện ích gõ phím ('+loiGan+')':giuO?'ô mật khẩu không giữ được chữ ('+giuO+')':'đã gõ được mật khẩu nhưng trang không nhận nút "Đăng nhập"')+' [các ô: '+keO()+'] — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ'):'đã thử '+TD+' lần chưa qua được bước nhập mã số thuế/email (trang đang hiện: '+hien+') — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ';return false}
    bao(b2?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+(lan>1?' (lần '+lan+')':'')+'…');

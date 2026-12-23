@@ -47,7 +47,7 @@ FILES = [
     "tien_ich_chrome/xuat_don_tmdt/dau.js",
     "tien_ich_chrome/xuat_don_tmdt/chay.js",
     "tien_ich_chrome/xuat_don_tmdt/tu_dong.js",
-    "tien_ich_chrome/xuat_don_tmdt/nen.js",
+    "tien_ich_chrome/xuat_don_tmdt/nen2.js",
     "tien_ich_chrome/xuat_don_tmdt/misa.js",
     "tien_ich_chrome/xuat_don_tmdt/import_hd.js",
     "tien_ich_chrome/xuat_don_tmdt/import_hd_main.js",

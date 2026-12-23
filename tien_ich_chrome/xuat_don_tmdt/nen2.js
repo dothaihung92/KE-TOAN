@@ -1,3 +1,7 @@
+// BẢN của phần nền — PHẢI bằng "version" trong manifest.json (có test kiểm). Chrome mở lại sau khi file tiện ích được cập nhật thì hiển thị bản mới nhưng VẪN chạy phần nền CŨ đã nhớ sẵn
+// (đã tái hiện trên Chromium) -> phần nền tự thấy lệch bản thì tự nạp lại tiện ích, mỗi bản đúng 1 lần để không lặp mãi.
+const BAN='2.7';
+(async()=>{try{const v=chrome.runtime.getManifest().version;if(v===BAN||(await chrome.storage.local.get('nap_lai')).nap_lai===v)return;await chrome.storage.local.set({nap_lai:v});chrome.runtime.reload()}catch(e){}})();
 // Phần nền của tiện ích: (1) đổi mã dùng 1 lần lấy tài khoản sàn của công ty từ phần mềm kế toán trên máy (127.0.0.1);
 // (2) xoá cookie đăng nhập của sàn để đăng xuất tài khoản đang mở; (3) giữ tài khoản tạm + việc đang chờ (bộ nhớ phiên, theo TỪNG SÀN — trang đăng nhập có thể mở ở thẻ mới).
 const MIEN={'banhang.shopee.vn':'shopee.vn','accounts.shopee.vn':'shopee.vn','seller-vn.tiktok.com':'tiktok.com','sellercenter.lazada.vn':'lazada.vn'};
@@ -19,6 +23,7 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
   let h='';try{h=new URL(s.url||(s.tab&&s.tab.url)||'').host}catch(e){}
   const site=MIEN[h]||h,k='tk_'+site,kc='cho_'+site;
   try{
+    if(m.loai==='ih-ban'){tl({ban:BAN});return}
     if(m.loai==='lay-tk'){
       const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/san-tmdt/tk-mot-lan?t='+encodeURIComponent(m.kt));
       if(!r.ok){tl({loi:'Không lấy được tài khoản từ phần mềm kế toán ('+r.status+') — mã đã dùng/hết hạn, hãy bấm Mở trang lại.'});return}
