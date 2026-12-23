@@ -33,12 +33,15 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0);moi=true}
       clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},60000));
       tl({ok:1,moi});return}
+    if(m.loai==='chu-that'){      // gõ chữ THẬT (isTrusted) vào ô đang chọn, thay chữ đang bôi đen
+      const t={tabId:s.tab.id};if(!GAN.has(t.tabId)){tl({});return}
+      await chrome.debugger.sendCommand(t,'Input.insertText',{text:String(m.chu||'')});tl({ok:1});return}
     if(m.loai==='phim-that'){      // phím THẬT (isTrusted) qua chrome.debugger — vd Esc để đóng hộp thông báo
       const t={tabId:s.tab.id};
       if(!GAN.has(t.tabId)){await chrome.debugger.attach(t,'1.3');GAN.set(t.tabId,0)}
       clearTimeout(GAN.get(t.tabId));GAN.set(t.tabId,setTimeout(async()=>{GAN.delete(t.tabId);try{await chrome.debugger.detach(t)}catch(e){}},20000));
       const k=m.key||'Escape',ma={Escape:27,Enter:13}[k]||0;
-      for(const ty of ['rawKeyDown','keyUp'])await chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',{type:ty,key:k,code:k,windowsVirtualKeyCode:ma,nativeVirtualKeyCode:ma});
+      for(const ty of [m.chu?'keyDown':'rawKeyDown','keyUp'])await chrome.debugger.sendCommand(t,'Input.dispatchKeyEvent',Object.assign({type:ty,key:k,code:k,windowsVirtualKeyCode:ma,nativeVirtualKeyCode:ma},m.chu&&ty==='keyDown'?{text:m.chu}:{}));      // chu:'\r' -> Enter gửi được form
       await new Promise(r=>setTimeout(r,200));tl({ok:1});return}
     if(m.loai==='cho-tai'){await chrome.storage.session.set({cho_tai:{san:m.san,tabId:s.tab&&s.tab.id,han:Date.now()+(+m.ms||180000)}});await chrome.storage.session.remove('kq_tai_'+m.san);tl({});return}
     if(m.loai==='kq-tai'){tl((await chrome.storage.session.get('kq_tai_'+m.san))['kq_tai_'+m.san]||{});return}

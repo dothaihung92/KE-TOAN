@@ -50,6 +50,9 @@
  await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'MISA không hiện thông báo kết quả, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
  };
  const dich=new URL(job.target).pathname;
+ const ganDbg=()=>new Promise(r=>{try{chrome.runtime.sendMessage({loai:'gan-debugger'},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const thatBam=async e=>{const g=await ganDbg();if(g.moi)await sl(1000);return await thatBam0(e)};      // thanh vàng 'đang gỡ lỗi' hiện ra làm trang dịch xuống -> đo toạ độ SAU khi gắn
+ const thatBam0=e=>new Promise(r=>{try{e.scrollIntoView&&e.scrollIntoView({block:'center'});const b=khung(e);chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
  // ---- TRANG ĐĂNG NHẬP MISA: bước 1 = mã số thuế + email/SĐT -> "Tiếp tục"; bước 2 = mật khẩu -> "Đăng nhập" ----
  const oChu=()=>[...document.querySelectorAll('input')].filter(e=>vis(e)&&!e.disabled&&!e.readOnly&&/^(text|email|tel|number|search|)$/i.test(e.getAttribute('type')||''));
  const moTaO=e=>{let t=[e.placeholder,e.name,e.id,e.getAttribute('aria-label'),e.getAttribute('formcontrolname'),...[...(e.labels||[])].map(l=>l.innerText)].join(' ');
@@ -58,13 +61,27 @@
  const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
  const go=async(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
    if(e.value!==v){e.focus();e.select();document.execCommand('insertText',false,v);await sl(200)}e.dispatchEvent(new Event('blur',{bubbles:true}));return e.value===v};
+ const nenDn=(m)=>new Promise(r=>{try{chrome.runtime.sendMessage(m,x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
+ const nutDn=re=>{const ds=[...document.querySelectorAll('button,input[type=submit],input[type=button],[role=button],a,div,span')].filter(e=>vis(e)&&re.test(chu(e)));      // MISA có thể dùng <input type=submit value="Tiếp tục">
+   const hang=e=>/^(BUTTON|INPUT)$/.test(e.tagName)?0:e.closest('button,[role=button]')?1:/^A$/.test(e.tagName)?2:3;const e=ds.sort((a,b)=>hang(a)-hang(b)||a.querySelectorAll('*').length-b.querySelectorAll('*').length)[0];return e&&(e.closest('button,[role=button],a')||e)};
+ const RE_LOI_DN=/[^\n]*(không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa)[^\n]*/i;
+ // bấm nút của 1 bước đăng nhập và CHẮC CHẮN trang đã nhận: (1) bấm giả lập -> (2) gõ lại + bấm bằng bàn phím/chuột THẬT -> (3) phím Enter thật. oV = [[ô, giá trị]…]
+ const nopBuoc=async(re,oV,coMk)=>{
+   const qua=()=>!laDangNhap()||!!oMk()!==coMk||oV.some(([o])=>!o.isConnected||!vis(o))||RE_LOI_DN.test(vanBan().normalize('NFC')),cho=async ms=>{for(let t=Date.now();Date.now()-t<ms;){if(qua())return true;await sl(300)}return qua()};
+   const n0=await doi(()=>{const n=nutDn(re);return n&&bat(n)?n:null},3000);
+   if(n0){bao('đang bấm "'+chu(n0)+'"…');kich(n0);if(await cho(3500))return true}
+   bao('MISA chưa nhận cú bấm — bấm lại bằng chuột thật…');const g=await ganDbg();if(g.moi)await sl(1000);
+   for(const [o,v] of oV){if(!o.isConnected)continue;o.focus();o.select();await nenDn({loai:'chu-that',chu:v});await sl(200);if(o.value!==v)await go(o,v)}
+   const n=nutDn(re);if(n){await thatBam(n);if(await cho(5000))return true}
+   const cuoi=oV.map(x=>x[0]).filter(o=>o.isConnected).pop();if(cuoi){cuoi.focus();await nenDn({loai:'phim-that',key:'Enter',chu:'\r'});if(await cho(5000))return true}
+   return false};
  let quaB1=!!job.dn_b1;      // đã tự nhập mã số thuế + email ở bước 1 trong việc này -> trang mật khẩu đúng là của tài khoản đã lưu
  let dnDung='';      // lý do dừng tự đăng nhập -> chuyển sang chờ người dùng đăng nhập tay
  const tuDangNhap=async()=>{      // làm 1 bước đăng nhập; trả true nếu vừa bấm nút
    const dn=job.dn;if(!dn||dnDung)return false;
    const mk=oMk(),ds=oChu(),tim=re=>ds.find(e=>re.test(moTaO(e)));
    if(tim(/captcha|mã xác (nhận|thực|minh)|mã bảo mật|\botp\b/i)){dnDung='MISA đang hỏi mã xác thực/OTP/captcha — bạn nhập tay giúp';return false}
-   const loi=vanBan().normalize('NFC').match(/[^\n]*(không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa)[^\n]*/i);
+   const loi=vanBan().normalize('NFC').match(RE_LOI_DN);
    if(loi){dnDung='MISA báo: '+loi[0].trim().slice(0,150)+' — kiểm tra lại tài khoản đã lưu, hoặc đăng nhập tay';return false}
    let om=tim(/mã số thuế|\bmst\b|tax|cccd/i),ou=tim(/email|điện thoại|tên đăng nhập|tài khoản|user|phone/i);
    if(!mk&&!om&&!ou&&ds.length===2){om=ds[0];ou=ds[1]}
@@ -73,19 +90,21 @@
    if(mk&&!om&&!ou){      // trang chỉ hỏi mật khẩu: "Chào mừng, … làm việc với mã số thuế …" = MISA NHỚ tài khoản lần trước, có thể là của CÔNG TY KHÁC
      const m=/mã số thuế\s*:?\s*(\d{10}(?:-?\d{3})?|\d{12})/i.exec(vanBan().normalize('NFC').replace(/\s+/g,' ')),mstTrang=m?m[1].replace(/\D/g,''):'',so=x=>String(x||'').replace(/\D/g,'');
      const khac=mstTrang&&so(dn.mst).length!==12&&mstTrang!==so(dn.mst)&&mstTrang!==so(job.mst);      // đăng nhập bằng CCCD (12 số) thì trang có thể hiện MST khác -> không so
-     const nut=timNut(/^Đăng nhập (bằng )?tài khoản khác$/i);
+     const nut=nutDn(/^Đăng nhập (bằng )?tài khoản khác$/i);
      if(!quaB1||khac){
        const {lan}=nut?await gui({loai:'ih-dn',buoc:'b0'}):{lan:0};
-       if(nut&&lan&&lan<=2){bao('MISA đang nhớ tài khoản '+(mstTrang?'của mã số thuế '+mstTrang:'cũ')+' — chuyển sang đăng nhập tài khoản đã lưu của công ty…');quaB1=false;kich(nut);for(let k=0;k<10&&oMk();k++)await sl(600);return true}
+       if(nut&&lan&&lan<=2){bao('MISA đang nhớ tài khoản '+(mstTrang?'của mã số thuế '+mstTrang:'cũ')+' — chuyển sang đăng nhập tài khoản đã lưu của công ty…');quaB1=false;kich(nut);for(let k=0;k<6&&oMk();k++)await sl(600);if(oMk()){await thatBam(nut);for(let k=0;k<8&&oMk();k++)await sl(600)}return true}
        if(khac){dnDung='MISA đang chờ mật khẩu của mã số thuế '+mstTrang+', không phải công ty này ('+dn.mst+'). Bấm "Đăng nhập tài khoản khác"';return false}}}
    const buoc=mk?'b2':'b1',{lan}=await gui({loai:'ih-dn',buoc});if(!mk)quaB1=true;
    if(!lan||lan>2){dnDung=mk?'đã thử mật khẩu đã lưu 2 lần chưa vào được — dừng để tránh bị khoá tài khoản, hãy đăng nhập tay':'chưa qua được bước nhập mã số thuế/email — hãy đăng nhập tay';return false}
    bao(mk?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+'…');
    const du=(!om||await go(om,dn.mst))&&(!ou||await go(ou,dn.user))&&(!mk||await go(mk,dn.pass));
    if(!du){dnDung='không điền được ô đăng nhập — hãy đăng nhập tay';return false}
-   await sl(400);const n=await doi(()=>timNut(mk?/^(Đăng nhập|Login|Sign in|Tiếp tục)$/i:/^(Tiếp tục|Tiếp theo|Continue|Next|Đăng nhập)$/i,true),5000);
-   if(n)kich(n);else{const o=mk||ou;for(const t of ['keydown','keypress','keyup'])o.dispatchEvent(new KeyboardEvent(t,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}))}
-   for(let k=0;k<12&&laDangNhap()&&!!oMk()===!!mk;k++){await sl(700);if(/không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa/i.test(vanBan().normalize('NFC')))break}
+   await sl(400);
+   const xong=await nopBuoc(mk?/^(Đăng nhập|Login|Sign in|Tiếp tục)$/i:/^(Tiếp tục|Tiếp theo|Continue|Next|Đăng nhập)$/i,[[om,dn.mst],[ou,dn.user],[mk,dn.pass]].filter(x=>x[0]),!!mk);
+   if(!xong){const o=mk||ou;let kh=o;for(let k=0;k<6&&kh.parentElement&&!kh.querySelector('button,input[type=submit]');k++)kh=kh.parentElement;
+     sao('Trang đăng nhập MISA không nhận nút bấm (tiện ích '+chrome.runtime.getManifest().version+'):\n'+kh.outerHTML.replace(/ value="[^"]*"/g,'').slice(0,4000));      // không chép giá trị đã điền
+     dnDung='đã điền tài khoản nhưng MISA không nhận nút "'+(mk?'Đăng nhập':'Tiếp tục')+'" — bạn bấm tay giúp (đã COPY cấu trúc trang, Ctrl+V gửi người hỗ trợ)';return false}
    return true};
  // đã bấm Nhập khẩu ở lần tải trang trước (MISA có thể TẢI LẠI / CHUYỂN về danh sách hoá đơn sau khi nhập) -> không chạy lại từ đầu
  if(job.daBam){
@@ -97,6 +116,7 @@
  while(!location.pathname.startsWith(dich)){
    if(Date.now()-t0>20*60000){await ketThuc(false,'Chờ đăng nhập MISA quá 20 phút — hãy đăng nhập rồi bấm Import lại.');return}
    if(laDangNhap()){      // ở trang đăng nhập (kể cả bước 1 CHƯA có ô mật khẩu) thì KHÔNG tự chuyển trang — trước đây cứ chuyển làm mất chữ người dùng đang gõ
+     const b=oMk()?2:1;if(b!==window.__ihBuocDn){window.__ihBuocDn=b;if(/không nhận nút/.test(dnDung))dnDung=''}      // người dùng bấm tay giúp 1 bước -> bước kế tự làm tiếp
      if(await tuDangNhap()){nhacDn=0;continue}
      if((!job.dn||dnDung||Date.now()-t0>15000)&&nhacDn++%5===0)bao((dnDung||(job.dn?'chưa tự đăng nhập được':'công ty này chưa lưu tài khoản MISA (lưu ở khung 📥 Import vào MISA trong phần mềm)'))+'. Hãy ĐĂNG NHẬP MISA — xong tiện ích tự chạy tiếp.','#b26a00')}
    else if(document.body&&vanBan().length>400&&Date.now()-t0>4000&&Date.now()-lanDi>15000){lanDi=Date.now();bao('đang chuyển tới trang Nhập khẩu hoá đơn…');location.href=job.target;return}
@@ -108,9 +128,6 @@
  bao('đã vào trang Nhập khẩu — chờ trang tải xong…');
  const choTrang=await doi(()=>[...document.querySelectorAll('label,div,span,p')].find(e=>vis(e)&&e.children.length===0&&/Chọn mẫu hóa đơn|Chọn mẫu hoá đơn/i.test(e.innerText||'')||vis(e)&&e.children.length===0&&/^Chọn tệp dữ liệu$/.test((e.innerText||'').trim())),60000);
  if(!choTrang){sao('Trang MISA không thấy khung chọn tệp:\n'+nutHien());await ketThuc(false,'Trang Nhập khẩu không hiện khung chọn tệp sau 60 giây. Đã COPY danh sách nút — dán (Ctrl+V) cho người hỗ trợ.');return}
- const ganDbg=()=>new Promise(r=>{try{chrome.runtime.sendMessage({loai:'gan-debugger'},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
- const thatBam=async e=>{const g=await ganDbg();if(g.moi)await sl(1000);return await thatBam0(e)};      // thanh vàng 'đang gỡ lỗi' hiện ra làm trang dịch xuống -> đo toạ độ SAU khi gắn
- const thatBam0=e=>new Promise(r=>{try{e.scrollIntoView&&e.scrollIntoView({block:'center'});const b=khung(e);chrome.runtime.sendMessage({loai:'click-that',x:b.left+b.width/2,y:b.top+b.height/2},x=>{void chrome.runtime.lastError;r(x||{})})}catch(_){r({})}});
  const bam=async(n)=>{      // bấm giả lập; trang không đổi sau 2,5 giây (MISA bỏ qua sự kiện giả) -> bấm bằng chuột THẬT (Chrome debugger)
    const t0=vanBan();kich(n);await sl(2500);
    if(vanBan()===t0&&n.isConnected&&!(typeof conHop==='function'&&conHop())){bao('bấm lại bằng chuột thật…');await thatBam(n);await sl(2500)}};
