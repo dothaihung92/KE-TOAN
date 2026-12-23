@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.635"
+APP_BUILD = "2026-12-23.636"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50697,7 +50697,13 @@ def san_hang_loat_ds():
 
 # ---- TỰ ĐỘNG IMPORT file hoá đơn vào PHẦN MỀM HOÁ ĐƠN (trước tiên: MISA meInvoice; sau này thêm phần mềm khác ở _IH_PM) ----
 _IH_PM = {
+    # dang_nhap = các ô đăng nhập RIÊNG của từng phần mềm (mỗi phần mềm đăng nhập một kiểu): khung cấu hình vẽ theo khai báo này, lưu tách theo phần mềm.
+    # o: k = khoá lưu, bi_mat = mã hoá + không trả ra giao diện, mac_dinh "mst" = điền sẵn MST công ty. mo_ta: các bước đăng nhập để người dùng biết.
     "misa": {"ten": "MISA meInvoice",
+             "dang_nhap": {"mo_ta": "MISA đăng nhập 2 bước: (1) mã số thuế + email/số điện thoại → Tiếp tục; (2) mật khẩu → Đăng nhập",
+                           "o": [{"k": "mst", "ten": "Mã số thuế hoặc CCCD chủ hộ", "buoc": 1, "mac_dinh": "mst"},
+                                 {"k": "user", "ten": "Email hoặc số điện thoại", "buoc": 1},
+                                 {"k": "pass", "ten": "Mật khẩu", "buoc": 2, "bi_mat": True}]},
              "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
 }
@@ -50720,16 +50726,32 @@ def _ih_doc(cid):
         return {}
 
 
+def _ih_dang_nhap(c, pm):
+    """Thông tin đăng nhập đã lưu của RIÊNG phần mềm pm: {"link": ..., "o": {khoá: giá trị (ô bí mật đã mã hoá)}}. Đọc được cả dữ liệu bản .635 (chỉ có MISA, lưu chung)."""
+    d = (c.get("dang_nhap") or {}).get(pm)
+    if isinstance(d, dict):
+        return {"link": str(d.get("link") or ""), "o": dict(d.get("o") or {})}
+    if pm == "misa":
+        return {"link": c.get("link_dn") or "", "o": {k: c[c_cu] for k, c_cu in (("mst", "dn_mst"), ("user", "dn_user"), ("pass", "dn_pass")) if c.get(c_cu)}}
+    return {"link": "", "o": {}}
+
+
 @app.get("/api/import-hd/{cid}/cau-hinh")
 def ih_cau_hinh_xem(cid: int):
     c = _ih_doc(cid)
-    return {"phan_mem": c.get("phan_mem") or "misa", "link_dn": c.get("link_dn") or "", "ho_so": c.get("ho_so") or "", "loai": c.get("loai") or "thuong", "mau": c.get("mau") or "",
-            "dn_mst": c.get("dn_mst") or "", "dn_user": c.get("dn_user") or "", "co_mat_khau": bool(c.get("dn_pass")),      # KHÔNG trả mật khẩu ra giao diện
-            "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}} for k, v in _IH_PM.items()}}
+    dn = {}
+    for pm, v in _IH_PM.items():
+        d = _ih_dang_nhap(c, pm)
+        bi_mat = {o["k"] for o in v["dang_nhap"]["o"] if o.get("bi_mat")}
+        dn[pm] = {"link": d["link"], "gia_tri": {k: x for k, x in d["o"].items() if k not in bi_mat},      # KHÔNG trả ô bí mật ra giao diện
+                  "da_luu": sorted(k for k in d["o"] if k in bi_mat and d["o"][k])}
+    return {"phan_mem": c.get("phan_mem") or "misa", "ho_so": c.get("ho_so") or "", "loai": c.get("loai") or "thuong", "mau": c.get("mau") or "", "dang_nhap": dn,
+            "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}, "dang_nhap": v["dang_nhap"]} for k, v in _IH_PM.items()}}
 
 
 @app.post("/api/import-hd/{cid}/cau-hinh")
 def ih_cau_hinh_luu(cid: int, body: dict = Body(...)):
+    """body.dang_nhap = {khoá ô: giá trị} của phần mềm đang chọn: không gửi = giữ nguyên; ô bí mật để trống = giữ giá trị cũ; xoa_dang_nhap = xoá của RIÊNG phần mềm đó."""
     import re as _re
     link = str(body.get("link_dn") or "").strip()[:500]
     if link and not _re.match(r"^https://[\w.\-]+(/.*)?$", link):
@@ -50742,21 +50764,28 @@ def ih_cau_hinh_luu(cid: int, body: dict = Body(...)):
     if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
         raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
     cu = _ih_doc(cid)
-    # Tài khoản đăng nhập phần mềm hoá đơn: không gửi lên = giữ nguyên; mật khẩu để trống = giữ mật khẩu cũ; xoa_dang_nhap = xoá hẳn
-    dn = {k: cu.get(k) or "" for k in ("dn_mst", "dn_user", "dn_pass")}
+    tat_ca = {k: _ih_dang_nhap(cu, k) for k in _IH_PM}
+    o = tat_ca[pm]["o"]
     if body.get("xoa_dang_nhap"):
-        dn = {"dn_mst": "", "dn_user": "", "dn_pass": ""}
-    else:
-        if "dn_mst" in body:
-            dn["dn_mst"] = str(body.get("dn_mst") or "").strip()[:20]
-        if "dn_user" in body:
-            dn["dn_user"] = str(body.get("dn_user") or "").strip()[:120]
-        if str(body.get("dn_pass") or ""):
-            dn["dn_pass"] = _san_bao_mat(str(body["dn_pass"]))
-        if dn["dn_pass"] and not dn["dn_user"]:
-            raise HTTPException(400, "Nhập email hoặc số điện thoại đăng nhập phần mềm hoá đơn")
+        o = {}
+    elif isinstance(body.get("dang_nhap"), dict):
+        gui = body["dang_nhap"]
+        for khai in _IH_PM[pm]["dang_nhap"]["o"]:
+            k = khai["k"]
+            if k not in gui:
+                continue
+            if khai.get("bi_mat"):
+                if str(gui[k] or ""):
+                    o[k] = _san_bao_mat(str(gui[k]))
+            else:
+                o[k] = str(gui[k] or "").strip()[:120]
+        khai_ds = _IH_PM[pm]["dang_nhap"]["o"]
+        thieu = [x["ten"] for x in khai_ds if not x.get("bi_mat") and not o.get(x["k"])]
+        if thieu and any(o.get(x["k"]) for x in khai_ds if x.get("bi_mat")):
+            raise HTTPException(400, "Tài khoản đăng nhập còn thiếu: " + ", ".join(thieu))
+    tat_ca[pm] = {"link": link, "o": o}
     with open(_ih_cau_hinh_duong_dan(cid), "w", encoding="utf-8") as f:
-        json.dump(dict({"phan_mem": pm, "link_dn": link, "ho_so": ho_so, "loai": loai, "mau": str(body.get("mau") or "").strip()[:40]}, **dn), f, ensure_ascii=False)
+        json.dump({"phan_mem": pm, "ho_so": ho_so, "loai": loai, "mau": str(body.get("mau") or "").strip()[:40], "dang_nhap": tat_ca}, f, ensure_ascii=False)
     return {"ok": True}
 
 
@@ -50809,7 +50838,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     cfg = _ih_doc(cid)
     ho_so = str(body.get("ho_so") if body.get("ho_so") is not None else cfg.get("ho_so") or "").strip()
     target = _IH_PM[pm]["loai"][loai]["url"]
-    bat_dau = str(body.get("link_dn") or cfg.get("link_dn") or "").strip() or target
+    bat_dau = str(body.get("link_dn") or _ih_dang_nhap(cfg, pm)["link"]).strip() or target
     bay_gio = time.time()
     for k in [k for k, v in _IH_JOB.items() if v["han"] < bay_gio]:
         _IH_JOB.pop(k, None)
@@ -50821,7 +50850,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     conn.close()
     mst_cty = _chuan_mst(comp["mst"]) if comp else ""
     ma = secrets.token_urlsafe(18)
-    _IH_JOB[ma] = {"cid": int(cid), "mst": mst_cty, "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
+    _IH_JOB[ma] = {"cid": int(cid), "pm": pm, "mst": mst_cty, "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
     port = int((request.url.port if request is not None else 0) or 8686)
     url = bat_dau.split("#")[0] + f"#ketoan-import={loai}&kt={ma}&p={port}"
     exe, _ud = _san_chrome()
@@ -50866,14 +50895,15 @@ def ih_mot_lan(t: str, request: Request = None):
         b64 = base64.b64encode(f.read()).decode()
     dn = None
     if not v.get("da_dn"):
-        c = _ih_doc(v["cid"])
-        if c.get("dn_user") and c.get("dn_pass"):
-            try:
-                dn = {"mst": c.get("dn_mst") or v.get("mst", ""), "user": c["dn_user"], "pass": _san_mo_khoa(c["dn_pass"])}
-                v["da_dn"] = True
-            except Exception:
-                dn = None
-    return {"ten": v["ten"], "b64": b64, "dn": dn if dn and dn["pass"] else None, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc")), "mst": v.get("mst", "")}
+        o = _ih_dang_nhap(_ih_doc(v["cid"]), v["pm"])["o"]
+        khai_ds = _IH_PM[v["pm"]]["dang_nhap"]["o"]
+        try:
+            dn = {x["k"]: (_san_mo_khoa(o.get(x["k"])) if x.get("bi_mat") else o.get(x["k"]) or (v.get("mst", "") if x.get("mac_dinh") == "mst" else "")) for x in khai_ds}
+        except Exception:
+            dn = None
+        dn = dn if dn and all(dn.values()) else None      # thiếu ô nào thì để người dùng tự đăng nhập
+        v["da_dn"] = bool(dn)
+    return {"ten": v["ten"], "b64": b64, "dn": dn, "pm": v["pm"], "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc")), "mst": v.get("mst", "")}
 
 
 @app.post("/api/import-hd/bao")

@@ -6173,33 +6173,44 @@ async function hlIhMo(cids){
   try{cfg=await api(`/api/import-hd/${cid}/cau-hinh`)}catch(e){toast(e.message,'err');return}
   if(mot){try{fl=(await api(`/api/import-hd/${cid}/file`)).file||[]}catch(e){}}
   hlIhCfg=cfg;
-  const ct=hlDs.find(x=>x.id===cid)||{ten:cid},loai=Object.entries((cfg.ds_phan_mem[cfg.phan_mem]||{}).loai||{});
+  const ct=hlDs.find(x=>x.id===cid)||{ten:cid};
   const o=document.createElement('div');o.id='hlIhOv';o.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
   const inp='padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box';
   o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.35)">
     <div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">📥 Tự động import vào phần mềm hoá đơn</h3><button class="btn ghost" style="margin-left:auto" onclick="hlIhDong()">✖</button></div>
     <div class="hint" style="margin:4px 0 10px">${mot?'Công ty: <b>'+ssEsc(ct.ten)+'</b>':'Chạy lần lượt <b>'+cids.length+' công ty</b> đã chọn — mỗi công ty dùng file xuất mới nhất, link đăng nhập và hồ sơ Chrome đã lưu của công ty đó.'}</div>
-    <div style="margin-bottom:8px"><b>Phần mềm:</b> <select id="hlIhPm" style="${inp};width:auto">${Object.entries(cfg.ds_phan_mem).map(([k,v])=>`<option value="${k}"${k===cfg.phan_mem?' selected':''}>${ssEsc(v.ten)}</option>`).join('')}</select></div>
-    <div style="margin-bottom:8px"><b>Chọn loại hoá đơn để import:</b><br>${loai.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="radio" name="hlIhLoai" value="${k}"${k===cfg.loai?' checked':''}> ${ssEsc(t)}</label>`).join('')}</div>
-    ${mot?`<div style="margin-bottom:8px"><b>Link đăng nhập MISA của công ty</b> <span class="hint" style="margin:0">(để trống = mở thẳng trang Nhập khẩu)</span><input id="hlIhLink" value="${ssEsc(cfg.link_dn||'')}" placeholder="https://app3.meinvoice.vn/..." style="${inp}"></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label style="flex:1;min-width:220px"><b>Hồ sơ Chrome</b> <span class="hint" style="margin:0">(đã đăng nhập sẵn MISA)</span><select id="hlIhHs" style="${inp}"><option value="">(Chrome mặc định)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===cfg.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}</select></label>
+    <div style="margin-bottom:8px"><b>Phần mềm:</b> <select id="hlIhPm" onchange="hlIhDoiPm()" style="${inp};width:auto">${Object.entries(cfg.ds_phan_mem).map(([k,v])=>`<option value="${k}"${k===cfg.phan_mem?' selected':''}>${ssEsc(v.ten)}</option>`).join('')}</select></div>
+    <div style="margin-bottom:8px"><b>Chọn loại hoá đơn để import:</b><div id="hlIhLoaiBox"></div></div>
+    ${mot?`<div id="hlIhDnBox" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label style="flex:1;min-width:220px"><b>Hồ sơ Chrome</b><select id="hlIhHs" style="${inp}"><option value="">(Chrome mặc định)</option>${hlHs.map(h=>`<option value="${ssEsc(h.thu_muc)}"${h.thu_muc===cfg.ho_so?' selected':''}>${ssEsc(h.ten)}${h.email?' — '+ssEsc(h.email):''}</option>`).join('')}</select></label>
       <label style="width:170px"><b>Ký hiệu mẫu</b> <span class="hint" style="margin:0">(tuỳ chọn)</span><input id="hlIhMau" value="${ssEsc(cfg.mau||'')}" placeholder="vd 2C26MYY" style="${inp}"></label></div>
-    <div style="margin-bottom:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#f7f7fb"><b>🔐 Tài khoản đăng nhập phần mềm hoá đơn</b> <span class="hint" style="margin:0">(${cfg.co_mat_khau?'<b style="color:#1f6b4a">đã lưu mật khẩu</b> — bị đăng xuất thì tiện ích tự đăng nhập lại':'lưu 1 lần, bị đăng xuất thì tiện ích tự đăng nhập lại'})</span>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="hlIhDnMst" autocomplete="off" value="${ssEsc(cfg.dn_mst||ct.mst||'')}" placeholder="Mã số thuế / CCCD chủ hộ" title="Mã số thuế hoặc CCCD chủ hộ" style="${inp};width:150px"><input id="hlIhDnUser" autocomplete="off" value="${ssEsc(cfg.dn_user||'')}" placeholder="Email hoặc số điện thoại" style="${inp};flex:1;width:auto;min-width:170px">
-      <input id="hlIhDnPass" type="password" autocomplete="new-password" placeholder="${cfg.co_mat_khau?'●●●●●● (để trống = giữ nguyên)':'Mật khẩu'}" style="${inp};flex:1;width:auto;min-width:170px"><button class="btn sm ghost" style="margin:0" title="Hiện/ẩn mật khẩu đang nhập" onclick="const e=document.getElementById('hlIhDnPass');e.type=e.type==='password'?'text':'password'">👁</button></div>
-      <div class="hint" style="margin:4px 0 0">Mật khẩu mã hoá, chỉ lưu trên máy này.${cfg.dn_user||cfg.co_mat_khau?' <a href="#" onclick="hlIhXoaDn();return false">Xoá tài khoản đã lưu</a>':''}</div></div>
     <div style="margin-bottom:8px"><b>Tệp dữ liệu (file đã xuất của công ty)</b><select id="hlIhFile" style="${inp}">${fl.length?fl.map(f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`).join(''):'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>'}</select></div>`
     :`<div style="margin-bottom:8px"><label><b>Loại file:</b> <select id="hlIhKieuFile" style="${inp};width:auto"><option value="hd">File xuất hoá đơn mới nhất</option><option value="dc">File hoá đơn điều chỉnh mới nhất</option></select></label></div>`}
-    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. MISA bị đăng xuất thì tiện ích đăng nhập bằng tài khoản đã lưu; chưa lưu (hoặc MISA hỏi OTP/captcha) thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 1.96 trở lên — tải lại ở chrome://extensions.)</div>
+    <div class="hint" style="margin:0 0 10px">Phần mềm mở Chrome, tiện ích tự: chọn mẫu → chọn tệp dữ liệu → <b>Tiếp theo → Tiếp theo → Nhập khẩu</b>. MISA bị đăng xuất thì tiện ích đăng nhập bằng tài khoản đã lưu; chưa lưu (hoặc MISA hỏi OTP/captcha) thì đăng nhập tay, xong tiện ích tự chạy tiếp. (Cần tiện ích Chrome bản 1.97 trở lên — tải lại ở chrome://extensions.)</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" style="background:#0277bd" id="hlIhNut" onclick="hlIhChay()">▶ Bắt đầu import</button>${mot?'<button class="btn ghost" onclick="hlIhLuu()">💾 Lưu cấu hình</button>':''}</div>
     <div id="hlIhKq" style="margin-top:10px;font-size:13px"></div></div>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);hlIhDoiPm();
 }
-async function hlIhXoaDn(){if(confirm('Xoá tài khoản đăng nhập phần mềm hoá đơn đã lưu của công ty này?')&&await hlIhLuu(true))hlIhMo(hlIhDs)}
+function hlIhPm(){return (document.getElementById('hlIhPm')||{}).value||hlIhCfg.phan_mem||'misa'}
+function hlIhDoiPm(){      // mỗi phần mềm hoá đơn có loại hoá đơn, link và các ô đăng nhập RIÊNG (khai báo ở máy chủ _IH_PM) -> vẽ lại khi đổi phần mềm
+  const pm=hlIhPm(),K=hlIhCfg.ds_phan_mem[pm],lb=document.getElementById('hlIhLoaiBox'),db=document.getElementById('hlIhDnBox'),inp='padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box';
+  const ds=Object.entries(K.loai),chon=pm===hlIhCfg.phan_mem&&K.loai[hlIhCfg.loai]?hlIhCfg.loai:ds[0][0];
+  if(lb)lb.innerHTML=ds.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="radio" name="hlIhLoai" value="${k}"${k===chon?' checked':''}> ${ssEsc(t)}</label>`).join('');
+  if(!db)return;
+  const d=hlIhCfg.dang_nhap[pm]||{gia_tri:{},da_luu:[]},ct=hlDs.find(x=>x.id===hlIhDs[0])||{},buoc=[...new Set(K.dang_nhap.o.map(o=>o.buoc))],coLuu=d.da_luu.length>0;
+  const o=x=>{const luu=x.bi_mat&&d.da_luu.includes(x.k),v=x.bi_mat?'':(d.gia_tri[x.k]||(x.mac_dinh==='mst'?ct.mst||'':''));
+    return `<label style="flex:1;min-width:190px;font-size:12px">${ssEsc(x.ten)}<span style="display:flex;gap:4px"><input class="hlIhDn" data-k="${x.k}" ${x.bi_mat?'type="password" autocomplete="new-password"':'autocomplete="off"'} value="${ssEsc(v)}" placeholder="${luu?'●●●●●● (trống = giữ nguyên)':''}" style="${inp}">${x.bi_mat?'<button class="btn sm ghost" style="margin:0" title="Hiện/ẩn" onclick="const e=this.previousElementSibling;e.type=e.type===\'password\'?\'text\':\'password\';return false">👁</button>':''}</span></label>`};
+  db.innerHTML=`<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#f7f7fb"><b>🔐 Đăng nhập ${ssEsc(K.ten)}</b> <span class="hint" style="margin:0">(${coLuu?'<b style="color:#1f6b4a">đã lưu</b> — bị đăng xuất thì tiện ích tự đăng nhập lại':'lưu 1 lần, bị đăng xuất thì tiện ích tự đăng nhập lại'})</span>
+    <div class="hint" style="margin:2px 0 6px">${ssEsc(K.dang_nhap.mo_ta)}</div>
+    <label style="font-size:12px;display:block;margin-bottom:6px">Link đăng nhập (để trống = mở thẳng trang Nhập khẩu)<input id="hlIhLink" value="${ssEsc(d.link||'')}" placeholder="https://..." style="${inp}"></label>
+    ${buoc.map(b=>`<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px">${buoc.length>1?`<b style="font-size:12px;width:48px;padding-bottom:7px">Bước ${b}</b>`:''}${K.dang_nhap.o.filter(x=>x.buoc===b).map(o).join('')}</div>`).join('')}
+    <div class="hint" style="margin:0">Lưu riêng cho từng công ty và từng phần mềm; mật khẩu mã hoá, chỉ nằm trên máy này.${coLuu?' <a href="#" onclick="hlIhXoaDn();return false">Xoá tài khoản đã lưu</a>':''}</div></div>`;
+}
+async function hlIhXoaDn(){if(confirm('Xoá tài khoản đăng nhập phần mềm hoá đơn đã lưu của công ty này?')&&await hlIhLuu(true))hlIhDoiPm()}
 async function hlIhLuu(xoaDn){const cid=hlIhDs[0],v=id=>(document.getElementById(id)||{}).value||'';
   const loai=(document.querySelector('input[name=hlIhLoai]:checked')||{}).value||'thuong';
-  try{await api(`/api/import-hd/${cid}/cau-hinh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:v('hlIhPm')||'misa',loai,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),mau:v('hlIhMau'),dn_mst:v('hlIhDnMst'),dn_user:v('hlIhDnUser'),dn_pass:v('hlIhDnPass'),xoa_dang_nhap:!!xoaDn})});
-    const p=document.getElementById('hlIhDnPass');if(p&&p.value){p.value='';p.type='password';p.placeholder='●●●●●● (để trống = giữ nguyên)'}
+  try{await api(`/api/import-hd/${cid}/cau-hinh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:v('hlIhPm')||'misa',loai,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),mau:v('hlIhMau'),dang_nhap:Object.fromEntries([...document.querySelectorAll('.hlIhDn')].map(e=>[e.dataset.k,e.value])),xoa_dang_nhap:!!xoaDn})});
+    try{hlIhCfg=await api(`/api/import-hd/${cid}/cau-hinh`);hlIhDoiPm()}catch(e){}
     toast(xoaDn?'Đã xoá tài khoản đăng nhập đã lưu':'Đã lưu cấu hình import cho công ty','ok');return true}catch(e){toast(e.message,'err');return false}}
 async function hlIhChay(){
   const kq=document.getElementById('hlIhKq'),nut=document.getElementById('hlIhNut'),mot=hlIhDs.length===1,v=id=>(document.getElementById(id)||{}).value||'';
@@ -6221,7 +6232,7 @@ async function hlIhChay(){
         if(st&&!res){let t;
           if(st.buoc)t='đang làm: '+ssEsc(st.buoc);
           else if(st.da_lay)t='tiện ích đã nhận file, đang chờ trang MISA…';
-          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 1.96 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
+          else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 1.97 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
           else t='đang mở Chrome…';
           ve(`⏳ <b>${ssEsc(ct)}</b>: ${t}`)}}
       dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome`);ve()}
@@ -6234,7 +6245,7 @@ async function hlIhCho(cid,ten,loai,pm,ve,dieuChinh){      // mở Chrome import
   for(let i=0;i<900&&!hlQtDung;i++){await new Promise(z=>setTimeout(z,2000));let st=null;try{st=await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma))}catch(e){}
     if(st&&st.ket_qua)return st.ket_qua;
     if(st&&st.buoc&&st.buoc_cach_day!=null&&st.buoc_cach_day>420)return {ok:false,msg:'tiện ích không báo thêm gì suốt 7 phút (trang MISA có thể đã chuyển đi/đóng) — bước cuối tiện ích báo: «'+st.buoc+'». Hãy kiểm tra lại trong MISA rồi chạy tiếp công ty kế.'};      // tiện ích ngừng báo (trang bị đóng/chuyển) -> không treo cả quy trình
-    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 1.96 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
+    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 1.97 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
   return {ok:false,msg:hlQtDung?'đã dừng':'chưa nhận được kết quả sau 30 phút — xem trang MISA trên Chrome'}}
 async function hlQuyTrinhMo(){
   const cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);

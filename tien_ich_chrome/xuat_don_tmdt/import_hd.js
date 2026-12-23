@@ -56,8 +56,9 @@
    for(let p=e.parentElement,k=0;p&&k<3;p=p.parentElement,k++){if(p.querySelectorAll('input').length>1)break;t+=' '+(p.innerText||'').slice(0,80)}return t.normalize('NFC')};      // MISA dùng nhãn nổi trên ô (không phải placeholder) -> đọc cả chữ quanh ô
  const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(vis);
  const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
- const go=async(e,v)=>{if(e.value===v)return true;e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
+ const go=async(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
    if(e.value!==v){e.focus();e.select();document.execCommand('insertText',false,v);await sl(200)}e.dispatchEvent(new Event('blur',{bubbles:true}));return e.value===v};
+ let quaB1=!!job.dn_b1;      // đã tự nhập mã số thuế + email ở bước 1 trong việc này -> trang mật khẩu đúng là của tài khoản đã lưu
  let dnDung='';      // lý do dừng tự đăng nhập -> chuyển sang chờ người dùng đăng nhập tay
  const tuDangNhap=async()=>{      // làm 1 bước đăng nhập; trả true nếu vừa bấm nút
    const dn=job.dn;if(!dn||dnDung)return false;
@@ -69,7 +70,15 @@
    if(!mk&&!om&&!ou&&ds.length===2){om=ds[0];ou=ds[1]}
    if(ou===om)ou=ds.find(e=>e!==om);
    if(!mk&&!ou)return false;      // trang chưa vẽ xong
-   const buoc=mk?'b2':'b1',{lan}=await gui({loai:'ih-dn',buoc});
+   if(mk&&!om&&!ou){      // trang chỉ hỏi mật khẩu: "Chào mừng, … làm việc với mã số thuế …" = MISA NHỚ tài khoản lần trước, có thể là của CÔNG TY KHÁC
+     const m=/mã số thuế\s*:?\s*(\d{10}(?:-?\d{3})?|\d{12})/i.exec(vanBan().normalize('NFC').replace(/\s+/g,' ')),mstTrang=m?m[1].replace(/\D/g,''):'',so=x=>String(x||'').replace(/\D/g,'');
+     const khac=mstTrang&&so(dn.mst).length!==12&&mstTrang!==so(dn.mst)&&mstTrang!==so(job.mst);      // đăng nhập bằng CCCD (12 số) thì trang có thể hiện MST khác -> không so
+     const nut=timNut(/^Đăng nhập (bằng )?tài khoản khác$/i);
+     if(!quaB1||khac){
+       const {lan}=nut?await gui({loai:'ih-dn',buoc:'b0'}):{lan:0};
+       if(nut&&lan&&lan<=2){bao('MISA đang nhớ tài khoản '+(mstTrang?'của mã số thuế '+mstTrang:'cũ')+' — chuyển sang đăng nhập tài khoản đã lưu của công ty…');quaB1=false;kich(nut);for(let k=0;k<10&&oMk();k++)await sl(600);return true}
+       if(khac){dnDung='MISA đang chờ mật khẩu của mã số thuế '+mstTrang+', không phải công ty này ('+dn.mst+'). Bấm "Đăng nhập tài khoản khác"';return false}}}
+   const buoc=mk?'b2':'b1',{lan}=await gui({loai:'ih-dn',buoc});if(!mk)quaB1=true;
    if(!lan||lan>2){dnDung=mk?'đã thử mật khẩu đã lưu 2 lần chưa vào được — dừng để tránh bị khoá tài khoản, hãy đăng nhập tay':'chưa qua được bước nhập mã số thuế/email — hãy đăng nhập tay';return false}
    bao(mk?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+'…');
    const du=(!om||await go(om,dn.mst))&&(!ou||await go(ou,dn.user))&&(!mk||await go(mk,dn.pass));
