@@ -19,10 +19,12 @@
  const bao=d=>{try{document.dispatchEvent(new CustomEvent('ketoan-ih-mang',{detail:JSON.stringify(d)}))}catch(_){}};
  const dau=(m,u)=>{try{const x=new URL(u,location.href);if(!/^http/.test(x.protocol))return null;const d={id:++so,m:String(m||'GET').toUpperCase(),u:x.host+x.pathname};bao(Object.assign({k:'gui'},d));return d}catch(_){return null}};
  const laNhap=d=>/import|nhap-?khau/i.test(d.u)&&d.m!=='GET';
- const tomTat=t=>{try{const o=JSON.parse(t),kq=[];const lay=(x,sau)=>{if(!x||typeof x!=='object'||Array.isArray(x)||sau>1)return;for(const [k,v] of Object.entries(x)){if(v!==null&&typeof v==='object')lay(v,sau+1);else if(/success|error|message|code|status/i.test(k)&&v!==null&&v!=='')kq.push(k+'='+String(v).slice(0,150))}};lay(o,0);return kq.slice(0,6).join('; ')}catch(_){return ''}};
- const cuoi=(d,s,t)=>d&&bao(Object.assign({k:'xong',s,t:t&&laNhap(d)?tomTat(t):''},d));
+ const laDn=d=>/login|sign-?in|auth|account|password/i.test(d.u)&&d.m!=='GET';      // lệnh đăng nhập: chỉ lấy trường Success/Error/Message/Status, KHÔNG lấy mã/token
+ const canTT=d=>laNhap(d)||laDn(d);
+ const tomTat=(t,dn)=>{try{const o=JSON.parse(t),kq=[];const lay=(x,sau)=>{if(!x||typeof x!=='object'||Array.isArray(x)||sau>1)return;for(const [k,v] of Object.entries(x)){if(v!==null&&typeof v==='object')lay(v,sau+1);else if((dn?/success|error|message|status/i:/success|error|message|code|status/i).test(k)&&!/token|secret|password/i.test(k)&&v!==null&&v!=='')kq.push(k+'='+String(v).slice(0,150))}};lay(o,0);return kq.slice(0,6).join('; ')}catch(_){return ''}};
+ const cuoi=(d,s,t)=>d&&bao(Object.assign({k:'xong',s,t:t&&canTT(d)?tomTat(t,laDn(d)):''},d));
  const mo=XMLHttpRequest.prototype.open,gu=XMLHttpRequest.prototype.send;
  XMLHttpRequest.prototype.open=function(m,u){this.__ih=[m,u];return mo.apply(this,arguments)};
- XMLHttpRequest.prototype.send=function(){const i=this.__ih,d=i&&dau(i[0],String(i[1]));if(d)this.addEventListener('loadend',()=>{let t='';try{if(laNhap(d))t=this.responseType===''||this.responseType==='text'?this.responseText:this.responseType==='json'?JSON.stringify(this.response):''}catch(_){}cuoi(d,this.status,t)});return gu.apply(this,arguments)};
- const f0=window.fetch;window.fetch=function(a,o){const d=dau((o&&o.method)||(a&&a.method)||'GET',a&&a.url||String(a)),r=f0.apply(this,arguments);if(d)r.then(x=>{if(laNhap(d))x.clone().text().then(t=>cuoi(d,x.status,t),()=>cuoi(d,x.status));else cuoi(d,x.status)},()=>cuoi(d,0));return r};
+ XMLHttpRequest.prototype.send=function(){const i=this.__ih,d=i&&dau(i[0],String(i[1]));if(d)this.addEventListener('loadend',()=>{let t='';try{if(canTT(d))t=this.responseType===''||this.responseType==='text'?this.responseText:this.responseType==='json'?JSON.stringify(this.response):''}catch(_){}cuoi(d,this.status,t)});return gu.apply(this,arguments)};
+ const f0=window.fetch;window.fetch=function(a,o){const d=dau((o&&o.method)||(a&&a.method)||'GET',a&&a.url||String(a)),r=f0.apply(this,arguments);if(d)r.then(x=>{if(canTT(d))x.clone().text().then(t=>cuoi(d,x.status,t),()=>cuoi(d,x.status));else cuoi(d,x.status)},()=>cuoi(d,0));return r};
 })();
