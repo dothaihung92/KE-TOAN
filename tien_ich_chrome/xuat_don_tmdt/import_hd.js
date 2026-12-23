@@ -50,16 +50,46 @@
  await ketThuc(thanhCong,thanhCong?('Đã nhập khẩu xong: '+kq):('Đã bấm Nhập khẩu — kết quả: '+(kq||ton||'MISA không hiện thông báo kết quả, hãy xem trang MISA')),thanhCong?'#2e7d32':'#b26a00');
  };
  const dich=new URL(job.target).pathname;
+ // ---- TRANG ĐĂNG NHẬP MISA: bước 1 = mã số thuế + email/SĐT -> "Tiếp tục"; bước 2 = mật khẩu -> "Đăng nhập" ----
+ const oChu=()=>[...document.querySelectorAll('input')].filter(e=>vis(e)&&!e.disabled&&!e.readOnly&&/^(text|email|tel|number|search|)$/i.test(e.getAttribute('type')||''));
+ const moTaO=e=>{let t=[e.placeholder,e.name,e.id,e.getAttribute('aria-label'),e.getAttribute('formcontrolname'),...[...(e.labels||[])].map(l=>l.innerText)].join(' ');
+   for(let p=e.parentElement,k=0;p&&k<3;p=p.parentElement,k++){if(p.querySelectorAll('input').length>1)break;t+=' '+(p.innerText||'').slice(0,80)}return t.normalize('NFC')};      // MISA dùng nhãn nổi trên ô (không phải placeholder) -> đọc cả chữ quanh ô
+ const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(vis);
+ const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
+ const go=async(e,v)=>{if(e.value===v)return true;e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
+   if(e.value!==v){e.focus();e.select();document.execCommand('insertText',false,v);await sl(200)}e.dispatchEvent(new Event('blur',{bubbles:true}));return e.value===v};
+ let dnDung='';      // lý do dừng tự đăng nhập -> chuyển sang chờ người dùng đăng nhập tay
+ const tuDangNhap=async()=>{      // làm 1 bước đăng nhập; trả true nếu vừa bấm nút
+   const dn=job.dn;if(!dn||dnDung)return false;
+   const mk=oMk(),ds=oChu(),tim=re=>ds.find(e=>re.test(moTaO(e)));
+   if(tim(/captcha|mã xác (nhận|thực|minh)|mã bảo mật|\botp\b/i)){dnDung='MISA đang hỏi mã xác thực/OTP/captcha — bạn nhập tay giúp';return false}
+   const loi=vanBan().normalize('NFC').match(/[^\n]*(không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa)[^\n]*/i);
+   if(loi){dnDung='MISA báo: '+loi[0].trim().slice(0,150)+' — kiểm tra lại tài khoản đã lưu, hoặc đăng nhập tay';return false}
+   let om=tim(/mã số thuế|\bmst\b|tax|cccd/i),ou=tim(/email|điện thoại|tên đăng nhập|tài khoản|user|phone/i);
+   if(!mk&&!om&&!ou&&ds.length===2){om=ds[0];ou=ds[1]}
+   if(ou===om)ou=ds.find(e=>e!==om);
+   if(!mk&&!ou)return false;      // trang chưa vẽ xong
+   const buoc=mk?'b2':'b1',{lan}=await gui({loai:'ih-dn',buoc});
+   if(!lan||lan>2){dnDung=mk?'đã thử mật khẩu đã lưu 2 lần chưa vào được — dừng để tránh bị khoá tài khoản, hãy đăng nhập tay':'chưa qua được bước nhập mã số thuế/email — hãy đăng nhập tay';return false}
+   bao(mk?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+'…');
+   const du=(!om||await go(om,dn.mst))&&(!ou||await go(ou,dn.user))&&(!mk||await go(mk,dn.pass));
+   if(!du){dnDung='không điền được ô đăng nhập — hãy đăng nhập tay';return false}
+   await sl(400);const n=await doi(()=>timNut(mk?/^(Đăng nhập|Login|Sign in|Tiếp tục)$/i:/^(Tiếp tục|Tiếp theo|Continue|Next|Đăng nhập)$/i,true),5000);
+   if(n)kich(n);else{const o=mk||ou;for(const t of ['keydown','keypress','keyup'])o.dispatchEvent(new KeyboardEvent(t,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}))}
+   for(let k=0;k<12&&laDangNhap()&&!!oMk()===!!mk;k++){await sl(700);if(/không chính xác|không đúng|sai mật khẩu|không tồn tại|bị khóa|tạm khóa/i.test(vanBan().normalize('NFC')))break}
+   return true};
  // đã bấm Nhập khẩu ở lần tải trang trước (MISA có thể TẢI LẠI / CHUYỂN về danh sách hoá đơn sau khi nhập) -> không chạy lại từ đầu
  if(job.daBam){
+   if(laDangNhap()){await ketThuc(false,'MISA đòi đăng nhập lại ngay sau khi bấm Nhập khẩu — CHƯA chắc đã nhập xong. Hãy đăng nhập, xem danh sách hoá đơn rồi mới quyết định import lại (tránh nhập trùng).');return}
    if(!location.pathname.startsWith(dich)){await ketThuc(true,'MISA đã chuyển về danh sách hoá đơn sau khi bấm Nhập khẩu — coi là đã nhập xong (hãy kiểm tra lại số hoá đơn trong MISA).','#2e7d32');return}
    bao('trang MISA tải lại sau khi bấm Nhập khẩu — tiếp tục theo dõi kết quả…');await giamSat();return}
  // 2) chờ tới trang nhập khẩu (đăng nhập nếu cần)
  let t0=Date.now(),lanDi=0,nhacDn=0;
  while(!location.pathname.startsWith(dich)){
    if(Date.now()-t0>20*60000){await ketThuc(false,'Chờ đăng nhập MISA quá 20 phút — hãy đăng nhập rồi bấm Import lại.');return}
-   const mk=[...document.querySelectorAll('input[type=password]')].find(vis);
-   if(mk){if(nhacDn++%5===0)bao('hãy ĐĂNG NHẬP MISA — đăng nhập xong tiện ích tự chạy tiếp (chọn tệp → Tiếp theo → Nhập khẩu).','#b26a00')}
+   if(laDangNhap()){      // ở trang đăng nhập (kể cả bước 1 CHƯA có ô mật khẩu) thì KHÔNG tự chuyển trang — trước đây cứ chuyển làm mất chữ người dùng đang gõ
+     if(await tuDangNhap()){nhacDn=0;continue}
+     if((!job.dn||dnDung||Date.now()-t0>15000)&&nhacDn++%5===0)bao((dnDung||(job.dn?'chưa tự đăng nhập được':'công ty này chưa lưu tài khoản MISA (lưu ở khung 📥 Import vào MISA trong phần mềm)'))+'. Hãy ĐĂNG NHẬP MISA — xong tiện ích tự chạy tiếp.','#b26a00')}
    else if(document.body&&vanBan().length>400&&Date.now()-t0>4000&&Date.now()-lanDi>15000){lanDi=Date.now();bao('đang chuyển tới trang Nhập khẩu hoá đơn…');location.href=job.target;return}
    await sl(1000)}
  // 3) trang nhập khẩu

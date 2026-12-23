@@ -92,6 +92,8 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       tl(r&&r.ma?{ma:r.ma,p}:{});return}
     if(m.loai==='ih-cho'){const o=(await chrome.storage.session.get('ih_job')).ih_job;tl({job:o&&o.han>Date.now()?o:null});return}
     if(m.loai==='ih-lan'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.lan=(o.lan||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan:o?o.lan:0});return}
+    if(m.loai==='ih-dn'){      // đếm số lần đã tự điền đăng nhập (nhớ qua các lần tải trang): tránh thử sai mật khẩu nhiều lần làm khoá tài khoản
+      const o=(await chrome.storage.session.get('ih_job')).ih_job;let lan=0;if(o){const k='dn_'+(m.buoc||'b1');lan=o[k]=(o[k]||0)+1;await chrome.storage.session.set({ih_job:o})}tl({lan});return}
     if(m.loai==='ih-bam'){const o=(await chrome.storage.session.get('ih_job')).ih_job;if(o){o.daBam=Date.now();await chrome.storage.session.set({ih_job:o})}tl({});return}
     if(m.loai==='ih-xoa'){await chrome.storage.session.remove('ih_job');tl({});return}
     if(m.loai==='ih-bao'){try{await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/bao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:m.ma,ok:!!m.ok,msg:m.msg||'',buoc:!!m.buoc})})}catch(e){}tl({});return}

@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.634"
+APP_BUILD = "2026-12-23.635"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50724,6 +50724,7 @@ def _ih_doc(cid):
 def ih_cau_hinh_xem(cid: int):
     c = _ih_doc(cid)
     return {"phan_mem": c.get("phan_mem") or "misa", "link_dn": c.get("link_dn") or "", "ho_so": c.get("ho_so") or "", "loai": c.get("loai") or "thuong", "mau": c.get("mau") or "",
+            "dn_mst": c.get("dn_mst") or "", "dn_user": c.get("dn_user") or "", "co_mat_khau": bool(c.get("dn_pass")),      # KHÔNG trả mật khẩu ra giao diện
             "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}} for k, v in _IH_PM.items()}}
 
 
@@ -50740,8 +50741,22 @@ def ih_cau_hinh_luu(cid: int, body: dict = Body(...)):
     loai = str(body.get("loai") or "thuong")
     if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
         raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
+    cu = _ih_doc(cid)
+    # Tài khoản đăng nhập phần mềm hoá đơn: không gửi lên = giữ nguyên; mật khẩu để trống = giữ mật khẩu cũ; xoa_dang_nhap = xoá hẳn
+    dn = {k: cu.get(k) or "" for k in ("dn_mst", "dn_user", "dn_pass")}
+    if body.get("xoa_dang_nhap"):
+        dn = {"dn_mst": "", "dn_user": "", "dn_pass": ""}
+    else:
+        if "dn_mst" in body:
+            dn["dn_mst"] = str(body.get("dn_mst") or "").strip()[:20]
+        if "dn_user" in body:
+            dn["dn_user"] = str(body.get("dn_user") or "").strip()[:120]
+        if str(body.get("dn_pass") or ""):
+            dn["dn_pass"] = _san_bao_mat(str(body["dn_pass"]))
+        if dn["dn_pass"] and not dn["dn_user"]:
+            raise HTTPException(400, "Nhập email hoặc số điện thoại đăng nhập phần mềm hoá đơn")
     with open(_ih_cau_hinh_duong_dan(cid), "w", encoding="utf-8") as f:
-        json.dump({"phan_mem": pm, "link_dn": link, "ho_so": ho_so, "loai": loai, "mau": str(body.get("mau") or "").strip()[:40]}, f, ensure_ascii=False)
+        json.dump(dict({"phan_mem": pm, "link_dn": link, "ho_so": ho_so, "loai": loai, "mau": str(body.get("mau") or "").strip()[:40]}, **dn), f, ensure_ascii=False)
     return {"ok": True}
 
 
@@ -50837,16 +50852,28 @@ def ih_cho():
 
 
 @app.get("/api/import-hd/mot-lan")
-def ih_mot_lan(t: str):
-    """Tiện ích Chrome đổi mã lấy nội dung file (base64) cần nhập khẩu."""
+def ih_mot_lan(t: str, request: Request = None):
+    """Tiện ích Chrome đổi mã lấy nội dung file (base64) cần nhập khẩu + tài khoản đăng nhập phần mềm hoá đơn đã lưu (tài khoản CHỈ trả 1 lần cho mỗi mã)."""
     import base64
+    goc = (request.headers.get("origin") or "") if request is not None else ""
+    if goc and not goc.startswith("chrome-extension://"):
+        raise HTTPException(403, "Chỉ tiện ích Chrome được dùng mã này")
     v = _IH_JOB.get(str(t or ""))
     if not v or v["han"] < time.time():
         raise HTTPException(404, "Mã hết hạn — bấm Import lại trong phần mềm.")
     v["da_lay"] = True
     with open(v["duong_dan"], "rb") as f:
         b64 = base64.b64encode(f.read()).decode()
-    return {"ten": v["ten"], "b64": b64, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc")), "mst": v.get("mst", "")}
+    dn = None
+    if not v.get("da_dn"):
+        c = _ih_doc(v["cid"])
+        if c.get("dn_user") and c.get("dn_pass"):
+            try:
+                dn = {"mst": c.get("dn_mst") or v.get("mst", ""), "user": c["dn_user"], "pass": _san_mo_khoa(c["dn_pass"])}
+                v["da_dn"] = True
+            except Exception:
+                dn = None
+    return {"ten": v["ten"], "b64": b64, "dn": dn if dn and dn["pass"] else None, "loai": v["loai"], "target": v["target"], "mau": v.get("mau", ""), "dc": bool(v.get("dc")), "mst": v.get("mst", "")}
 
 
 @app.post("/api/import-hd/bao")
