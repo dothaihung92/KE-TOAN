@@ -81,10 +81,19 @@
    ghiNK('  chuột thật '+(p?Math.round(p[0])+','+Math.round(p[1]):'KHÔNG có chỗ bấm')+' -> '+(kq.ok?'đã gửi':'lỗi '+(kq.loi||kq.loi_nen||'')));
    tat.forEach(t=>t.style.removeProperty('pointer-events'));return kq};
  // ---- TRANG ĐĂNG NHẬP MISA: bước 1 = mã số thuế + email/SĐT -> "Tiếp tục"; bước 2 = mật khẩu -> "Đăng nhập" ----
- const oChu=()=>[...document.querySelectorAll('input')].filter(e=>vis(e)&&!e.disabled&&!e.readOnly&&/^(text|email|tel|number|search|)$/i.test(e.getAttribute('type')||''));
+ // ô người dùng NHÌN THẤY thật: trang đăng nhập có thể có ô ẨN (trong suốt / nằm ngoài màn hình / bị cắt) để bẫy trình quản lý mật khẩu — gõ vào đó thì ô thật vẫn trống
+ const thayRo=e=>{if(!vis(e))return false;const r=e.getBoundingClientRect();if(r.width<30||r.height<8||r.right<=0||r.left>=innerWidth||r.bottom+scrollY<=0)return false;
+   for(let p=e,k=0;p&&p!==document.documentElement&&k<15;p=p.parentElement,k++){const c=getComputedStyle(p);if(+c.opacity<.1||/inset\((50|100)%|circle\(0/.test(c.clipPath)||/^rect\((0px|1px),? (0px|1px),? (0px|1px),? (0px|1px)\)$/.test(c.clip))return false;if(k&&c.overflow!=='visible'){const b=p.getBoundingClientRect();if(b.width<10||b.height<5)return false}}
+   const x=r.left+r.width/2,y=r.top+r.height/2;if(y>0&&y<innerHeight){const t=document.elementFromPoint(x,y);if(t&&t!==e&&t.tagName==='INPUT'&&!t.contains(e))return false}      // một ô khác nằm đè lên trên -> ô kia mới là ô thật
+   return true};
+ const chuGan=e=>[e.placeholder,e.name,e.id,e.getAttribute('aria-label'),e.getAttribute('formcontrolname'),...[...(e.labels||[])].map(l=>l.innerText),(e.parentElement&&e.parentElement.querySelectorAll('input').length===1?(e.parentElement.innerText||''):'').slice(0,40)].join(' ').normalize('NFC');
+ const laOMk=e=>e.type==='password'||/^(text|)$/i.test(e.getAttribute('type')||'')&&(!/^(none|)$/.test(getComputedStyle(e).webkitTextSecurity||'')||/mật khẩu|password/i.test(chuGan(e)));      // có trang dùng ô chữ thường rồi che bằng CSS
+ const dungDuoc=e=>thayRo(e)||vis(e)&&![...document.querySelectorAll('input')].some(thayRo);      // dự phòng: không xác định được ô nào rõ thì dùng cách nhận cũ
+ const oChu=()=>[...document.querySelectorAll('input')].filter(e=>dungDuoc(e)&&!laOMk(e)&&!e.disabled&&!e.readOnly&&/^(text|email|tel|number|search|)$/i.test(e.getAttribute('type')||''));
  const moTaO=e=>{let t=[e.placeholder,e.name,e.id,e.getAttribute('aria-label'),e.getAttribute('formcontrolname'),...[...(e.labels||[])].map(l=>l.innerText)].join(' ');
    for(let p=e.parentElement,k=0;p&&k<3;p=p.parentElement,k++){if(p.querySelectorAll('input').length>1)break;t+=' '+(p.innerText||'').slice(0,80)}return t.normalize('NFC')};      // MISA dùng nhãn nổi trên ô (không phải placeholder) -> đọc cả chữ quanh ô
- const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(vis);
+ const oMk=()=>[...document.querySelectorAll('input')].find(e=>dungDuoc(e)&&!e.disabled&&laOMk(e));
+ const keO=()=>[...document.querySelectorAll('input')].filter(e=>e.type!=='hidden'&&!/checkbox|radio|file|submit|button/.test(e.type)).slice(0,8).map(e=>{const r=e.getBoundingClientRect();return e.type+(e.name?' name='+e.name:'')+(e.id?' id='+e.id:'')+' '+Math.round(r.width)+'x'+Math.round(r.height)+(thayRo(e)?' THẤY':' ẨN')+(e.readOnly?' chỉ-đọc':'')+(e.value?' có chữ':' trống')}).join(' | ')+' | iframe: '+document.querySelectorAll('iframe').length;      // mô tả các ô, KHÔNG ghi giá trị
  const laDangNhap=()=>/\/(login|dang-nhap|signin)(\/|$)/i.test(location.pathname)||!!oMk();
  const go=async(e,v)=>{e.focus();e.select();if(document.activeElement===e){document.execCommand('insertText',false,v);await sl(150);if(e.value===v)return true}      // execCommand sinh sự kiện THẬT -> trang chỉ nhận chữ gõ thật vẫn nhận
    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));await sl(200);
@@ -106,11 +115,14 @@
  const goO=async(o,v,tungPhim)=>{const g=await ganDbg();loiGan=g.ok?'':String(g.loi||'phần nền không trả lời').slice(0,60);if(loiGan)ghiNK('  không gõ được bằng phím thật ('+loiGan+') — điền cách khác');if(g.moi)await sl(1000);
    if(g.ok&&o.isConnected){o.focus();o.select();if(document.activeElement===o){await nenDn({loai:'chu-that',chu:v,phim:tungPhim?1:0});await sl(200);if(o.value===v)return true}}      // chỉ gõ khi con trỏ đang ở đúng ô — không gõ mật khẩu vào chỗ khác
    return o.isConnected&&await go(o,v)};
- const giaTriDn=(b2,dn)=>{const o=oDn();return b2?[[o.mk,dn.pass],...(o.om?[[o.om,dn.mst]]:[]),...(o.ou?[[o.ou,dn.user]]:[])]:[[o.om,dn.mst],[o.ou,dn.user]].filter(x=>x[0])};
- const daDu=(b2,dn)=>{const ds=giaTriDn(b2,dn);return ds.length>0&&!!ds[0][0]&&ds.every(([o,v])=>o.value===v)};
+ const giaTriDn=(b2,dn)=>{const o=oDn();if(b2){const k=khungDn(),trong=(e,re)=>e&&k&&k.contains(e)&&re.test(chuGan(e));      // bước mật khẩu: chỉ đụng ô khác khi nó nằm cùng khung và ghi rõ là ô tài khoản; mật khẩu gõ SAU CÙNG
+     return [...(trong(o.om,/mã số thuế|mst|tax|cccd/i)?[[o.om,dn.mst]]:[]),...(trong(o.ou,/email|điện thoại|tên đăng nhập|user|phone/i)?[[o.ou,dn.user]]:[]),[o.mk,dn.pass]]}
+   return [[o.om,dn.mst],[o.ou,dn.user]].filter(x=>x[0])};
+ const daDu=(b2,dn)=>{const ds=giaTriDn(b2,dn);return ds.length>0&&ds.every(x=>x[0])&&ds.every(([o,v])=>o.value===v)};
+ let giuO='';
  const dienDu=async(b2,dn,tungPhim)=>{      // điền tới khi các ô GIỮ được giá trị (trang đang khởi động có thể xoá trắng / vẽ lại)
    for(let k=0;k<5;k++){if(b2?!oMk():!!oMk())return false;for(const [o,v] of giaTriDn(b2,dn))if(o&&o.value!==v)await goO(o,v,tungPhim||k>2);
-     await sl(600);if(daDu(b2,dn))return true;ghiNK('  ô đăng nhập bị trang xoá trắng/vẽ lại — điền lại lần '+(k+2))}return false};
+     await sl(600);if(daDu(b2,dn))return true;const c=giaTriDn(b2,dn).map(([o,v])=>!o?'mất ô':!o.value?'trống':o.value.length===v.length?'khác chữ':'thiếu/thừa chữ').join(', ');giuO=c;ghiNK('  ô đăng nhập không giữ được chữ ('+c+') — điền lại lần '+(k+2))}return false};
  // chờ trang đăng nhập sẵn sàng: tải xong, không còn lệnh đang chạy, ô nhập không bị vẽ lại trong 1,5 giây liền
  const choSan=async toiDa=>{let o=null,yen=Date.now();for(const t=Date.now();Date.now()-t<toiDa;){const m=oMk()||oChu()[0]||null;if(m!==o||document.readyState!=='complete'||mangDangCho()){o=m;yen=Date.now()}else if(o&&Date.now()-yen>=1500)return;await sl(250)}};
  // bấm nút của 1 bước và chờ tới khi trang THẬT SỰ qua bước. Trả: 'qua' | 'gui' (trang đã gửi lên máy chủ nhưng vẫn ở bước này) | '' (trang không nhận)
@@ -159,11 +171,12 @@
    const b2=!!mk,TD=b2?4:6,{lan}=await gui({loai:'ih-dn',buoc:b2?'b2':'b1'}),guiMk=b2?(((await gui({loai:'ih-cho'})).job||{}).dn_b2g||0):0;if(!b2)quaB1=true;
    if(b2?(!lan||lan>TD||guiMk>=2):lan>TD){const k=khungDn(),hien=k?(k.innerText||'').replace(/\s+/g,' ').trim().slice(0,160):'';
      if(k){const c=k.outerHTML.replace(/ value=("[^"]*"|'[^']*'|[^\s>]+)/g,'').replace(/\s+/g,' ');for(let q=0;q<4&&q*360<c.length;q++)ghiNK('  form '+(q+1)+': '+c.slice(q*360,(q+1)*360))}      // cấu trúc form (KHÔNG kèm giá trị đã điền) để chẩn đoán
-     dnDung=b2?(guiMk?(coLenh?'MISA đã nhận mật khẩu ':'đã gửi mật khẩu ')+guiMk+' lần nhưng MISA vẫn hỏi lại'+(traLoiMk?' (MISA trả lời: '+traLoiMk.slice(0,120)+')':'')+' — nhiều khả năng mật khẩu đã lưu của công ty này không đúng'+nghiMk(dn.pass)+'. Dừng để tránh khoá tài khoản; hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm':'chưa gửi được mật khẩu: '+(loiGan?'Chrome không cho tiện ích gõ phím ('+loiGan+')':'trang MISA xoá ô hoặc không nhận nút "Đăng nhập"')+' — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ'):'đã thử '+TD+' lần chưa qua được bước nhập mã số thuế/email (trang đang hiện: '+hien+') — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ';return false}
+     dnDung=b2?(guiMk?(coLenh?'MISA đã nhận mật khẩu ':'đã gửi mật khẩu ')+guiMk+' lần nhưng MISA vẫn hỏi lại'+(traLoiMk?' (MISA trả lời: '+traLoiMk.slice(0,120)+')':'')+' — nhiều khả năng mật khẩu đã lưu của công ty này không đúng'+nghiMk(dn.pass)+'. Dừng để tránh khoá tài khoản; hãy đăng nhập tay rồi lưu lại mật khẩu trong phần mềm':'chưa gửi được mật khẩu: '+(loiGan?'Chrome không cho tiện ích gõ phím ('+loiGan+')':giuO?'ô mật khẩu không giữ được chữ ('+giuO+')':'đã gõ được mật khẩu nhưng trang không nhận nút "Đăng nhập"')+' [các ô: '+keO()+'] — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ'):'đã thử '+TD+' lần chưa qua được bước nhập mã số thuế/email (trang đang hiện: '+hien+') — hãy đăng nhập tay, rồi bấm 📋 Copy nhật ký import gửi người hỗ trợ';return false}
    bao(b2?'đang điền mật khẩu đã lưu và đăng nhập…':'đang điền mã số thuế và '+dn.user+(lan>1?' (lần '+lan+')':'')+'…');
+   if(b2)ghiNK('  các ô trên trang: '+keO());
    await choSan(lan>1?20000:12000);if(lan>1)await sl(Math.min(lan-1,4)*2500);      // lần sau chờ lâu hơn: trang có thể khởi động chậm
    if(!!oMk()!==b2||!laDangNhap())return true;      // trong lúc chờ trang đã sang bước khác
-   const tungPhim=lan%2===0;
+   const tungPhim=lan%2===0;giuO='';
    if(!await dienDu(b2,dn,tungPhim)){ghiNK('  không giữ được chữ trong ô đăng nhập');await sl(1500);return true}      // vòng sau thử lại (đã đếm lượt)
    const kq=await nopBuoc(b2?/^(Đăng nhập|Login|Sign in|Tiếp tục)$/i:/^(Tiếp tục|Tiếp theo|Continue|Next|Đăng nhập)$/i,b2,dn,tungPhim);
    ghiNK('  kết quả bấm bước '+(b2?2:1)+': '+(kq||'trang không nhận'));

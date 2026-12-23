@@ -1,6 +1,6 @@
 // Thử tự đăng nhập MISA trên trang GIẢ: node tests/misa_gia/chay_dang_nhap.js <thư mục tiện ích> <tình huống> <cổng>   (GAN=mat|khong: thử khi mất quyền điều khiển; LOG=1 in nhật ký; HAN=<giây> giới hạn)
 const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=require('fs'),os=require('os'),path=require('path');
-const [,,goc,ca,port]=process.argv,CHO={dung:'vao',submit:'vao',that:'vao',nho_khac:'vao',nho_dung:'vao',velai:'vao',xoatrang:'vao',tailai:'vao',tailai2:'vao',cham:'vao',chamb2:'vao',sai:'dung',otp:'dung',chet:'dung',b1sai:'dung',khong:'dung',mktoast:'dung',mkkin:'dung',mkform:'dung',mkxoa:'dung',nhothat:'vao',mkla:'dung'};
+const [,,goc,ca,port]=process.argv,CHO={dung:'vao',submit:'vao',that:'vao',nho_khac:'vao',nho_dung:'vao',velai:'vao',xoatrang:'vao',tailai:'vao',tailai2:'vao',cham:'vao',chamb2:'vao',sai:'dung',otp:'dung',chet:'dung',b1sai:'dung',khong:'dung',mktoast:'dung',mkkin:'dung',mkform:'dung',mkxoa:'dung',nhothat:'vao',mkgia:'vao',mkchu:'vao',anuser:'vao',mkla:'dung'};
 (async()=>{const tam=fs.mkdtempSync(path.join(os.tmpdir(),'misadn_')),ext=tam+'/ext';fs.cpSync(goc,ext,{recursive:true});
  fs.writeFileSync(ext+'/manifest.json',fs.readFileSync(ext+'/manifest.json','utf8').replaceAll('https://*.meinvoice.vn/*','http://127.0.0.1/*'));
  // GAN=mat: phần nền quên là đã gắn điều khiển (khởi động lại); GAN=khong: Chrome không cho gắn điều khiển
@@ -10,6 +10,7 @@ const [,,goc,ca,port]=process.argv,CHO={dung:'vao',submit:'vao',that:'vao',nho_k
  const p=await ctx.newPage(),t0=Date.now();await p.goto(`http://127.0.0.1:${port}/V3#ketoan-import=thuong&kt=abc&p=${port}`);
  let t='',vao=false,dung=false;const han=(+process.env.HAN||80)*1000;
  while(Date.now()-t0<han){await p.waitForTimeout(500);t=await p.evaluate(()=>location.pathname+' | '+((document.getElementById('ketoan-ih')||{}).textContent||'')).catch(()=>'');if(/nhap-khau/.test(t)){vao=true;break}if(/Hãy ĐĂNG NHẬP/.test(t)){dung=true;break}}
+ if(process.env.ANH)await p.screenshot({path:process.env.ANH});
  const st=await(await fetch(`http://127.0.0.1:${port}/st`)).json();await p.waitForTimeout(1800);const st2=await(await fetch(`http://127.0.0.1:${port}/st`)).json();
  const lo=/Mk#1|TOKENBIMAT/.test(JSON.stringify(st2)),dat=(CHO[ca]==='vao'?vao:dung)&&!lo&&st.nop<=(ca==='sai'?1:/^mk(toast|kin|form|la)$/.test(ca)?2:ca in{mkxoa:1,otp:1,chet:1,khong:1,b1sai:1}?0:1);
  if(process.env.LOG)console.log((st2.log||[]).join('\n'));
