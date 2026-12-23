@@ -3397,7 +3397,7 @@ function tdXuLy(td,m){
   const tx=String(m.text||'');
   const g=RE_TAG_THANG.exec(tx);
   if(g){
-    const tienTo=g[1],loaiTag=g[2],sub=g[4];
+    const tienTo=g[1],loaiTag=g[2],sub=g[4];if(/^chi tiết/.test(tienTo))return;      // dòng "lấy sẵn chi tiết" không phải 1 tổ hợp danh sách -> không tính vào %
     const c=td.combo[tienTo]||(td.combo[tienTo]={a:0,b:0,part:0});
     if(loaiTag==='TIẾN ĐỘ'){const r=/xong (\d+)\/(\d+) tháng/.exec(sub);if(r){const a=+r[1],b=+r[2];if(a>c.a)c.part=0;c.a=a;c.b=b}const h=/đã lấy (\d+) hóa đơn/.exec(sub);if(h)c.hd=+h[1]}
     else{const r=/đã lấy (\d+)\/(\d+) hóa đơn/.exec(sub);if(r&&+r[2]>0)c.part=Math.max(c.part,Math.min(1,+r[1]/+r[2]))}
@@ -3506,7 +3506,7 @@ async function watchFetchProgress(fetchCid){
             if(loaiTag!=='TIẾN ĐỘ')setTimeout(()=>{thangDangChay.delete(fullKey);renderThangDangChay();},3000);
           }
         }else{
-          thangDangChay.set(fullKey,{nhan,text:subText,loi:/lỗi|đợi|429|50\d/.test(subText),done:false,tong:loaiTag==='TIẾN ĐỘ'});
+          thangDangChay.set(fullKey,{nhan,text:subText,loi:/lỗi|đợi|\b429\b|\b50\d\b/.test(subText),done:false,tong:loaiTag==='TIẾN ĐỘ'});
           renderThangDangChay();
         }
         const dangChay=[...thangDangChay.values()].filter(v=>!v.done&&!v.tong);
