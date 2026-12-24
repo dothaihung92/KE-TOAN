@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-24.654"
+APP_BUILD = "2026-12-24.655"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -31963,6 +31963,8 @@ def _misa_gl_cap_no_co(cols_gl, ref_id, ref_detail_id, ref_type, ref_type_ten, r
         _misa_gan(g, cols_gl, dpo, "DetailPostOrder")
         _misa_gan(g, cols_gl, False, "IsUpdateRedundant")
         _misa_gan(g, cols_gl, False, "IsPostedForCashOutDiff")
+        _misa_gan(g, cols_gl, "*", "ExchangeRateOperator")      # cột bắt buộc (NOT NULL) của MISA — thiếu là lỗi ghi Sổ cái
+        _misa_gan(g, cols_gl, 1, "MainConvertRate")
         rows.append(g)
     return rows
 
@@ -31991,6 +31993,11 @@ def _misa_ghi_so_cai_tu_bang_hach_toan(cur, master_tbl, post_tbl, ref_id, cols_g
     c_sort = _misa_chon_cot(cols_p, "SortOrder")
     sql = "SELECT RefDetailID, DebitAccount, CreditAccount, Amount, Description%s%s FROM %s WHERE RefID=?" % (
         (", " + c_org) if c_org else ", NULL", (", " + c_sort) if c_sort else ", 0", post_tbl)
+    acc_ten = {}
+    try:
+        acc_ten = {str(a).strip(): t for a, t in cur.execute("SELECT AccountNumber, AccountName FROM Account").fetchall() if a}
+    except Exception:
+        pass
     n = 0
     for det_id, tk_no, tk_co, so_tien, desc, org, sort in cur.execute(sql, (ref_id,)).fetchall():
         so_tien = _snum(so_tien)
@@ -31999,6 +32006,7 @@ def _misa_ghi_so_cai_tu_bang_hach_toan(cur, master_tbl, post_tbl, ref_id, cols_g
         for g in _misa_gl_cap_no_co(cols_gl, ref_id, det_id, ref_type, ten, ref_no, posted or ref_date,
                                     str(tk_no).strip(), str(tk_co).strip(), so_tien, memo, desc, branch_id,
                                     sort_order=sort or 0, org_unit_id=org):
+            _misa_gan(g, cols_gl, acc_ten.get(g.get(_misa_chon_cot(cols_gl, "AccountNumber"))), "AccountName")
             lc = list(g.keys())
             cur.execute("INSERT INTO GeneralLedger ([%s]) VALUES (%s)" % ("],[".join(lc), ",".join(["?"] * len(lc))),
                         [g[c] for c in lc])

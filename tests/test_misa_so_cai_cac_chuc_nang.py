@@ -15,7 +15,9 @@ c = Cur(db.cursor())
 c.executescript("""
 CREATE TABLE GeneralLedger(RefID TEXT, RefDetailID TEXT, RefType INT, RefNo TEXT, RefDate TEXT, PostedDate TEXT, AccountNumber TEXT,
   CorrespondingAccountNumber TEXT, DebitAmount REAL, DebitAmountOC REAL, CreditAmount REAL, CreditAmountOC REAL, JournalMemo TEXT,
-  Description TEXT, BranchID TEXT, EntryType INT, OrganizationUnitID TEXT, SortOrder INT);
+  Description TEXT, BranchID TEXT, EntryType INT, OrganizationUnitID TEXT, SortOrder INT, ExchangeRateOperator TEXT, MainConvertRate REAL, AccountName TEXT);
+CREATE TABLE Account(AccountNumber TEXT, AccountName TEXT);
+INSERT INTO Account VALUES ('6423','Chi phí đồ dùng văn phòng'), ('242','Chi phí trả trước');
 CREATE TABLE SAVoucher(RefID TEXT, CustomField10 TEXT, TotalVATAmount REAL);
 CREATE TABLE FADepreciation(RefID TEXT, RefType INT, RefNo TEXT, RefDate TEXT, PostedDate TEXT, JournalMemo TEXT, BranchID TEXT, IsPostedFinance INT);
 CREATE TABLE FADepreciationDetailPost(RefDetailID TEXT, RefID TEXT, DebitAccount TEXT, CreditAccount TEXT, Amount REAL, Description TEXT, OrganizationUnitID TEXT, SortOrder INT);
@@ -62,6 +64,9 @@ assert r == [("6424", "2141", 3000000, 0, "KH00001"), ("2141", "6424", 0, 300000
 assert c.execute("SELECT COUNT(*) FROM GeneralLedger WHERE RefID='k2'").fetchone()[0] == 0     # chưa ghi sổ: không đụng
 assert c.execute("SELECT AccountNumber, DebitAmount FROM GeneralLedger WHERE RefID='a1' AND EntryType=1").fetchone() == ("6423", 500000)
 assert server._misa_sua_so_cai_khau_hao_phan_bo(c, preview=False) == {"khau_hao": 0, "phan_bo": 0}
+# MISA thật bắt buộc (NOT NULL) ExchangeRateOperator trên Sổ cái — lỗi thật khi phân bổ CCDC
+assert c.execute("SELECT DISTINCT ExchangeRateOperator, MainConvertRate FROM GeneralLedger WHERE RefID IN ('k1','a1')").fetchall() == [("*", 1)]
+assert c.execute("SELECT AccountName FROM GeneralLedger WHERE RefID='a1' ORDER BY EntryType").fetchall() == [("Chi phí đồ dùng văn phòng",), ("Chi phí trả trước",)]
 assert SV.count("_misa_ghi_so_cai_tu_bang_hach_toan(cur, \"SUAllocation\"") == 1 and SV.count("_misa_ghi_so_cai_tu_bang_hach_toan(cur, \"FADepreciation\"") == 1
 
 # 3) Nghiệp vụ khác của phần mềm: đã ghi sổ mà thiếu Sổ cái -> chuyển về chưa ghi sổ (bấm Ghi sổ trong MISA)
