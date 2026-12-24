@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-23.650"
+APP_BUILD = "2026-12-24.651"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -22471,6 +22471,19 @@ def _xk_canh_bao_kho_ton(danh_sach_kho, ton_rows):
             f"Mã hàng chỉ thuộc đúng 1 kho đã tự động xuất ĐÚNG kho đó."
             f"{phan_mo_ho}")
 
+def _xk_ton_info(nguon, tu="", den="", kho=""):
+    """Ghi nhớ tồn kho trong Sheet TON lấy LÚC NÀO, từ đâu — để gói gửi AI và người dùng biết đang xuất kho trên số liệu tồn nào."""
+    return {"luc": datetime.datetime.now().strftime("%H:%M %d/%m/%Y"), "nguon": nguon, "tu": tu or "", "den": den or "", "kho": kho or ""}
+
+
+def _xk_ton_info_chu(i):
+    if not i:
+        return ""
+    vn = lambda s: "/".join(reversed(s.split("-"))) if s else ""
+    return (f"lấy lúc {i.get('luc')} từ {i.get('nguon')}" + (f", tồn đến hết ngày {vn(i['den'])}" if i.get("den") else "")
+            + (f", kho {i['kho']}" if i.get("kho") else ""))
+
+
 @app.post("/api/xk/import-ton/{cid}")
 async def xk_import_ton(cid: int, request: Request):
     """Import file 'Tổng hợp tồn kho' (báo cáo MISA) -> lưu làm Sheet TON."""
@@ -22506,6 +22519,7 @@ async def xk_import_ton(cid: int, request: Request):
     ton_rows = list(gop.values())
     data = _doc_du_lieu_cty(cid)
     data["xk_ton"] = ton_rows
+    data["xk_ton_info"] = _xk_ton_info("file Excel Tổng hợp tồn kho")
     _ghi_du_lieu_cty(cid, data)
     canh_bao_kho = _xk_canh_bao_kho_ton(danh_sach_kho, ton_rows)
     return {"ok": True, "so_file": so_file_ok, "so_dong": len(ton_rows), "loi": loi[:5],
@@ -22557,6 +22571,7 @@ async def xk_cap_nhat_ton(cid: int, request: Request):
     gt_cu_ngoai = round(sum(float(t.get("gia_tri") or 0) for t in cu_ngoai))
     ton_theo_ma.update(gop)
     data["xk_ton"] = list(ton_theo_ma.values())
+    data["xk_ton_info"] = _xk_ton_info("file Excel (cập nhật thêm vào danh sách cũ)")
     _ghi_du_lieu_cty(cid, data)
     canh_bao_kho = _xk_canh_bao_kho_ton(danh_sach_kho, data["xk_ton"])
     return {"ok": True, "so_file": so_file_ok, "so_cap_nhat": len(gop), "so_moi": so_moi,
@@ -22618,6 +22633,7 @@ async def xk_cap_nhat_ton_misa(cid: int, tu: str = "", den: str = "", kho: str =
     # Tổng giá trị tồn trên màn hình phải bằng đúng số liệu MISA — trước đây chọn riêng kho thì GỘP, mã cũ còn lại cộng dồn làm lệch.
     so_xoa = sum(1 for ma in ton_cu if ma not in gop)
     data["xk_ton"] = list(gop.values())
+    data["xk_ton_info"] = _xk_ton_info("MISA", tu, den, kho)
     _ghi_du_lieu_cty(cid, data)
     canh_bao_kho = _xk_canh_bao_kho_ton(danh_sach_kho, data["xk_ton"])
     return {"ok": True, "so_cap_nhat": len(gop), "so_moi": so_moi, "so_xoa": so_xoa,
@@ -22966,7 +22982,7 @@ async def xk_import_tokhai_xuatkhau(cid: int, request: Request):
 def xk_get_ton(cid: int):
     data = _doc_du_lieu_cty(cid)
     rows = data.get("xk_ton") or []
-    return {"rows": rows, "so_dong": len(rows)}
+    return {"rows": rows, "so_dong": len(rows), "info": _xk_ton_info_chu(data.get("xk_ton_info")) if rows else ""}
 
 @app.get("/api/xk/banra/{cid}")
 def xk_get_banra(cid: int):
@@ -23286,6 +23302,128 @@ def xk_export_giathanh(cid: int):
     return _resp_xuat(path, fname, {"X-So-Dong": str(len(rows))})
 
 
+def _xk_ai_ton(ton_rows):
+    """Tồn kho cho gói AI: TON = số được phép xuất (cùng quy tắc chặn vượt tồn của phần mềm, xem _xk_ton_an_toan)."""
+    out = []
+    for t in ton_rows or []:
+        so = lambda k: (lambda v: v if isinstance(v, (int, float)) else 0)(_to_num(t.get(k)))
+        ton = _xk_ton_an_toan(t)
+        out.append({"ma": str(t.get("ma") or "").strip(), "ten": str(t.get("ten") or ""), "dvt": str(t.get("dvt") or ""), "ton": ton, "gia": so("gia"),
+                    "gia_tri": so("gia_tri") if t.get("gia_tri") not in (None, "") else so("ton") * so("gia"), "dau_ky": so("dau_ky"), "kho": str(t.get("kho") or "")})
+    return [t for t in out if t["ma"]]
+
+
+def _xk_ai_dau_van_tay(rows, ton):
+    import hashlib
+    return hashlib.md5(json.dumps([[[r.get(k) for k in ("sohd", "ten_sp", "sl", "tt", "ma", "sl_kho")] for r in rows], [[t["ma"], t["ton"]] for t in ton]],
+                                  ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+@app.get("/api/xk/goi-ai/{cid}")
+def xk_goi_ai(cid: int):
+    """Xuất gói Excel XUẤT KHO cho AI (có sẵn PROMPT): tồn kho theo số liệu lần cập nhật gần nhất + toàn bộ dòng bán ra. Dòng đã gắn mã được giữ nguyên
+    (KHOA = X). Bảng Xuất Kho đang rỗng thì nạp từ Chi tiết BÁN RA như 'Dò mã hàng tự động' (nhưng KHÔNG dò mã)."""
+    import goi_ai_xuat_kho as gax
+    data = _doc_du_lieu_cty(cid)
+    ton = _xk_ai_ton(data.get("xk_ton"))
+    if not ton:
+        raise HTTPException(400, "Chưa có tồn kho — hãy bấm '🔄 Cập nhật tồn kho' (hoặc Import Tồn Kho) trước.")
+    rows = _xk_bo_dong_am(data.get("xk_giathanh") or [])
+    if not rows:
+        src = nhap_lieu_get(cid, "ctbr")
+        col = _xk_src_cols(src.get("header") or [])
+        gv = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else ""
+        rows = [{"khhdon": str(gv(r, "kh") or ""), "sohd": str(gv(r, "sohd") or ""), "ngay": str(gv(r, "ngay") or ""), "ten_sp": str(gv(r, "ten")).strip(),
+                 "dvt": str(gv(r, "dvt") or ""), "sl": _to_num(gv(r, "sl")) or 0, "dgia": _to_num(gv(r, "dgia")), "tt": _to_num(gv(r, "tt")),
+                 "ma": "", "ten_xk": "", "dvt_xk": "", "gia_xk": "", "sl_kho": "", "mo_ho": True, "thieu_ton": True, "goi_y": []}
+                for r in src.get("rows") or [] if str(gv(r, "ten") or "").strip()]
+        rows = sorted(_xk_bo_dong_am(rows), key=lambda r: _xk_key_ngay(r["ngay"]))
+        if rows:
+            data["xk_giathanh"] = rows
+            _ghi_du_lieu_cty(cid, data)
+    if not rows:
+        raise HTTPException(400, "Chưa có dữ liệu bán ra — hãy Import 'Chi tiết BÁN RA' ở màn Nhập Liệu trước.")
+    if all(str(r.get("ma") or "").strip() or r.get("khoa_tokhai") for r in rows):
+        raise HTTPException(400, "Tất cả các dòng đã có mã hàng kho, không còn gì cho AI làm. Muốn AI làm lại từ đầu thì bấm '↺ Gỡ mã hàng' trước.")
+    ton_chuan = [(t["ma"], _chuan_ten_hang_xk(t["ten"])) for t in ton]
+    so_ten = len({gax.ten_goc(r.get("ten_sp")) for r in rows})
+
+    def goi_y(ten):
+        if so_ten * len(ton) > 60000:      # quá nhiều cặp phải so: bỏ gợi ý, AI vẫn tự tìm được
+            return ""
+        t = _chuan_ten_hang_xk(ten)
+        ds = sorted(((1.0 if _manh_xk(t, tc) else _diem_giong_ten_xk(t, tc), ma) for ma, tc in ton_chuan), reverse=True)[:3]
+        return "; ".join(f"{ma} ({round(d * 100)}%)" for d, ma in ds if d >= 0.45)
+    conn = db()
+    comp = conn.execute("SELECT ten, mst FROM companies WHERE id=?", (cid,)).fetchone()
+    conn.close()
+    co = {t["ma"].upper() for t in ton}
+    sheets = gax.tao_goi({"ten_cty": comp["ten"] if comp else "", "ton_info": _xk_ton_info_chu(data.get("xk_ton_info")), "ton": ton, "rows": rows, "goi_y": goi_y,
+                          "anh_xa_cu": [a for ds in (data.get("xk_ai_anh_xa") or {}).values() for a in ds if str(a[3]).upper() in co][:3000]})
+    fname = f"AI_XuatKho_{_chuan_mst(comp['mst']) if comp else cid}_{datetime.datetime.now().strftime('%d%m%Y_%H%M')}.xlsx"
+    path = os.path.join(DOWNLOAD_DIR, fname)
+    gax.ghi_xlsx(sheets, path)
+    so_can = sum(1 for r in rows if not (str(r.get("ma") or "").strip() or r.get("khoa_tokhai")))
+    return _resp_xuat(path, fname, {"X-So-Dong": str(len(rows)), "X-Can-Gan": str(so_can), "X-Mat-Hang": str(len(sheets["MAT_HANG_BAN"]) - 1)}, desktop=True)
+
+
+_XK_AI_CHO = {}      # {cid: kết quả AI đã đọc + kiểm tra, chờ người dùng bấm áp dụng}
+
+
+@app.post("/api/xk/nhap-ket-qua-ai/{cid}")
+async def xk_nhap_ket_qua_ai(cid: int, request: Request):
+    """Đọc + KIỂM TRA file AI trả về, trả bản xem trước (tồn cuối, dòng chưa gắn, dòng bị loại). CHƯA ghi gì — xem xk_ap_dung_ket_qua_ai."""
+    import asyncio, tempfile
+    import goi_ai_xuat_kho as gax
+    form = await request.form()
+    f0 = form.get("file")
+    if f0 is None:
+        raise HTTPException(400, "Chưa chọn file")
+    noi_dung = await f0.read()
+    data = _doc_du_lieu_cty(cid)
+    rows, ton = _xk_bo_dong_am(data.get("xk_giathanh") or []), _xk_ai_ton(data.get("xk_ton"))
+    if not rows or not ton:
+        raise HTTPException(400, "Bảng Xuất Kho hoặc tồn kho đang trống — hãy bấm '📤 Xuất dữ liệu cho AI' trước.")
+
+    def _doc():
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "kq.xlsx")
+            with open(p, "wb") as f:
+                f.write(noi_dung)
+            return gax.doc_ket_qua(p, rows, ton)
+    try:
+        kq = await asyncio.to_thread(_doc)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"Không đọc được file kết quả: {type(e).__name__}: {str(e)[:120]}")
+    import secrets
+    ma = secrets.token_hex(8)
+    _XK_AI_CHO[cid] = {"ma": ma, "rows": kq.pop("rows"), "anh_xa": kq.pop("anh_xa"), "dau": _xk_ai_dau_van_tay(rows, ton)}
+    kq["so_loi"], kq["loi"] = len(kq["loi"]), kq["loi"][:300]
+    return dict(kq, ma=ma)
+
+
+@app.post("/api/xk/ap-dung-ket-qua-ai/{cid}")
+def xk_ap_dung_ket_qua_ai(cid: int, body: dict = Body(...)):
+    """Ghi kết quả AI (đã xem trước) vào bảng Xuất Kho + nhớ bảng ánh xạ cho lần xuất sau."""
+    cho = _XK_AI_CHO.get(cid)
+    if not cho or cho["ma"] != str(body.get("ma") or ""):
+        raise HTTPException(400, "Bản xem trước không còn — hãy chọn lại file kết quả AI.")
+    data = _doc_du_lieu_cty(cid)
+    if cho["dau"] != _xk_ai_dau_van_tay(_xk_bo_dong_am(data.get("xk_giathanh") or []), _xk_ai_ton(data.get("xk_ton"))):
+        raise HTTPException(400, "Bảng Xuất Kho hoặc tồn kho vừa thay đổi sau khi xem trước — hãy chọn lại file kết quả AI.")
+    nho = dict(data.get("xk_ai_anh_xa") or {})
+    moi = {}
+    for a in cho["anh_xa"]:
+        moi.setdefault(str(a[0]).strip(), []).append(a)
+    nho.update(moi)
+    data["xk_giathanh"], data["xk_ai_anh_xa"] = cho["rows"], nho
+    _ghi_du_lieu_cty(cid, data)
+    _XK_AI_CHO.pop(cid, None)
+    return {"ok": True, "so_dong": len(cho["rows"]), "so_co_ma": sum(1 for r in cho["rows"] if str(r.get("ma") or "").strip())}
+
+
 @app.post("/api/xk/import-giathanh/{cid}")
 async def xk_import_giathanh(cid: int, request: Request):
     """Import LẠI file 'Kết xuất giá thành' (đã xuất bằng nút '📊 Kết xuất
@@ -23328,6 +23466,8 @@ async def xk_import_giathanh(cid: int, request: Request):
                     return hlow.index(t)
             return -1
 
+        if idx("ma_dong") >= 0:
+            raise HTTPException(400, "Đây là file kết quả của AI — hãy dùng nút '📥 Nhập kết quả AI' để phần mềm kiểm tra từng dòng trước khi nhận.")
         i_sohd, i_ngay = idx("số hđ"), idx("ngày")
         i_ten, i_dvt = idx("tên sản phẩm"), idx("đvt")
         i_sl, i_dgia, i_tt = idx("số lượng"), idx("đơn giá"), idx("thành tiền")

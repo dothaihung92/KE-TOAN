@@ -9405,7 +9405,7 @@ async function xkTaiTrangThai(){
           return s+((!isNaN(ton)&&!isNaN(gia))?ton*gia:0);
         },0);
         elTon.innerHTML=`<b style="color:#1a7a7a">✓ Đã có ${xkTon.length} mã hàng tồn kho</b><br>`
-          +`Tổng giá trị tồn cuối kỳ: <b>${Math.round(tongGiaTri).toLocaleString('vi-VN')} đ</b>`;
+          +`Tổng giá trị tồn cuối kỳ: <b>${Math.round(tongGiaTri).toLocaleString('vi-VN')} đ</b>`+(t.info?`<br>Tồn kho ${misaEsc(t.info)}`:'');
       }else{
         elTon.innerHTML='Chưa import';
       }
@@ -9466,6 +9466,9 @@ function xkVeTrangChinh(){
         <button class="btn ghost sm" onclick="document.getElementById('xkFileGiaThanh').click()">📥 Import giá thành</button>
         <input type="file" id="xkFileGiaThanh" accept=".xlsx" multiple style="display:none" onchange="xkImportGiaThanh(this)">
         <button class="btn sm" style="background:#2e5c8a" onclick="xkXuatFile()">📤 Xuất file Xuất Kho</button>
+        <button class="btn sm" style="background:#6d28d9" onclick="xkXuatAi()" title="Xuất 1 file Excel gồm tồn kho (đúng số liệu lần Cập nhật tồn kho gần nhất), toàn bộ dòng bán ra và hướng dẫn viết sẵn. Tải file lên Claude/ChatGPT/Gemini là AI tự đọc và làm. Dòng đã gắn mã được giữ nguyên.">🤖 Xuất dữ liệu cho AI</button>
+        <button class="btn sm" style="background:#fff;color:#6d28d9;border:1px solid #c4b5fd" onclick="document.getElementById('xkFileAi').click()" title="Chọn file Excel AI trả về — phần mềm kiểm tra từng dòng và cho xem trước rồi mới nhận">📥 Nhập kết quả AI</button>
+        <input type="file" id="xkFileAi" accept=".xlsx" style="display:none" onchange="xkNhapAi(this)">
         <button class="btn sm" style="background:#a03a3a" onclick="xkGhiThangMisa()" title="Ghi thẳng vào MISA (INOutward — màn 'Kho &gt; Nhập, xuất kho &gt; Xuất kho'), Đơn giá/Thành tiền tính ĐÚNG từ Đơn giá tồn kho MISA — CHƯA GHI SỔ, tự bấm 'Ghi sổ' trong MISA sau khi kiểm tra">⬆ Xuất kho vào MISA</button>
         <button class="btn ghost sm" onclick="xkSapXepNgay()">⬆ Sắp xếp theo Ngày</button>
         <button class="btn ghost sm" style="color:#c00;border-color:#e8a0a0" onclick="xkXoaDuLieu()">🗑 Xoá dữ liệu</button>
@@ -10722,6 +10725,60 @@ async function xkXuatGiaThanh(){
     const sd=r.headers.get('X-So-Dong')||'';
     await xuatFile(r,'KetXuatGiaThanh.xlsx');
     toast(`📊 Đã kết xuất ${sd} dòng giá thành`,'ok');
+  }catch(e){toast('Lỗi: '+e.message,'err')}
+}
+const XK_CAU_LENH_AI='Đọc sheet PROMPT trong file này và làm theo đúng hướng dẫn, trả về file Excel kết quả.';
+async function xkXuatAi(){      // gói Excel có sẵn prompt cho AI xử lý xuất kho
+  if(!current)return;
+  toast('Đang tạo file cho AI...','');
+  try{
+    if(xkRows.length)await xkLuu();
+    const r=await fetch(`/api/xk/goi-ai/${current}`);
+    if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m;}catch{}throw new Error(m);}
+    const h=k=>Number(r.headers.get(k)||0).toLocaleString('vi-VN');
+    let coChep=true;try{await navigator.clipboard.writeText(XK_CAU_LENH_AI)}catch{coChep=false}
+    await xuatFile(r,'AI_XuatKho.xlsx');
+    if(!xkRows.length)xkTaiTrangThai();
+    document.getElementById('misaModalBody').innerHTML=`<div style="font-weight:700;font-size:15px;color:#6d28d9;margin-bottom:8px">🤖 Đã xuất file cho AI (${r.headers.get('X-Saved-Desktop')?'lưu ở Desktop':'trong thư mục Tải xuống'})</div>
+      <div style="font-size:13.5px;line-height:1.7">Gồm <b>${h('X-Mat-Hang')}</b> mặt hàng cần gắn mã, <b>${h('X-Can-Gan')}</b>/${h('X-So-Dong')} dòng bán.
+      <ol style="margin:8px 0 8px 18px;padding:0"><li>Mở Claude, ChatGPT hoặc Gemini, đính kèm file <b>AI_XuatKho_…xlsx</b>.</li>
+      <li>${coChep?'Nhấn <b>Ctrl+V</b> (câu lệnh đã được chép sẵn) rồi gửi.':'Gửi câu lệnh bên dưới.'}</li><li>Tải file kết quả về, bấm <b>📥 Nhập kết quả AI</b>.</li></ol></div>
+      <input readonly value="${misaEsc(XK_CAU_LENH_AI)}" onclick="this.select()" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #ddd;border-radius:6px;font-size:13px">`;
+    misaModalNormal();document.getElementById('misaModal').style.display='flex';
+  }catch(e){toast('Lỗi: '+e.message,'err')}
+}
+async function xkNhapAi(input){      // xem trước kết quả AI: phần mềm đã kiểm từng dòng, chưa ghi gì
+  const f=input.files&&input.files[0];input.value='';if(!f||!current)return;
+  toast('Đang kiểm tra file AI trả về...','');
+  try{
+    if(xkRows.length)await xkLuu();
+    const fd=new FormData();fd.append('file',f);
+    const r=await fetch(`/api/xk/nhap-ket-qua-ai/${current}`,{method:'POST',body:fd});
+    if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m;}catch{}throw new Error(m);}
+    const d=await r.json(),so=v=>Number(v||0).toLocaleString('vi-VN'),tong=d.ton_cuoi.reduce((s,t)=>s+t.gia_tri,0);
+    const bang=(tieuDe,cot,dong,mau,mo)=>dong.length?`<details ${mo?'open':''} style="margin-top:8px;border:1px solid #e0e0e0;border-radius:8px;padding:6px 10px"><summary style="cursor:pointer;font-weight:600;color:${mau}">${tieuDe}</summary>
+      <div style="max-height:220px;overflow:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr>${cot.map(c=>`<th style="text-align:left;padding:4px 6px;border-bottom:1px solid #ccc;position:sticky;top:0;background:#eef1f0;color:#333;text-transform:none">${c}</th>`).join('')}</tr>
+      ${dong.map(x=>`<tr>${x.map(v=>`<td style="padding:4px 6px;border-bottom:1px solid #f0f0f0">${misaEsc(v)}</td>`).join('')}</tr>`).join('')}</table></div></details>`:'';
+    document.getElementById('misaModalBody').innerHTML=`<div style="font-weight:700;font-size:15px;color:#6d28d9;margin-bottom:8px">📥 Xem trước kết quả AI</div>
+      <div style="font-size:13.5px;line-height:1.7"><b style="color:#1f6b4a">${so(d.so_co_ma)}</b>/${so(d.so_dong)} dòng có mã hàng kho · Tổng giá trị tồn cuối sau xuất: <b>${so(tong)} đ</b><br>
+      <span style="color:var(--muted)">Phần mềm đã kiểm lại từng dòng: số lượng bán giữ nguyên, mã phải có trong tồn kho, không xuất vượt tồn. Chưa ghi gì cho tới khi bấm Áp dụng.</span></div>
+      ${bang(`⚠ ${so(d.so_loi)} dòng AI làm sai, đã để trống mã`,['Dòng','Mặt hàng','Lý do'],d.loi.map(x=>[x.dong,x.ten,x.ly_do]),'#b00020',true)}
+      ${bang(`Còn dòng chưa xuất được (${so(d.chua_gan.length)} mặt hàng)`,['Mặt hàng','Lý do','Số dòng','Số lượng'],d.chua_gan.map(x=>[x.ten,x.ly_do,so(x.so_dong),so(x.sl)]),'#b26a00',true)}
+      ${bang(`AI chưa chắc, nên xem lại (${so(d.can_xem.length)})`,['Mặt hàng','Mã gắn','Lý do'],d.can_xem.map(x=>[x.ten,x.ma,x.ly_do]),'#b26a00',false)}
+      ${bang('Ghi chú của AI',['Loại','Mặt hàng / mã','Số lượng','Nội dung'],d.ra_soat,'#444',false)}
+      ${bang('Cảnh báo bảng ánh xạ',['Nội dung'],d.canh_bao.map(x=>[x]),'#b26a00',false)}
+      ${bang(`Tồn kho cuối (${so(d.ton_cuoi.length)} mã)`,['Mã','Tên','ĐVT','Tồn trước','Đã xuất','Tồn cuối','Giá trị'],d.ton_cuoi.map(t=>[t.ma,t.ten,t.dvt,so(t.ton_truoc),so(t.da_xuat),so(t.ton_cuoi),so(t.gia_tri)]),'#1a7a7a',false)}
+      <div style="text-align:right;margin-top:12px"><button class="btn ghost sm" onclick="document.getElementById('misaModal').style.display='none'">Huỷ</button>
+      <button class="btn sm" style="background:#6d28d9" onclick="xkApDungAi('${d.ma}')">✅ Áp dụng vào bảng Xuất Kho</button></div>`;
+    misaModalNormal();document.getElementById('misaModal').style.display='flex';
+  }catch(e){toast('Lỗi: '+e.message,'err')}
+}
+async function xkApDungAi(ma){
+  try{
+    const d=await api(`/api/xk/ap-dung-ket-qua-ai/${current}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma})});
+    document.getElementById('misaModal').style.display='none';
+    toast(`✓ Đã nhận kết quả AI: ${d.so_co_ma.toLocaleString('vi-VN')}/${d.so_dong.toLocaleString('vi-VN')} dòng có mã hàng kho`,'ok');
+    xkTaiTrangThai();
   }catch(e){toast('Lỗi: '+e.message,'err')}
 }
 async function xkXuatFile(){

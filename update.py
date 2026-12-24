@@ -41,6 +41,7 @@ FILES = [
     "gpkd_giai_the.py",
     "sao_ke_nh.py",
     "goi_claude_cong_no.py",
+    "goi_ai_xuat_kho.py",
     "thong_ke.py",
     "san_tmdt.py",
     "tien_ich_chrome/xuat_don_tmdt/manifest.json",
