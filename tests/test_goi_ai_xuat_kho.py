@@ -119,6 +119,28 @@ class Rq2:
 loi(lambda: asyncio.run(server.xk_import_giathanh(1, Rq2())), "Nhập kết quả AI")
 print("PASS 6: chỉ có ANH_XA vẫn nhận được; dữ liệu đã đổi/chọn nhầm file/nhầm nút thì chặn và nói rõ.")
 
+# đổi mã dòng người dùng ĐÃ gắn: chỉ khi file ghi rõ trong SUA_DONG_KHOA
+kho["xk_giathanh"] = goc; goi = server.xk_goi_ai(1).path
+stt = next(r[0] for r in openpyxl.load_workbook(goi)["CT_BAN_RA"].iter_rows(min_row=2, values_only=True) if r[1] == "6")
+def ai_sua(moi, sl):
+    ma = f"FILE={goi!r}\n{lenh}\nprint(chay(FILE, {ANH_XA!r}, [], {ra!r}, sua_khoa=[({stt}, {moi!r}, {sl}, 'sai đơn vị')]))"
+    p = subprocess.run([sys.executable, "-I", "-c", ma], capture_output=True, text=True, cwd=os.path.dirname(ra)); assert p.returncode == 0, p.stderr
+ai_sua("3990", 1); d = nhap(ra); s6 = lambda: [(x["ma"], x["sl_kho"], x["gia_xk"], x["ten_xk"], x["tt"]) for x in kho["xk_giathanh"] if x["sohd"] == "6"]
+assert not d["loi"] and [(x["cu"], x["moi"]) for x in d["sua_khoa"]] == [("CU", "3990")], (d["loi"], d["sua_khoa"])
+tc6 = {t["ma"]: t["ton_cuoi"] for t in d["ton_cuoi"]}; assert tc6["CU"] == 3 and tc6["3990"] == 1, tc6
+assert {r[0]: r[5] for r in openpyxl.load_workbook(ra)["TON_CUOI"].iter_rows(min_row=2, values_only=True)} == tc6
+assert s6()[0][0] == "CU"; server.xk_ap_dung_ket_qua_ai(1, {"ma": d["ma"]}); assert s6() == [("3990", 1, 500, "Feminine Tissue (hộp 10 gói)", 100)], s6()
+def hong(sua):                                                          # sửa file cho sai -> giữ nguyên mã cũ + báo
+    kho["xk_giathanh"] = goc; w = openpyxl.load_workbook(ra); sua(w["SUA_DONG_KHOA"]); w.save(ra + "3.xlsx"); d = nhap(ra + "3.xlsx")
+    assert not d["sua_khoa"] and "giữ nguyên" in d["loi"][0]["ly_do"] and [x["ma"] for x in server._XK_AI_CHO[1]["rows"] if x["sohd"] == "6"] == ["CU"], d["loi"]; return d["loi"][0]["ly_do"]
+def o(c, v): return lambda ws: ws.__setitem__(c, v)
+assert "không có trong tồn kho" in hong(o("D2", "BIA")) and "vượt tồn" in hong(o("E2", 99)) and "không còn như" in hong(o("C2", "KHAC")) and "không còn như" in hong(o("B2", "tên khác"))
+ai(ANH_XA, ra); w = openpyxl.load_workbook(ra); ws = w["Giá thành"]                       # chỉ sửa sheet Giá thành, không có SUA_DONG_KHOA -> dòng đã gắn không đổi
+for i in range(2, ws.max_row + 1):
+    if str(ws.cell(i, 2).value) == "6": ws.cell(i, 9).value = "3990"
+w.save(ra); d = nhap(ra); assert not d["sua_khoa"] and [x["ma"] for x in server._XK_AI_CHO[1]["rows"] if x["sohd"] == "6"] == ["CU"]
+print("PASS 6b: đổi mã dòng đã gắn chỉ khi ghi rõ trong SUA_DONG_KHOA; sai/vượt tồn thì giữ mã cũ và báo.")
+
 for r in kho["xk_giathanh"]: r["ma"] = "CU"
 loi(lambda: server.xk_goi_ai(1), "Gỡ mã hàng"); kho["xk_ton"] = []; loi(lambda: server.xk_goi_ai(1), "Cập nhật tồn kho")
 goc_repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

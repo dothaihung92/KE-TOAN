@@ -16,6 +16,7 @@ COT_ANH_XA = ["TEN_GOC", "THANH_PHAN", "UU_TIEN", "MA_HANG", "HE_SO", "DO_CHAC_C
 COT_KQ = ["MA_DONG", "Số HĐ", "Ngày", "Tên Sản Phẩm", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền", "Mã hàng kho", "Tên hàng xuất kho", "ĐVT kho",
           "SL kho", "Đơn Giá kho", "Thành Tiền kho", "GHI_CHU"]
 COT_TON_CUOI = ["MA_HANG", "TEN_HANG", "DVT", "TON_TRUOC", "DA_XUAT", "TON_CUOI", "DON_GIA", "GIA_TRI_TON_CUOI"]
+COT_SUA_KHOA = ["MA_DONG", "TEN_SAN_PHAM", "MA_CU", "MA_MOI", "SL_KHO", "LY_DO"]      # chỉ có khi người dùng yêu cầu đổi mã dòng đã gắn
 COT_RA_SOAT = ["LOAI", "TEN_GOC / MA_HANG", "SO_LUONG", "NOI_DUNG"]
 CAU_LENH = "Đọc sheet PROMPT trong file này và làm theo đúng hướng dẫn, trả về file Excel kết quả."
 
@@ -61,6 +62,8 @@ PROMPT = [
     "Hàm chay() tự trừ tồn theo ngày, tự tách dòng khi một mã không đủ, không bao giờ xuất âm kho, rồi ghi các sheet: Giá thành, TON_CUOI, ANH_XA, RA_SOAT.",
     "Đọc kết quả in ra: còn dòng nào chưa có mã do bạn sót mặt hàng, hoặc mã nào gõ sai thì sửa ANH_XA rồi chạy lại.",
     "KHÔNG sửa tay sheet Giá thành: không đổi MA_DONG, tên, số lượng bán, thành tiền. Phần mềm sẽ kiểm tra lại từng dòng khi nhập.",
+    "",
+    "CHỈ KHI NGƯỜI DÙNG YÊU CẦU RÕ RÀNG đổi mã các dòng đã gắn (KHOA = X): thêm tham số cuối, chay(..., sua_khoa=[(MA_DONG, \"MA_MOI\", SL_KHO, \"lý do\"), ...]). Nếu bạn tự thấy dòng đã gắn bị sai thì KHÔNG đổi, chỉ ghi vào RA_SOAT.",
     "",
     "5. CHỈ KHI KHÔNG CÓ CÔNG CỤ CHẠY PYTHON",
     "Nói rõ với người dùng là chưa trừ kho được, và trả file Excel có sheet ANH_XA (đúng các cột ở trên) và RA_SOAT. Phần mềm sẽ tự trừ tồn từ bảng này. Không tạo được file thì in bảng ANH_XA dạng CSV trong khung code.",
@@ -172,8 +175,9 @@ def phan_bo(ban, ton, anh_xa):
     return kq, con, canh_bao
 
 
-def chay(tep, anh_xa, ra_soat, tep_ra):
-    """Đọc gói dữ liệu, trừ tồn theo ANH_XA, ghi file kết quả. Trả đoạn tóm tắt để kiểm tra."""
+def chay(tep, anh_xa, ra_soat, tep_ra, sua_khoa=None):
+    """Đọc gói dữ liệu, trừ tồn theo ANH_XA, ghi file kết quả. Trả đoạn tóm tắt để kiểm tra.
+    sua_khoa: [(MA_DONG, MA_MOI, SL_KHO, LY_DO)] — chỉ dùng khi người dùng yêu cầu đổi mã các dòng đã gắn."""
     import openpyxl
     from openpyxl.styles import Font, PatternFill
     wb = openpyxl.load_workbook(tep, data_only=True)
@@ -189,8 +193,17 @@ def chay(tep, anh_xa, ra_soat, tep_ra):
         return "%s-%s-%s" % (p[2][:4], p[1].zfill(2), p[0].zfill(2)) if len(p) == 3 else _chu(v)[:10]
     ban = [{"id": int(_so(b["MA_DONG"])), "ngay": iso(b["NGAY"]), "ten_goc": _chu(b["TEN_GOC"]), "sl": _so(b["SO_LUONG"]), "tt": _so(b["THANH_TIEN"]),
             "khoa": bool(_chu(b["KHOA"])), "ma": _chu(b["MA_DA_GAN"]), "sl_kho": _so(b["SL_KHO_DA_GAN"])} for b in goc]
+    theo_ma, theo_id, sua = {t["ma"]: t for t in ton}, {b["id"]: b for b in ban}, []
+    for ma_dong, ma_moi, sl_kho, ly_do in sua_khoa or []:
+        b = theo_id[int(ma_dong)]
+        if not b["khoa"] or not b["ma"] or ma_moi not in theo_ma or _so(sl_kho) <= 0:
+            raise ValueError("sua_khoa: dòng %s không phải dòng đã gắn mã, hoặc mã %s / số lượng không hợp lệ" % (ma_dong, ma_moi))
+        sua.append([b["id"], _chu(goc[ban.index(b)]["TEN_SAN_PHAM"]), b["ma"], ma_moi, _so(sl_kho), ly_do])
+        b["ma"], b["sl_kho"] = ma_moi, _so(sl_kho)
     kq, con, canh_bao = phan_bo(ban, ton, anh_xa)
-    theo_ma = {t["ma"]: t for t in ton}
+    for d in sua:
+        kq[d[0]][0]["ghi_chu"] = "đổi mã %s sang %s" % (d[2], d[3])
+    canh_bao += ["Mã %s bị xuất vượt tồn do các dòng đã gắn sẵn" % m for m in con if con[m] < -1e-6]
     ra = openpyxl.Workbook()
     ra.remove(ra.active)
 
@@ -225,6 +238,8 @@ def chay(tep, anh_xa, ra_soat, tep_ra):
     ghi("ANH_XA", __COT_ANH_XA__, [(list(a) + [""] * 7)[:7] for a in anh_xa])
     ghi("RA_SOAT", __COT_RA_SOAT__, [(list(r) + [""] * 4)[:4] for r in ra_soat] + [["CANH_BAO", "", "", c] for c in canh_bao]
         + [["THIEU_TON" if "thiếu" in gc else "CHUA_CO_MA", ten, _gon(sl), "%d dòng, %s" % (n, gc)] for (ten, gc), (n, sl) in thieu.items()])
+    if sua:
+        ghi("SUA_DONG_KHOA", ["MA_DONG", "TEN_SAN_PHAM", "MA_CU", "MA_MOI", "SL_KHO", "LY_DO"], sua)
     ra.save(tep_ra)
     co_ma = sum(1 for d in dong if d[8])
     return "\n".join(["Đã ghi %s: %d dòng có mã, %d dòng CHƯA có mã. Tổng giá trị tồn cuối: %s" % (tep_ra, co_ma, len(dong) - co_ma, format(sum(round(con[t["ma"]] * t["gia"]) for t in ton), ","))]
@@ -342,6 +357,31 @@ def doc_ket_qua(duong_dan, rows, ton):
     anh_xa = [[d.get(c.lower(), "") for c in COT_ANH_XA] for d in bang("ANH_XA", "TEN_GOC", "MA_HANG")]
     gia_thanh = bang("Giá thành", "MA_DONG", "Mã hàng kho", "Số lượng", "Tên Sản Phẩm")
     loi, canh_bao = [], []
+    sua, con_khoa = {}, dict(con)                # đổi mã dòng người dùng đã gắn: chỉ nhận dòng ghi rõ trong SUA_DONG_KHOA
+    for b in ban:
+        if b["khoa"] and b["ma"] in con_khoa:
+            con_khoa[b["ma"]] -= b["sl_kho"]
+    for d in bang("SUA_DONG_KHOA", "MA_DONG", "TEN_SAN_PHAM", "MA_CU", "MA_MOI", "SL_KHO"):
+        i, cu, moi_, sl_moi = int(_so(d["ma_dong"])), _chu(d["ma_cu"]), tra.get(_chu(d["ma_moi"]).upper()), _so(d["sl_kho"])
+        b = ban[i - 1] if 0 < i <= len(ban) else None
+        if b and (not b["khoa"] or b["ma"] == moi_):
+            continue                             # người dùng đã tự gỡ/tự đổi mã rồi
+        if not b or _chu(d["ten_san_pham"]) != _chu(rows[i - 1].get("ten_sp")) or cu.upper() != b["ma"].upper():
+            ly_do = "dòng này không còn như lúc xuất dữ liệu"
+        elif rows[i - 1].get("khoa_tokhai"):
+            ly_do = "giá vốn lấy từ tờ khai, không đổi mã được"
+        elif not moi_ or sl_moi <= 0:
+            ly_do = "mã %s không có trong tồn kho hoặc số lượng kho không hợp lệ" % _chu(d["ma_moi"])
+        elif sl_moi > con_khoa[moi_] + 1e-6:
+            ly_do = "mã %s vượt tồn (cần %s, còn %s)" % (moi_, _gon(sl_moi), _gon(con_khoa[moi_]))
+        else:
+            if b["ma"] in con_khoa:
+                con_khoa[b["ma"]] += b["sl_kho"]
+            con_khoa[moi_] -= sl_moi
+            sua[i] = {"dong": i, "ten": b["ten_goc"], "cu": b["ma"], "moi": moi_, "sl_kho": _gon(sl_moi), "ly_do": _chu(d.get("ly_do"))}
+            b["ma"], b["sl_kho"] = moi_, sl_moi
+            continue
+        loi.append({"dong": i, "ten": b["ten_goc"] if b else _chu(d["ten_san_pham"]), "ly_do": "không đổi được mã đã gắn, giữ nguyên: " + ly_do})
     if gia_thanh:
         nguon = "Giá thành"
         nhom = {}
@@ -412,6 +452,9 @@ def doc_ket_qua(duong_dan, rows, ton):
             ds.append(dict(r, ma=ma, sl=_gon(d["sl"]), tt=_gon(d["tt"]), sl_kho=_gon(sl_kho) if t else "", ten_xk=t["ten"] if t else "", dvt_xk=t["dvt"] if t else "",
                            gia_xk=t["gia"] if t else "", mo_ho=not t, thieu_ton=not t, goi_y=[]))
         ra[b["id"]] = ds
+    for i, d in sua.items():
+        t = theo_ma[d["moi"]]
+        ra[i] = [dict(rows[i - 1], ma=t["ma"], sl_kho=d["sl_kho"], ten_xk=t["ten"], dvt_xk=t["dvt"], gia_xk=t["gia"], mo_ho=False, thieu_ton=False, goi_y=[])]
     moi = []
     for b, r in zip(ban, rows):
         moi.extend(ra.get(b["id"]) or [r])
@@ -426,7 +469,7 @@ def doc_ket_qua(duong_dan, rows, ton):
                  "gia_tri": round(con[t["ma"]] * t["gia"])} for t in ton]
     da_dung = {b["ten_goc"] for b in ban if not b["khoa"]}
     co_ma = {_chu(a[0]) for a in anh_xa if _chu(a[3]).upper() in tra} | {b["ten_goc"] for b in ban if any(d["ma"] for d in ra.get(b["id"]) or [])}
-    return {"rows": moi, "nguon": nguon, "loi": loi, "canh_bao": canh_bao, "ton_cuoi": ton_cuoi,
+    return {"rows": moi, "nguon": nguon, "loi": loi, "sua_khoa": list(sua.values()), "canh_bao": canh_bao, "ton_cuoi": ton_cuoi,
             "so_dong": len(moi), "so_co_ma": sum(1 for d in moi if _chu(d.get("ma"))), "so_dong_ban": len(ban),
             "chua_gan": [{"ten": k, "so_dong": v[0], "sl": _gon(v[1]), "ly_do": "hết tồn" if k in co_ma else "chưa có mã"} for k, v in sorted(chua.items(), key=lambda x: -x[1][0])],
             "anh_xa": [a for a in anh_xa if _chu(a[0]) in da_dung and _chu(a[3]).upper() in tra],

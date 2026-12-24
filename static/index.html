@@ -10762,7 +10762,8 @@ async function xkNhapAi(input){      // xem trước kết quả AI: phần mề
     document.getElementById('misaModalBody').innerHTML=`<div style="font-weight:700;font-size:15px;color:#6d28d9;margin-bottom:8px">📥 Xem trước kết quả AI</div>
       <div style="font-size:13.5px;line-height:1.7"><b style="color:#1f6b4a">${so(d.so_co_ma)}</b>/${so(d.so_dong)} dòng có mã hàng kho · Tổng giá trị tồn cuối sau xuất: <b>${so(tong)} đ</b><br>
       <span style="color:var(--muted)">Phần mềm đã kiểm lại từng dòng: số lượng bán giữ nguyên, mã phải có trong tồn kho, không xuất vượt tồn. Chưa ghi gì cho tới khi bấm Áp dụng.</span></div>
-      ${bang(`⚠ ${so(d.so_loi)} dòng AI làm sai, đã để trống mã`,['Dòng','Mặt hàng','Lý do'],d.loi.map(x=>[x.dong,x.ten,x.ly_do]),'#b00020',true)}
+      ${bang(`Đổi mã ${so((d.sua_khoa||[]).length)} dòng bạn đã gắn trước đó`,['Dòng','Mặt hàng','Mã cũ','Mã mới','SL kho','Lý do'],(d.sua_khoa||[]).map(x=>[x.dong,x.ten,x.cu,x.moi,so(x.sl_kho),x.ly_do]),'#6d28d9',true)}
+      ${bang(`⚠ ${so(d.so_loi)} dòng AI làm sai, phần mềm không nhận`,['Dòng','Mặt hàng','Lý do'],d.loi.map(x=>[x.dong,x.ten,x.ly_do]),'#b00020',true)}
       ${bang(`Còn dòng chưa xuất được (${so(d.chua_gan.length)} mặt hàng)`,['Mặt hàng','Lý do','Số dòng','Số lượng'],d.chua_gan.map(x=>[x.ten,x.ly_do,so(x.so_dong),so(x.sl)]),'#b26a00',true)}
       ${bang(`AI chưa chắc, nên xem lại (${so(d.can_xem.length)})`,['Mặt hàng','Mã gắn','Lý do'],d.can_xem.map(x=>[x.ten,x.ma,x.ly_do]),'#b26a00',false)}
       ${bang('Ghi chú của AI',['Loại','Mặt hàng / mã','Số lượng','Nội dung'],d.ra_soat,'#444',false)}
