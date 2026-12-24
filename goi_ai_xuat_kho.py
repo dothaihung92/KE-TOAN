@@ -335,6 +335,58 @@ def ghi_xlsx(sheets, duong_dan):
     wb.save(duong_dan)
 
 
+def dung_lai_bang(duong_dan, rows_ban):
+    """Bảng Xuất Kho đang trống / chưa gắn mã nào: dựng lại các dòng theo đúng thứ tự MA_DONG của file AI, đối chiếu với dòng bán phần mềm đang có
+    (rows_ban, từ Nhập Liệu). Cộng theo (Số HĐ, tên) thì số lượng + thành tiền mỗi nhóm của file phải bằng phần mềm, lệch là từ chối cả file.
+    Trả (rows, số dòng bán có trong phần mềm mà file không có — được thêm vào cuối)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(duong_dan, data_only=True, read_only=True)
+    ws = next((w for w in wb.worksheets if w.title.strip().lower() == "giá thành"), None)
+    r = [list(x) for x in ws.iter_rows(values_only=True)] if ws else []
+    wb.close()
+    cot = [_chu(c).lower() for c in r[0]] if r else []
+    if not {"ma_dong", "số hđ", "tên sản phẩm", "số lượng", "thành tiền"} <= set(cot):
+        raise ValueError("Bảng Xuất Kho đang trống và file này không có sheet 'Giá thành' đủ cột để dựng lại — hãy bấm \"📤 Xuất dữ liệu cho AI\" lại.")
+
+    def khoa(sohd, ten):
+        return re.sub(r"\.0$", "", _chu(sohd)), " ".join(_chu(ten).split())
+    dong = {}
+    for x in r[1:]:
+        d = dict(zip(cot, x))
+        if d.get("ma_dong") in (None, ""):
+            continue
+        i = int(_so(d["ma_dong"]))
+        if i not in dong:
+            dong[i] = {"sohd": _chu(d.get("số hđ")), "ngay": _chu(d.get("ngày")), "ten_sp": _chu(d.get("tên sản phẩm")), "dvt": _chu(d.get("đvt")),
+                       "sl": 0, "dgia": d.get("đơn giá"), "tt": 0}
+        dong[i]["sl"] += _so(d.get("số lượng"))
+        dong[i]["tt"] += _so(d.get("thành tiền"))
+    if not dong or sorted(dong) != list(range(1, len(dong) + 1)):
+        raise ValueError("Sheet 'Giá thành' bị thiếu hoặc đã xoá bớt dòng — không dựng lại được bảng Xuất Kho.")
+    nguon, tong, tong_file = {}, {}, {}
+    for d in rows_ban:
+        k = khoa(d.get("sohd"), d.get("ten_sp"))
+        nguon.setdefault(k, []).append(d)
+        t = tong.setdefault(k, [0, 0])
+        t[0] += _so(d.get("sl"))
+        t[1] += _so(d.get("tt"))
+    for d in dong.values():
+        t = tong_file.setdefault(khoa(d["sohd"], d["ten_sp"]), [0, 0])
+        t[0] += d["sl"]
+        t[1] += d["tt"]
+    lech = [k for k, t in tong_file.items() if k not in tong or abs(t[0] - tong[k][0]) > 1e-4 or abs(t[1] - tong[k][1]) > 1]
+    if lech:
+        raise ValueError("Dữ liệu bán ra ở Nhập Liệu khác với lúc xuất file (%d chỗ lệch, ví dụ: %s) — hãy bấm \"📤 Xuất dữ liệu cho AI\" lại." %
+                         (len(lech), "; ".join("HĐ %s - %s" % (k[0], k[1][:40]) for k in lech[:3])))
+    rows = []
+    for i in range(1, len(dong) + 1):
+        d = dong[i]
+        goc = nguon[khoa(d["sohd"], d["ten_sp"])][0]
+        rows.append(dict(goc, sl=_gon(d["sl"]), tt=_gon(d["tt"]), dgia=d["dgia"], dvt=d["dvt"], ma="", ten_xk="", dvt_xk="", gia_xk="", sl_kho=""))
+    them = [dict(x, ma="", ten_xk="", dvt_xk="", gia_xk="", sl_kho="") for k, v in nguon.items() if k not in tong_file for x in v]
+    return rows + them, len(them)
+
+
 def doc_ket_qua(duong_dan, rows, ton):
     """Đọc file AI trả về, đối chiếu với bảng Xuất Kho HIỆN TẠI (rows) và tồn kho (ton). Số bán luôn lấy từ phần mềm, chỉ nhận từ AI: mã hàng + số lượng kho.
     Dòng nào sai (đổi số bán, mã không có thật, vượt tồn) thì để TRỐNG mã và báo, không bao giờ gán vượt tồn. Trả {rows, loi, canh_bao, ton_cuoi, ...}."""
@@ -440,7 +492,7 @@ def doc_ket_qua(duong_dan, rows, ton):
             ly_do = ""
             if d["ma"] and not ma:
                 ly_do = "mã %s không có trong tồn kho" % d["ma"]
-            elif ma and (sl_kho == "" or sl_kho <= 0):
+            elif ma and (sl_kho == "" or sl_kho < 0 or (sl_kho == 0 and d["sl"])):      # dòng bán số lượng 0 được giữ mã
                 ly_do, ma = "mã %s có số lượng kho không hợp lệ" % ma, ""
             elif ma and sl_kho > con[ma] + 1e-6:
                 ly_do, ma = "mã %s vượt tồn (cần %s, còn %s)" % (ma, _gon(sl_kho), _gon(con[ma])), ""

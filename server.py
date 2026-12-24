@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-24.653"
+APP_BUILD = "2026-12-24.654"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -23319,6 +23319,18 @@ def _xk_ai_dau_van_tay(rows, ton):
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
 
 
+def _xk_dong_ban_tu_nhap_lieu(cid):
+    """Các dòng bảng Xuất Kho chưa gắn mã, lấy từ 'Chi tiết BÁN RA' ở Nhập Liệu."""
+    src = nhap_lieu_get(cid, "ctbr")
+    col = _xk_src_cols(src.get("header") or [])
+    gv = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else ""
+    rows = [{"khhdon": str(gv(r, "kh") or ""), "sohd": str(gv(r, "sohd") or ""), "ngay": str(gv(r, "ngay") or ""), "ten_sp": str(gv(r, "ten")).strip(),
+             "dvt": str(gv(r, "dvt") or ""), "sl": _to_num(gv(r, "sl")) or 0, "dgia": _to_num(gv(r, "dgia")), "tt": _to_num(gv(r, "tt")),
+             "ma": "", "ten_xk": "", "dvt_xk": "", "gia_xk": "", "sl_kho": "", "mo_ho": True, "thieu_ton": True, "goi_y": []}
+            for r in src.get("rows") or [] if str(gv(r, "ten") or "").strip()]
+    return sorted(_xk_bo_dong_am(rows), key=lambda r: _xk_key_ngay(r["ngay"]))
+
+
 @app.get("/api/xk/goi-ai/{cid}")
 def xk_goi_ai(cid: int):
     """Xuất gói Excel XUẤT KHO cho AI (có sẵn PROMPT): tồn kho theo số liệu lần cập nhật gần nhất + toàn bộ dòng bán ra. Dòng đã gắn mã được giữ nguyên
@@ -23330,14 +23342,7 @@ def xk_goi_ai(cid: int):
         raise HTTPException(400, "Chưa có tồn kho — hãy bấm '🔄 Cập nhật tồn kho' (hoặc Import Tồn Kho) trước.")
     rows = _xk_bo_dong_am(data.get("xk_giathanh") or [])
     if not rows:
-        src = nhap_lieu_get(cid, "ctbr")
-        col = _xk_src_cols(src.get("header") or [])
-        gv = lambda r, k: r[col[k]] if 0 <= col[k] < len(r) else ""
-        rows = [{"khhdon": str(gv(r, "kh") or ""), "sohd": str(gv(r, "sohd") or ""), "ngay": str(gv(r, "ngay") or ""), "ten_sp": str(gv(r, "ten")).strip(),
-                 "dvt": str(gv(r, "dvt") or ""), "sl": _to_num(gv(r, "sl")) or 0, "dgia": _to_num(gv(r, "dgia")), "tt": _to_num(gv(r, "tt")),
-                 "ma": "", "ten_xk": "", "dvt_xk": "", "gia_xk": "", "sl_kho": "", "mo_ho": True, "thieu_ton": True, "goi_y": []}
-                for r in src.get("rows") or [] if str(gv(r, "ten") or "").strip()]
-        rows = sorted(_xk_bo_dong_am(rows), key=lambda r: _xk_key_ngay(r["ngay"]))
+        rows = _xk_dong_ban_tu_nhap_lieu(cid)
         if rows:
             data["xk_giathanh"] = rows
             _ghi_du_lieu_cty(cid, data)
@@ -23382,15 +23387,31 @@ async def xk_nhap_ket_qua_ai(cid: int, request: Request):
     noi_dung = await f0.read()
     data = _doc_du_lieu_cty(cid)
     rows, ton = _xk_bo_dong_am(data.get("xk_giathanh") or []), _xk_ai_ton(data.get("xk_ton"))
-    if not rows or not ton:
-        raise HTTPException(400, "Bảng Xuất Kho hoặc tồn kho đang trống — hãy bấm '📤 Xuất dữ liệu cho AI' trước.")
+    if not ton:
+        raise HTTPException(400, "Chưa có tồn kho — hãy bấm '🔄 Cập nhật tồn kho' (hoặc Import Tồn Kho) trước.")
+    chua_gan_gi = not any(str(r.get("ma") or "").strip() or r.get("khoa_tokhai") for r in rows)
+    ban = rows or _xk_dong_ban_tu_nhap_lieu(cid)
+    if not ban:
+        raise HTTPException(400, "Chưa có dữ liệu bán ra — hãy Import 'Chi tiết BÁN RA' ở màn Nhập Liệu trước.")
 
     def _doc():
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "kq.xlsx")
             with open(p, "wb") as f:
                 f.write(noi_dung)
-            return gax.doc_ket_qua(p, rows, ton)
+            if rows:
+                try:
+                    return gax.doc_ket_qua(p, rows, ton)
+                except ValueError:
+                    if not chua_gan_gi:          # bảng có mã người dùng gắn: không được thay bằng bảng dựng lại
+                        raise
+            moi, so_them = gax.dung_lai_bang(p, ban)      # bảng trống / chưa gắn mã: dựng lại theo file, số bán đối chiếu với phần mềm
+            kq = gax.doc_ket_qua(p, moi, ton)
+            if so_them:
+                kq["loi"] = [x for x in kq["loi"] if x["dong"] <= len(moi) - so_them]
+            kq["dung_lai"] = {"them": so_them}
+            kq["rows"] = sorted(kq["rows"], key=lambda r: _xk_key_ngay(r.get("ngay")))
+            return kq
     try:
         kq = await asyncio.to_thread(_doc)
     except ValueError as e:

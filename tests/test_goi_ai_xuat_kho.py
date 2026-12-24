@@ -141,6 +141,31 @@ for i in range(2, ws.max_row + 1):
 w.save(ra); d = nhap(ra); assert not d["sua_khoa"] and [x["ma"] for x in server._XK_AI_CHO[1]["rows"] if x["sohd"] == "6"] == ["CU"]
 print("PASS 6b: đổi mã dòng đã gắn chỉ khi ghi rõ trong SUA_DONG_KHOA; sai/vượt tồn thì giữ mã cũ và báo.")
 
+# bảng Xuất Kho đang TRỐNG (hoặc chưa gắn mã nào) mà vẫn nhập được: dựng lại từ file, số bán đối chiếu với Nhập Liệu
+ai(ANH_XA, ra)
+hdr = ["Số HĐ", "Ngày", "Tên hàng hóa/dịch vụ", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]
+nl = [[x["sohd"], x["ngay"], x["ten_sp"], x["dvt"], x["sl"], x["dgia"], x["tt"]] for x in goc]
+server.nhap_lieu_get = lambda cid, loai="in": {"header": hdr, "rows": nl}
+tong = lambda r: (sum(x["sl"] for x in r), sum(x["tt"] for x in r))
+def thu(bang, them=0):
+    kho["xk_giathanh"] = bang; d = nhap(ra); assert d["dung_lai"] == {"them": them} and not d["loi"], (d.get("dung_lai"), d["loi"])
+    assert {t["ma"]: t["ton_cuoi"] for t in d["ton_cuoi"]} == tc
+    server.xk_ap_dung_ket_qua_ai(1, {"ma": d["ma"]}); r = kho["xk_giathanh"]
+    assert [(x["ma"], x["sl_kho"]) for x in r if x["sohd"] == "6"] == [("CU", 2)] and [(x["ma"], x["sl"]) for x in r if x["sohd"] == "1"] == [("GEL01", 5), ("GEL02", 2)]
+    return r
+assert tong(thu([])) == tong(goc)
+thu([dict(x, ma="", ten_xk="", sl_kho="") for x in goc[::-1]])                      # bảng vừa nạp lại, chưa gắn mã, khác thứ tự
+nl.append(["99", "08/01/2026", "Hàng mới", "cái", 1, 5, 5]); r = thu([], 1); assert [x["ma"] for x in r if x["sohd"] == "99"] == [""]; nl.pop()
+nl[0][4] += 1; kho["xk_giathanh"] = []; loi(lambda: nhap(ra), "khác với lúc xuất file"); nl[0][4] -= 1
+kho["xk_giathanh"] = []; nl2, nl[:] = nl[:], []; loi(lambda: nhap(ra), "Chưa có dữ liệu bán ra"); nl[:] = nl2
+z = goc + [R("10", "09/01/2026", "Hàng số lượng 0", "cái", 0, 0, ma="CU", sl_kho=0)]        # dòng 0 cái đã gắn mã: dựng lại không được báo sai
+kho["xk_giathanh"] = z; goi = server.xk_goi_ai(1).path; ai(ANH_XA, ra); nl.append(["10", "09/01/2026", "Hàng số lượng 0", "cái", 0, 0, 0])
+kho["xk_giathanh"] = []; d = nhap(ra); assert not d["loi"] and [x["ma"] for x in server._XK_AI_CHO[1]["rows"] if x["sohd"] == "10"] == ["CU"], d["loi"]; nl.pop()
+kho["xk_giathanh"] = goc
+js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html"), encoding="utf-8").read()
+assert js.count("xkDaNap!==current)return;") == 2, "tự động lưu phải chờ tải bảng thành công, kẻo ghi bảng rỗng đè dữ liệu"
+print("PASS 6c: bảng trống / chưa gắn mã vẫn nhập được; số bán lệch với Nhập Liệu thì từ chối.")
+
 for r in kho["xk_giathanh"]: r["ma"] = "CU"
 loi(lambda: server.xk_goi_ai(1), "Gỡ mã hàng"); kho["xk_ton"] = []; loi(lambda: server.xk_goi_ai(1), "Cập nhật tồn kho")
 goc_repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

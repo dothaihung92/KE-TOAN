@@ -4512,6 +4512,7 @@ async function luuCaHaiBangKe(){
 }
 
 /* ----- XUẤT KHO ----- */
+let xkDaNap=null;   // công ty đã tải bảng Xuất Kho thành công — chỉ công ty đó mới được tự động lưu
 let xkTon=[], xkRows=[], xkGanIdx=-1, xkGanDanhSach=[], xkGanHighlight=-1, xkGanChonNhieu=[], xkGanGoiYTuoi=[], xkGanXepHang=[];
 const XK_HEADERS=['Tồn kho','Số HĐ','Ngày','Tên Sản Phẩm','ĐVT','Số lượng','Đơn giá','Thành tiền',
                    'Mã hàng kho','Tên hàng xuất kho','ĐVT kho','SL kho','Đơn Giá kho','Thành Tiền kho',
@@ -4520,6 +4521,7 @@ function xkEsc(s){return String(s==null?'':s).replace(/</g,'&lt;').replace(/>/g,
 function moXuatKho(){
   if(!current){toast('Chọn công ty trước','err');return}
   nlDMMode=null; nlSoMoi=0;
+  xkDaNap=null; xkRows=[]; xkTon=[]; clearTimeout(xkAutoSaveTimer);
   document.getElementById('nhapLieuHome').style.display='none';
   document.getElementById('nhapLieuContent').style.display='block';
   xkVeTrangChinh();
@@ -9418,9 +9420,10 @@ async function xkTaiTrangThai(){
       '<span style="color:#b06a00">Chưa có — vào mục Import & tách dữ liệu ở trên, chọn file có sheet "Chi tiết BÁN RA", rồi Lưu cả 2 bảng kê</span>';
   }catch{}
   try{
-    const g=await api(`/api/xk/giathanh/${current}`);
-    xkRows=(g.rows||[]).filter(r=>!xkDongAm(r));
-  }catch{}
+    const cty=current, g=await api(`/api/xk/giathanh/${cty}`);
+    if(cty!==current)return;
+    xkRows=(g.rows||[]).filter(r=>!xkDongAm(r)); xkDaNap=cty;
+  }catch(e){toast('Chưa tải được bảng Xuất Kho: '+e.message+' — bấm Quay lại rồi mở lại','err')}
   xkVeGrid();
 }
 function xkVeTrangChinh(){
@@ -9742,7 +9745,7 @@ async function xkDoMa(){
     const r=await fetch(`/api/xk/tao-giathanh/${current}`,{method:'POST'});
     if(!r.ok){let m='Lỗi';try{m=(await r.json()).detail||m;}catch{}throw new Error(m);}
     const d=await r.json();
-    xkRows=d.rows||[];
+    xkRows=d.rows||[]; xkDaNap=current;
     xkVeGrid();
     toast(`Đã dò xong: khớp ${d.so_khop}/${d.so_dong}, cần chọn tay ${d.so_chua_khop}`,'ok');
   }catch(e){
@@ -10636,12 +10639,12 @@ async function xkLuu(){
 // sự gọi API lưu, tránh gọi liên tục khi đang gõ/sửa nhiều ô liền nhau.
 let xkAutoSaveTimer=null, xkDangLuuTuDong=false, xkCanLuuLai=false;
 function xkLichLuuTuDong(){
-  if(!current||nhapLieuLoaiHienTai!=='xk')return;
+  if(!current||nhapLieuLoaiHienTai!=='xk'||xkDaNap!==current)return;
   clearTimeout(xkAutoSaveTimer);
   xkAutoSaveTimer=setTimeout(xkLuuTuDong,1500);
 }
 async function xkLuuTuDong(){
-  if(!current||nhapLieuLoaiHienTai!=='xk')return;
+  if(!current||nhapLieuLoaiHienTai!=='xk'||xkDaNap!==current)return;
   if(xkDangLuuTuDong){xkCanLuuLai=true;return}   // đang lưu dở dang -> đợi xong rồi lưu lại 1 lần nữa cho chắc
   xkDangLuuTuDong=true;
   const el=document.getElementById('xkAutoSaveBadge');
@@ -10762,6 +10765,7 @@ async function xkNhapAi(input){      // xem trước kết quả AI: phần mề
     document.getElementById('misaModalBody').innerHTML=`<div style="font-weight:700;font-size:15px;color:#6d28d9;margin-bottom:8px">📥 Xem trước kết quả AI</div>
       <div style="font-size:13.5px;line-height:1.7"><b style="color:#1f6b4a">${so(d.so_co_ma)}</b>/${so(d.so_dong)} dòng có mã hàng kho · Tổng giá trị tồn cuối sau xuất: <b>${so(tong)} đ</b><br>
       <span style="color:var(--muted)">Phần mềm đã kiểm lại từng dòng: số lượng bán giữ nguyên, mã phải có trong tồn kho, không xuất vượt tồn. Chưa ghi gì cho tới khi bấm Áp dụng.</span></div>
+      ${d.dung_lai?`<div style="margin-top:8px;background:#fff3cd;border:1px solid #ffce5a;border-radius:8px;padding:8px 12px;font-size:13px;color:#8a5d00">Bảng Xuất Kho đang trống hoặc chưa gắn mã, nên phần mềm dựng lại bảng từ file (số bán đã đối chiếu khớp với Nhập Liệu). Mã của mọi dòng, kể cả dòng bạn gắn trước khi xuất file, lấy theo file.${d.dung_lai.them?` Có <b>${so(d.dung_lai.them)}</b> dòng bán mới không có trong file, để trống mã.`:''}</div>`:''}
       ${bang(`Đổi mã ${so((d.sua_khoa||[]).length)} dòng bạn đã gắn trước đó`,['Dòng','Mặt hàng','Mã cũ','Mã mới','SL kho','Lý do'],(d.sua_khoa||[]).map(x=>[x.dong,x.ten,x.cu,x.moi,so(x.sl_kho),x.ly_do]),'#6d28d9',true)}
       ${bang(`⚠ ${so(d.so_loi)} dòng AI làm sai, phần mềm không nhận`,['Dòng','Mặt hàng','Lý do'],d.loi.map(x=>[x.dong,x.ten,x.ly_do]),'#b00020',true)}
       ${bang(`Còn dòng chưa xuất được (${so(d.chua_gan.length)} mặt hàng)`,['Mặt hàng','Lý do','Số dòng','Số lượng'],d.chua_gan.map(x=>[x.ten,x.ly_do,so(x.so_dong),so(x.sl)]),'#b26a00',true)}
