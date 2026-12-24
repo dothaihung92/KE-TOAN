@@ -39,6 +39,7 @@ assert resp.headers["X-So-Dong"] == "8" and resp.headers["X-Can-Gan"] == "7" and
 wb = openpyxl.load_workbook(goi)
 assert wb.sheetnames[0] == "PROMPT" and {"TON_KHO", "MAT_HANG_BAN", "CT_BAN_RA", "ANH_XA", "MA_PYTHON"} <= set(wb.sheetnames)
 prompt = "\n".join(str(r[0].value or "") for r in wb["PROMPT"].iter_rows())
+assert "BẮT BUỘC, không được dừng ở bảng ANH_XA" in prompt and "SL kho" in prompt
 assert "tồn đến hết ngày 31/01/2026" in wb["HUONG_DAN"]["A2"].value and "GEL01" in str(wb["MAT_HANG_BAN"]["G2"].value or "") + str([r[6].value for r in wb["MAT_HANG_BAN"].iter_rows()])
 assert not any(c.data_type == "f" for ws in wb for r in ws.iter_rows() for c in r)
 print("PASS 1: gói có PROMPT, tồn kho kèm thời điểm lấy, mặt hàng gộp, dòng bán, mã Python.")
