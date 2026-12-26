@@ -161,7 +161,7 @@ ns['_PHAN_BO_NO_MAC_DINH'] = "642"
 
 for fn in ("_misa_pu_reftype", "_misa_hoc_reftype", "_misa_cot_bang_that",
            "_misa_gia_tri_mac_dinh", "_misa_chon_cot", "_misa_gan",
-           "_misa_mau_dong_that", "_misa_branch_id", "_misa_phan_bo_ccdc"):
+           "_misa_mau_dong_that", "_misa_branch_id", "_misa_con_ky", "_misa_tien_ky", "_misa_phan_bo_ccdc"):
     exec(extract_fn(fn), ns)
 # helper mới (sổ cái đúng TK / tiểu khoản / sổ công nợ / thuế bán hàng / sổ cái khấu hao-phân bổ)
 for _n_moi in ('_misa_tk_chi_tiet', '_misa_tk_co_cong_no', '_misa_sua_thue_ban_hang_so_cai', '_misa_gl_cap_no_co',
@@ -236,16 +236,16 @@ print("PASS: CCDC00002 - SUIncrement được cập nhật ĐÚNG (Số kỳ cò
 # ── Xác nhận SupplyLedger (nguồn THẬT nuôi "Sổ theo dõi CCDC" — Proc_SU_SelectAll_View_Supply
 # đọc SỐNG từ bảng này, KHÔNG phải SUIncrement) được ghi đúng: mỗi kỳ phân bổ = 1 dòng
 # RefType=453, DecrementAllocationTime=1 (trừ đúng 1 kỳ), AllocationAmount=tiền kỳ đó.
-assert len(cur2.led_inserts) == 7, f"Phải có 7 dòng SupplyLedger (4 kỳ CCDC001 + 3 kỳ CCDC002) — got {len(cur2.led_inserts)}"
+assert len(cur2.led_inserts) == 9, f"Bắt đầu giữa tháng: phải có 9 dòng SupplyLedger (5 kỳ CCDC001 + 4 kỳ CCDC002) — got {len(cur2.led_inserts)}"
 led_by_su = {}
 for row in cur2.led_inserts:
     assert row["RefType"] == 453, row
     assert row["DecrementAllocationTime"] == 1, row
     led_by_su.setdefault(row["SupplyID"], []).append(row["AllocationAmount"])
 
-assert len(led_by_su["su-001"]) == 4 and sum(led_by_su["su-001"]) == 100000, led_by_su["su-001"]
-assert len(led_by_su["su-002"]) == 3 and sum(led_by_su["su-002"]) == 150000, led_by_su["su-002"]
-print("PASS: SupplyLedger được ghi đúng 7 dòng RefType=453 (Phân bổ chi phí CCDC), mỗi dòng trừ "
+assert led_by_su["su-001"] == [4839, 25000, 25000, 25000, 20161], led_by_su["su-001"]      # ghi tăng 26/05: 6/31 tháng
+assert led_by_su["su-002"] == [1667, 50000, 50000, 48333], led_by_su["su-002"]             # ghi tăng 30/06: 1/30 tháng
+print("PASS: SupplyLedger được ghi đúng 9 dòng RefType=453 (Phân bổ chi phí CCDC), mỗi dòng trừ "
       "đúng 1 kỳ (DecrementAllocationTime=1) và tổng AllocationAmount khớp đúng tổng đã phân bổ — "
       "đây là nguồn SỐNG mà 'Sổ theo dõi CCDC' thật sự cộng dồn (xác nhận qua đọc trực tiếp định "
       "nghĩa Proc_SU_SelectAll_View_Supply lấy được từ CSDL MISA thật của khách hàng).")

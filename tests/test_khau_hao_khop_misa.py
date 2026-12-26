@@ -81,4 +81,25 @@ db.execute("UPDATE FixedAssetLedger SET RefType=254 WHERE RefNo<>'GT'")
 server._misa_khau_hao_tscd(1, "X", preview=False, tu_thang="2025-02", so_thang=1)
 r = db.execute("SELECT l.RefType, l.AccumDepreciationAmount FROM FixedAssetLedger l WHERE FixedAssetID='TSCD012' AND RefNo<>'GT'").fetchall()
 assert r == [(254, 3654100)], r                                        # 16/02/2025: 13/28 tháng
-print("PASS 3: tài sản ghi tăng 16/02/2025 tính 13/28 tháng; dòng sổ dùng đúng loại chứng từ khấu hao.\nALL DONE")
+print("PASS 3: tài sản ghi tăng 16/02/2025 tính 13/28 tháng; dòng sổ dùng đúng loại chứng từ khấu hao.")
+
+# Phân bổ CCDC tính cùng quy tắc: tháng đầu theo ngày; phần đã phân bổ lúc ghi tăng (ngoài chứng từ PBCC) được trừ trước
+for t, cot in {
+    "SUIncrement": "SupplyID TEXT, SupplyCode TEXT, SupplyName TEXT, Amount INT, AllocationTime INT, TermlyAllocationAmount INT, RefDate timestamp, "
+                   "RemainingAllocationTime INT, AllocatedAmount INT, RemaingAmount INT",
+    "SUAllocation": "RefID TEXT, RefType INT, RefDate timestamp, PostedDate timestamp, RefNo TEXT, Month INT, Year INT, TotalAmount INT, IsPostedFinance INT",
+    "SUAllocationDetailExpense": "RefDetailID TEXT, RefID TEXT, SupplyID TEXT, AllocationAmount INT",
+    "SUAllocationDetailTable": "RefDetailID TEXT, RefID TEXT, SupplyID TEXT, AllocationObjectID TEXT, AllocationRate INT, CostAccount TEXT, AllocationAmount INT",
+    "SUAllocationDetailPost": "RefDetailID TEXT, RefID TEXT, DebitAccount TEXT, CreditAccount TEXT, Amount INT",
+    "SupplyLedger": "RefID TEXT, RefDetailID TEXT, SupplyID TEXT, RefType INT, BranchID TEXT, OrganizationUnitID TEXT, AllocationAmount INT, RefOrderInSubSystem INT",
+}.items():
+    db.execute("CREATE TABLE %s (%s)" % (t, cot))
+for su, tien, ky, bd, da_pb in (("moi", 3000000, 12, D(2025, 2, 16), 0), ("cu", 1200000, 12, D(2024, 1, 1), 1000000)):
+    db.execute("INSERT INTO SUIncrement VALUES (?,?,?,?,?,?,?,?,?,?)", (su, su, su, tien, ky, tien // ky, bd, ky, da_pb, tien - da_pb))
+    db.execute("INSERT INTO SupplyLedger VALUES (?,?,?,?,?,?,?,?)", ("gt" + su, "d", su, 450, "B", None, da_pb, 1))
+kq = server._misa_phan_bo_ccdc(1, "X", preview=False, tu_thang="2025-02", so_thang=24)
+t = lambda ma: [x["so_tien"] for x in kq["danh_sach"] if x["ma"] == ma]
+assert t("moi") == [116071] + [250000] * 11 + [250000 - 116071], t("moi")          # 16/02/2025: 13/28 x 250.000
+assert t("cu") == [100000, 100000], t("cu")                                                     # còn 200.000 sau phần đã phân bổ đầu kỳ
+assert db.execute("SELECT AllocatedAmount, RemaingAmount FROM SUIncrement WHERE SupplyID='cu'").fetchone() == (1200000, 0)
+print("PASS 4: phân bổ CCDC tháng đầu theo ngày, kỳ cuối lấy phần còn lại, không phân bổ quá giá trị.\nALL DONE")
