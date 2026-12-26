@@ -207,17 +207,18 @@ r2 = _misa_khau_hao_tscd(1, "TESTDB", preview=False, tu_thang="2026-01", so_than
 
 assert len(cur2.updates) == 2, f"Phải UPDATE lại FixedAsset cho đúng 2 TSCĐ — got {len(cur2.updates)}"
 
-assert len(cur2.led_inserts) == 7, (
-    f"Phải có 7 dòng FixedAssetLedger (4 kỳ TSCD00001 + 3 kỳ TSCD00002) — got {len(cur2.led_inserts)}")
+assert len(cur2.led_inserts) == 9, (      # bắt đầu giữa tháng -> tháng đầu tính theo ngày, thêm 1 kỳ lẻ ở cuối
+    f"Phải có 9 dòng FixedAssetLedger (5 kỳ TSCD00001 + 4 kỳ TSCD00002) — got {len(cur2.led_inserts)}")
 led_by_fa = {}
 for row in cur2.led_inserts:
     assert row["RefType"] == 253, f"RefType dòng khấu hao PHẢI dò được qua SYSRefType (253), " \
         f"KHÔNG được lẫn với RefType Ghi tăng (250) — got {row['RefType']}"
     led_by_fa.setdefault(row["FixedAssetID"], []).append(row)
 
-assert len(led_by_fa["fa-001"]) == 4, led_by_fa["fa-001"]
-assert len(led_by_fa["fa-002"]) == 3, led_by_fa["fa-002"]
-print("PASS: FixedAssetLedger được ghi đúng 7 dòng, RefType=253 (dò qua SYSRefType, KHÔNG lẫn "
+tien = lambda fa: [x["MonthlyDepreciationAmount"] for x in sorted(led_by_fa[fa], key=lambda r: r["RefOrderInSubSystem"])]
+assert tien("fa-001") == [4839, 25000, 25000, 25000, 20161], tien("fa-001")      # 26/05: 6/31 tháng
+assert tien("fa-002") == [1667, 50000, 50000, 48333], tien("fa-002")             # 30/06: 1/30 tháng
+print("PASS: FixedAssetLedger được ghi đúng 9 dòng, RefType=253 (dò qua SYSRefType, KHÔNG lẫn "
       "với RefType=250 của Ghi tăng dù 250 là RefType chiếm ĐA SỐ trong bảng).")
 
 # Dòng CUỐI CÙNG của mỗi tài sản (kỳ khấu hao cuối) phải có LifeTimeRemainingInMonth=0,

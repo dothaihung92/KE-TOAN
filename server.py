@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-25.656"
+APP_BUILD = "2026-12-26.657"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -32646,7 +32646,20 @@ def _misa_khau_hao_tscd(cid, database, preview=True, tu_thang=None, so_thang=12)
         if led_rt_gt is None:
             led_rt_gt = _FA_LEDGER_REFTYPE
         led_rt_kh = None
-        if cols_led:
+        if cols_led:      # chắc chắn nhất: loại dòng sổ của CHÍNH các chứng từ khấu hao đang có (trừ loại của dòng ghi tăng)
+            try:
+                rt_gt_that = {r[0] for r in cur.execute(
+                    "SELECT RefType FROM FixedAssetLedger WHERE RefID NOT IN (SELECT RefID FROM FADepreciation)").fetchall()}
+                dem = {}
+                for (rt,) in cur.execute("SELECT l.RefType FROM FixedAssetLedger l INNER JOIN FADepreciation a "
+                                         "ON a.RefID=l.RefID WHERE l.RefType<>0").fetchall():
+                    if rt not in rt_gt_that:
+                        dem[rt] = dem.get(rt, 0) + 1
+                if dem:
+                    led_rt_kh = max(dem.items(), key=lambda kv: kv[1])[0]
+            except Exception:
+                pass
+        if cols_led and led_rt_kh is None:
             try:
                 r_kh = cur.execute(
                     "SELECT DISTINCT RefType FROM FixedAssetLedger WHERE RefType<>0 AND RefType<>?",
@@ -32731,9 +32744,28 @@ def _misa_khau_hao_tscd(cid, database, preview=True, tu_thang=None, so_thang=12)
                 "SELECT COUNT(*), ISNULL(SUM(MonthlyDepreciationAmount),0) FROM "
                 "FADepreciationDetail WHERE FixedAssetID=?", fa_id).fetchone()
             da_ky, da_tien = int(r[0] or 0), _snum(r[1] or 0)
+            # Hao mòn ĐÃ CÓ lúc ghi tăng / số dư đầu kỳ (không nằm trong chứng từ khấu hao nào) — nằm ở dòng sổ TSCĐ
+            # đầu tiên KHÔNG phải của chứng từ khấu hao. Thiếu khoản này thì hao mòn luỹ kế/giá trị còn lại thấp/cao hơn MISA.
+            dau_ky = 0
+            if cols_led:
+                try:
+                    r_dk = cur.execute(
+                        "SELECT TOP 1 AccumDepreciationAmount FROM FixedAssetLedger WHERE FixedAssetID=? AND RefID NOT IN "
+                        "(SELECT RefID FROM FADepreciation) ORDER BY RefDate, RefOrderInSubSystem", fa_id).fetchone()
+                    dau_ky = _snum(r_dk[0]) if r_dk else 0
+                except Exception:
+                    dau_ky = 0
+            if not 0 < dau_ky <= st["tong_tien"]:
+                dau_ky = 0
+            st["dau_ky"], st["da_ky"] = dau_ky, da_ky
             st["con_lai_ky"] = st["so_ky"] - da_ky
-            st["con_lai_tien"] = st["tong_tien"] - da_tien
-        trang_thai = {k: v for k, v in trang_thai.items() if v["con_lai_ky"] > 0}
+            st["con_lai_tien"] = st["tong_tien"] - dau_ky - da_tien
+            # bắt đầu giữa tháng -> tháng đầu chỉ tính theo ngày, phần còn thiếu dồn vào 1 kỳ thêm ở cuối
+            st["thang_le"] = bool(st["ngay_kh"]) and st["ngay_kh"].day > 1
+
+        def con_khau_hao(st):
+            return st["con_lai_tien"] >= 0.5 and st["con_lai_ky"] > (-1 if st["thang_le"] else 0)
+        trang_thai = {k: v for k, v in trang_thai.items() if con_khau_hao(v)}
         if not trang_thai:
             return {"preview": preview, "database": database, "so_dong": 0, "danh_sach": [],
                     "thang_bat_dau": thang_bd, "so_thang": so_thang,
@@ -32788,10 +32820,10 @@ def _misa_khau_hao_tscd(cid, database, preview=True, tu_thang=None, so_thang=12)
             # loại TSCĐ ĐÃ CÓ FADepreciationDetail thật cho ĐÚNG tháng này rồi
             # (da_khau_hao_thang) — tránh tạo trùng khi tháng bắt đầu bị lặp lại.
             dong_thang = [(fa_id, st) for fa_id, st in trang_thai.items()
-                          if st["con_lai_ky"] > 0 and (not st["ngay_kh"] or st["ngay_kh"] <= ngay_cuoi_thang)
+                          if con_khau_hao(st) and (not st["ngay_kh"] or st["ngay_kh"] <= ngay_cuoi_thang)
                           and (fa_id, yy, mm) not in da_khau_hao_thang]
             bi_bo_qua_trung = [fa_id for fa_id, st in trang_thai.items()
-                               if st["con_lai_ky"] > 0 and (not st["ngay_kh"] or st["ngay_kh"] <= ngay_cuoi_thang)
+                               if con_khau_hao(st) and (not st["ngay_kh"] or st["ngay_kh"] <= ngay_cuoi_thang)
                                and (fa_id, yy, mm) in da_khau_hao_thang]
             for fa_id in bi_bo_qua_trung:
                 ket.append({"ma": trang_thai[fa_id]["ma"], "ten": trang_thai[fa_id]["ten"],
@@ -32801,7 +32833,7 @@ def _misa_khau_hao_tscd(cid, database, preview=True, tu_thang=None, so_thang=12)
             if not dong_thang:
                 # Còn TSCĐ CHƯA tới hạn bắt đầu khấu hao (ghi tăng ở tháng sau) — sang
                 # tháng kế tiếp để thử lại, KHÔNG dừng hẳn.
-                if any(st["con_lai_ky"] > 0 for st in trang_thai.values()):
+                if any(con_khau_hao(st) for st in trang_thai.values()):
                     continue
                 break
             so_ct += 1
@@ -32816,7 +32848,15 @@ def _misa_khau_hao_tscd(cid, database, preview=True, tu_thang=None, so_thang=12)
             # tiết trước dòng đầu -> lỗi FK, transaction tự rollback).
             det_rows, da_rows, led_rows = [], [], []
             for idx, (fa_id, st) in enumerate(dong_thang, start=1):
-                tien_ky_thuc = round(st["con_lai_tien"] if st["con_lai_ky"] <= 1 else st["tien_ky_dinh"])
+                tien_ky = st["tien_ky_dinh"]
+                bd = st["ngay_kh"]
+                # Đúng cách MISA tính: tài sản mới, tháng bắt đầu -> mức tháng x (số ngày từ ngày bắt đầu đến cuối tháng) / số ngày của tháng
+                if st["thang_le"] and not st["da_ky"] and not st["dau_ky"] and (bd.year, bd.month) == (yy, mm):
+                    so_ngay = calendar.monthrange(yy, mm)[1]
+                    tien_ky = tien_ky * (so_ngay - bd.day + 1) / so_ngay
+                if tien_ky >= st["con_lai_tien"] - 0.5 or st["con_lai_ky"] <= (0 if st["thang_le"] else 1):
+                    tien_ky = st["con_lai_tien"]
+                tien_ky_thuc = int(tien_ky + 0.5)
                 tong_ct += tien_ky_thuc
 
                 # Học TK chi phí/đối tượng phân bổ RIÊNG cho từng tài sản —
