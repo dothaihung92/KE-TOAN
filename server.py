@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-26.658"
+APP_BUILD = "2026-12-27.659"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -41846,25 +41846,43 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
     # (đánh dấu tu_bang_ke để báo người dùng tra cứu lại) thay vì báo thừa.
     bo_sung_bk = {"sold": [], "purchase": []}
     try:
-        co_trong_tra_cuu = {"sold": set(), "purchase": set()}
+        co_trong_tra_cuu = {"sold": {}, "purchase": {}}      # số HĐ -> [(MST đối tác, ký hiệu, năm)]
         for r in rows:
-            if r["loai"] in co_trong_tra_cuu and str(r["shdon"] or "").strip():
-                _m = _kmst_dc(r["nmmst"] if r["loai"] == "sold" else r["nbmst"])
-                co_trong_tra_cuu[r["loai"]].add((_m, _chuan_shd(str(r["shdon"]).strip()).lower()))
-                co_trong_tra_cuu[r["loai"]].add(("*", _chuan_shd(str(r["shdon"]).strip()).lower(),
-                                                 str(r["khhdon"] or "").strip().lower()))
+            if r["loai"] not in co_trong_tra_cuu or not str(r["shdon"] or "").strip():
+                continue
+            if _hd_hop_le(r) and not _snum(r["tgtcthue"]) and not _snum(r["tgtthue"]):
+                continue      # dòng tra cứu ghi 0đ không che được hóa đơn có số tiền thật trong Bảng kê
+            _d = _misa_doc_ngay((r["tdlap"] or "").split("T")[0])
+            co_trong_tra_cuu[r["loai"]].setdefault(_chuan_shd(str(r["shdon"]).strip()).lower(), []).append(
+                (_kmst_dc(r["nmmst"] if r["loai"] == "sold" else r["nbmst"]), str(r["khhdon"] or "").strip().lower(), _d.year if _d else None))
+
+        def _da_co(loai, mst, so, kh, nam):
+            for m2, kh2, nam2 in co_trong_tra_cuu[loai].get(so, []):
+                if nam and nam2 and nam != nam2:          # số hóa đơn đánh lại từ 1 mỗi năm
+                    continue
+                cung_kh = bool(kh and kh2 and kh == kh2)
+                if loai == "sold":                        # bán ra: ký hiệu + số là đủ (MST người mua không đáng tin)
+                    if cung_kh or mst == m2:
+                        return True
+                elif mst == m2 or (cung_kh and not (mst and m2)):     # mua vào: nhiều NCC trùng ký hiệu + số -> phải đúng NCC
+                    return True
+            return False
+
         for loai_bk, loai_nl in (("purchase", "in"), ("sold", "out")):
             for e in _hoa_don_tu_bang_ke(cid, loai_nl):
                 sohd_k = _chuan_shd(e["so_hd"]).lower()
                 mst_k = _kmst_dc(e["mst"])
                 if mst_k.isdigit() and len(mst_k) == 12:
                     mst_k = ""
-                if ((mst_k, sohd_k) in co_trong_tra_cuu[loai_bk]
-                        or ("*", sohd_k, e["kyhieu"]) in co_trong_tra_cuu[loai_bk]):
+                ngay_dt_bk = _misa_doc_ngay(e["ngay"])
+                if _da_co(loai_bk, mst_k, sohd_k, e["kyhieu"], ngay_dt_bk.year if ngay_dt_bk else None):
+                    continue
+                trung = ([x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] == e["kyhieu"]] if loai_bk == "sold"
+                         else [x for x in [nguon["purchase"].get((mst_k, sohd_k))] if x])
+                if any(round(x["ds"]) or round(x["thue"]) for x in trung):
                     continue
                 if round(e["ds"]) == 0 and round(e["thue"]) == 0:
                     continue
-                ngay_dt_bk = _misa_doc_ngay(e["ngay"])
                 ngay_iso = ngay_dt_bk.strftime("%Y-%m-%d") if ngay_dt_bk else e["ngay"]
                 if ngay_dt_bk:
                     lo, hi = pham_vi_ngay[loai_bk]
@@ -41875,12 +41893,9 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                 moi = {"kyhieu": e["kyhieu"], "so_hd": e["so_hd"], "ngay": ngay_iso, "mst": e["mst"],
                        "ds": e["ds"], "thue": e["thue"], "tu_bang_ke": True}
                 if loai_bk == "sold":
-                    nguon["sold"].setdefault(sohd_k, []).append(moi)
+                    nguon["sold"][sohd_k] = [x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] != e["kyhieu"]] + [moi]
                 else:
-                    k = (mst_k, sohd_k)
-                    if k in nguon["purchase"]:
-                        continue
-                    nguon["purchase"][k] = moi
+                    nguon["purchase"][(mst_k, sohd_k)] = moi
                 bo_sung_bk[loai_bk].append({"mst": e["mst"], "so_hd": e["so_hd"], "ngay": ngay_iso,
                                             "doanh_so": round(e["ds"]), "thue": round(e["thue"])})
     except Exception:
@@ -42464,6 +42479,36 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                                         f"{x['doanh_so_nguon']:,}".replace(",", "."), f"{x['thue_nguon']:,}".replace(",", ".")))
     except Exception:
         pass
+    # THỪA trong MISA: nói rõ VÌ SAO để người dùng biết phải làm gì
+    try:
+        for nhan, loai in (("ban_hang", "sold"), ("mua_hang", "purchase")):
+            for x in ket[nhan].get("thua") or []:
+                so = _chuan_shd(str(x.get("so_hd", ""))).lower()
+                d_m = _misa_doc_ngay(x.get("ngay") or "")
+                hop = []
+                for r in rows:
+                    if r["loai"] != loai or _chuan_shd(str(r["shdon"] or "").strip()).lower() != so:
+                        continue
+                    if loai == "purchase" and _kmst_dc(r["nbmst"]) != _kmst_dc(x.get("mst", "")):
+                        continue
+                    d_r = _misa_doc_ngay((r["tdlap"] or "").split("T")[0])
+                    if d_m and d_r and d_r.year != d_m.year:
+                        continue
+                    hop.append((r, d_r))
+                hong = [r for r, _d in hop if not _hd_hop_le(r)]
+                lo, hi = ky_lam_viec[loai]
+                ngoai = [d for r, d in hop if d and lo and hi and not (lo <= d <= hi)]
+                if hong:
+                    tt = str(hong[0]["tthai"] or "").strip()
+                    mo_ta = _mo_ta_trang_thai(tt) if tt in ("2", "3", "4", "5", "6") else "không đủ điều kiện cấp mã"
+                    x["ghi_chu"] = "Trang Thuế báo hóa đơn này: %s — kiểm tra lại, có thể phải xoá hoặc điều chỉnh chứng từ trong MISA." % mo_ta
+                elif ngoai:
+                    x["ghi_chu"] = "Dữ liệu tra cứu ghi ngày lập %s, nằm ngoài kỳ của Bảng kê đã lưu." % ngoai[0].strftime("%d/%m/%Y")
+                elif not hop:
+                    x["ghi_chu"] = ("Không có trong dữ liệu tra cứu lẫn Bảng kê đã lưu — tra cứu lại tháng %s; vẫn không có thì kiểm tra hóa đơn gốc."
+                                    % (d_m.strftime("%m/%Y") if d_m else "lập hóa đơn"))
+    except Exception:
+        pass
     return {"ban_hang": ket["ban_hang"], "mua_hang": ket["mua_hang"], "doc_duoc": doc_duoc}
 
 
@@ -42684,7 +42729,7 @@ def _doi_chieu_xuat_rows(dc):
         for x in d.get("thua") or []:
             rows.append([nhan, "THỪA trong MISA (không có trong nguồn tra cứu)", x.get("mst", ""),
                         x.get("so_hd", ""), x.get("ngay", ""), "", x.get("doanh_so_misa", 0),
-                        "", x.get("thue_misa", 0), "", ""])
+                        "", x.get("thue_misa", 0), "", x.get("ghi_chu", "")])
     return rows
 
 

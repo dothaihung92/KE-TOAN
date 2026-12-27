@@ -12818,7 +12818,7 @@ function misaDoiChieuVe(b){
         <td style="padding:4px 8px;border:1px solid #eee">${misaEsc(x.ngay||'')}</td>
         <td style="padding:4px 8px;border:1px solid #eee;text-align:right">MISA ${x.doanh_so_misa.toLocaleString('vi-VN')}</td>
         <td style="padding:4px 8px;border:1px solid #eee;text-align:right">MISA ${x.thue_misa.toLocaleString('vi-VN')}</td>
-        <td style="padding:4px 8px;border:1px solid #eee;color:#8a5d00;font-weight:600">THỪA trong MISA (không có trong nguồn tra cứu)</td>
+        <td style="padding:4px 8px;border:1px solid #eee;color:#8a5d00;font-weight:600">THỪA trong MISA (không có trong nguồn tra cứu)${x.ghi_chu?`<div style="font-weight:400;font-size:12px;color:#555;max-width:420px">${misaEsc(x.ghi_chu)}</div>`:''}</td>
       </tr>`).join('');
     return `
       <details ${coLoi?'open':''} style="margin-bottom:8px">
