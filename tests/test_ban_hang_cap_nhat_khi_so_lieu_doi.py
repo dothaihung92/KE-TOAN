@@ -111,7 +111,7 @@ print("PASS 6: kết quả nêu lý do bỏ qua (tính trên toàn bộ danh sá
 # ===== Bảng kê đầu ra CŨ (còn số SAI do cộng chiết khấu) -> đối soát với dữ liệu hóa đơn GỐC và dùng số gốc =====
 # Ca thật: xóa chứng từ 10216/10400 trong MISA rồi import lại vẫn ghi 1.169.259 vì Bảng kê đã lưu là bản cũ.
 moi_cu = [["24/09/2026", "10216", MST, "CÔNG TY TNHH KHÁCH HÀNG A", "Bột ngọt", 1169259, 93540, "C26MHH", "1"]]
-ns['_ban_ra_goc_theo_hoa_don'] = lambda cid: {"10216": [("c26mhh", 990741, 79260)]}
+ns['_ban_ra_goc_theo_hoa_don'] = lambda cid: {"10216": [("c26mhh", 990741, 79260, "2026")]}
 c7, r7 = chay([], moi_cu)
 assert r7["so_sua_theo_goc"] == 1 and r7["so_chungtu"] == 1, r7
 sv7 = c7.inserted["SAVoucher"]
@@ -125,10 +125,19 @@ c8, r8 = chay([], moi_2d)
 assert r8["so_sua_theo_goc"] == 0 and sorted(v["TotalAmount"] for v in c8.inserted["SAVoucher"]) == [540000, 722799]
 c9, r9 = chay([], moi)           # đã đúng gốc
 assert r9["so_sua_theo_goc"] == 0
-ns['_ban_ra_goc_theo_hoa_don'] = lambda cid: {"10216": [("c26mhh", 0, 0)]}
+ns['_ban_ra_goc_theo_hoa_don'] = lambda cid: {"10216": [("c26mhh", 0, 0, "2026")]}
 c10, r10 = chay([], moi_cu)
 assert r10["so_sua_theo_goc"] == 0
 print("PASS 8: không tự sửa hóa đơn nhiều dòng / đã khớp gốc / gốc = 0.")
+
+# Ca thật CMYK: dữ liệu tra cứu chỉ có hóa đơn CÙNG SỐ của NĂM KHÁC -> tuyệt đối không lấy số của nó đè lên Bảng kê
+for goc_khac in ([("c25mhh", 47194000, 4719400, "2025")], [("c26mhh", 47194000, 4719400, "2025")], [("c25mhh", 47194000, 4719400, "2026")]):
+    ns['_ban_ra_goc_theo_hoa_don'] = lambda cid, g=goc_khac: {"10216": g}
+    c11, r11 = chay([], moi)
+    assert r11["so_sua_theo_goc"] == 0 and c11.inserted["SAVoucher"][0]["TotalAmount"] == 1070001, (goc_khac, r11)
+    c12, r12 = chay(cu, moi)      # chứng từ cũ đang ghi sai -> phải cập nhật theo Bảng kê
+    assert r12["so_chungtu"] == 1 and c12.inserted["SAVoucher"][0]["TotalAmount"] == 1070001, (goc_khac, r12)
+print("PASS 8b: hóa đơn cùng số của năm khác / ký hiệu khác không đè số liệu Bảng kê.")
 
 print("\nALL DONE")
 
@@ -141,13 +150,13 @@ def _db():
     c = sqlite3.connect(_dbf); c.row_factory = sqlite3.Row; return c
 _srv.db = _db
 _c = _db()
-_c.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY, company_id INT, loai TEXT, khhdon TEXT, shdon TEXT, tgtcthue REAL, tgtthue REAL, tthai TEXT, raw TEXT)")
+_c.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY, company_id INT, loai TEXT, khhdon TEXT, shdon TEXT, tgtcthue REAL, tgtthue REAL, tthai TEXT, raw TEXT, tdlap TEXT)")
 for row in ((1, 1, "sold", "C26MHH", "0010216", 990741, 79260, "1", "{}"), (2, 1, "sold", "C26MHH", "5", 100, 8, "4", "{}"),
             (3, 1, "sold", "C26MHH", "6", 100, 8, "1", _json.dumps({"dvtte": "USD"})), (4, 1, "purchase", "C26TSA", "7", 100, 8, "1", "{}"),
             (5, 2, "sold", "C26MHH", "8", 100, 8, "1", "{}")):
-    _c.execute("INSERT INTO invoices VALUES (?,?,?,?,?,?,?,?,?)", row)
+    _c.execute("INSERT INTO invoices VALUES (?,?,?,?,?,?,?,?,?,'2026-09-24T08:00:00')", row)
 _c.commit(); _c.close()
 g = _srv._ban_ra_goc_theo_hoa_don(1)
-assert g == {"10216": [("c26mhh", 990741, 79260)]}, g
+assert g == {"10216": [("c26mhh", 990741, 79260, "2026")]}, g
 print("PASS 9: dữ liệu gốc chỉ lấy HĐ bán hợp lệ, VNĐ, đúng công ty (số HĐ chuẩn hóa bỏ số 0 đầu).")
 print("\nALL DONE")

@@ -13900,6 +13900,8 @@ async function banHangImportMisa(){
         Chỉ chạy trên <b>dữ liệu THỬ / đã sao lưu</b>.</div>
       <div style="margin-bottom:2px">Sẽ thêm: <b style="color:#1a7a7a">${pv.so_chungtu}</b> chứng từ — bỏ qua (đã có): <b>${pv.so_trung}</b>${pv.tong_dang_xu_ly!=null?` <span style="color:#999">(tổng ${pv.tong_dang_xu_ly} chứng từ Bán hàng trong Bảng kê đang xử lý)</span>`:''}</div>
       ${pv.tong_trong_bang!=null?`<div style="margin-bottom:6px;font-size:11.5px;color:#999">ℹ️ Riêng MISA hiện có sẵn <b>${pv.tong_trong_bang}</b> chứng từ Bán hàng nói chung (toàn bộ lịch sử) — số này KHÔNG liên quan tới số chứng từ bạn đang import, chỉ để tham khảo.</div>`:''}
+      ${pv.so_sua_theo_goc>0?`<div style="background:#fde8e8;border:1px solid #e39a9a;border-radius:6px;padding:6px 10px;font-size:12px;color:#b91c1c;font-weight:700;margin-bottom:8px">
+        ⚠ <b>${pv.so_sua_theo_goc}</b> hóa đơn có số tiền trong Bảng kê khác dữ liệu tra cứu của CHÍNH hóa đơn đó (cùng ký hiệu, cùng năm) → sẽ dùng số tra cứu. Kiểm tra trước khi ghi.</div>`:''}
       ${pv.so_bo_qua_kh>0?`<div style="background:#fff4e6;border:1px solid #f0c088;border-radius:6px;padding:6px 10px;font-size:12px;color:#8a5300;margin-bottom:8px">
         ⚠ Bỏ qua <b>${pv.so_bo_qua_kh}</b> hóa đơn do Khách hàng chưa có trong MISA — hãy import Khách hàng trước, rồi chạy lại.</div>`:''}
       ${pv.so_trung>0?`<div style="background:#fff4e6;border:1px solid #f0c088;border-radius:6px;padding:6px 10px;font-size:12px;color:#8a5300;margin-bottom:8px">

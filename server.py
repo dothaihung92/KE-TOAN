@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-27.662"
+APP_BUILD = "2026-12-27.663"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -28716,12 +28716,12 @@ def _misa_ghi_mua_hang_dv(cid, database, preview=True, ghi_de=False):
 
 
 def _ban_ra_goc_theo_hoa_don(cid):
-    """{số HĐ chuẩn hóa: [(ký hiệu lower, doanh số, thuế)]} của hóa đơn BÁN RA hợp lệ trong dữ liệu tra cứu (bảng invoices,
+    """{số HĐ chuẩn hóa: [(ký hiệu lower, doanh số, thuế, năm)]} của hóa đơn BÁN RA hợp lệ trong dữ liệu tra cứu (bảng invoices,
     NGUỒN GỐC từ Tổng cục Thuế — cùng nguồn Đối chiếu dùng). Dùng để đối soát/tự sửa Bảng kê đầu ra cũ trước khi ghi MISA."""
     out = {}
     try:
         conn = db()
-        rows = conn.execute("SELECT khhdon, shdon, tgtcthue, tgtthue, tthai, raw FROM invoices WHERE company_id=? AND loai='sold'",
+        rows = conn.execute("SELECT khhdon, shdon, tgtcthue, tgtthue, tthai, raw, tdlap FROM invoices WHERE company_id=? AND loai='sold'",
                             (cid,)).fetchall()
         conn.close()
     except Exception:
@@ -28735,8 +28735,19 @@ def _ban_ra_goc_theo_hoa_don(cid):
         except Exception:
             pass
         out.setdefault(_chuan_shd(str(r["shdon"])).lower(), []).append(
-            (str(r["khhdon"] or "").strip().lower(), _to_num(r["tgtcthue"]) or 0, _to_num(r["tgtthue"]) or 0))
+            (str(r["khhdon"] or "").strip().lower(), _to_num(r["tgtcthue"]) or 0, _to_num(r["tgtthue"]) or 0,
+             str(r["tdlap"] or "")[:4]))
     return out
+
+
+def _hd_goc_cung_hoa_don(goc, so, ky_hieu, ngay):
+    """Hóa đơn GỐC đúng là hóa đơn của dòng Bảng kê: cùng số, CÙNG NĂM, và cùng ký hiệu (Bảng kê không ghi ký hiệu thì chỉ nhận
+    khi năm đó có đúng 1 hóa đơn số này). Số hóa đơn đánh lại từ 1 mỗi năm nên KHÔNG được ghép chỉ theo số."""
+    nam = _nam_cua_ngay(ngay)
+    ung = [g for g in goc.get(_chuan_shd(so).lower(), []) if not (nam and g[3]) or g[3] == nam]
+    if ky_hieu:
+        ung = [g for g in ung if g[0] == ky_hieu]
+    return ung[0] if len(ung) == 1 else None
 
 
 def _la_mst_that(v):
@@ -29321,10 +29332,9 @@ def _misa_ghi_ban_hang(cid, database, preview=True, ghi_de=False, on_progress=No
             _k1 = ((_khoa_mst_bk(gv(r, col["mst"])), sohd.lower()),
                    str(gv(r, col["kyhieu"]) or "").strip().lower())
             if _dem_dong_hd.get(_k1) == 1 and (ds or thue):
-                _ung = [g for g in _goc_ban.get(_chuan_shd(sohd).lower(), []) if g[0] == _k1[1]] or \
-                       (_goc_ban.get(_chuan_shd(sohd).lower(), []) if len(_goc_ban.get(_chuan_shd(sohd).lower(), [])) == 1 else [])
-                if len(_ung) == 1 and _ung[0][1] > 0 and (abs(round(_ung[0][1]) - ds) > 1 or abs(round(_ung[0][2]) - thue) > 1):
-                    ds, thue = round(_ung[0][1]), round(_ung[0][2])
+                _g = _hd_goc_cung_hoa_don(_goc_ban, sohd, _k1[1], gv(r, col["ngay"]))
+                if _g and _g[1] > 0 and (abs(round(_g[1]) - ds) > 1 or abs(round(_g[2]) - thue) > 1):
+                    ds, thue = round(_g[1]), round(_g[2])
                     _tong_nguon_hd[_k1] = (ds, thue)
                     so_sua_theo_goc += 1
             ngay_str = str(gv(r, col["ngay"]) or "").strip()
