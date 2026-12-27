@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-27.659"
+APP_BUILD = "2026-12-27.660"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -41708,7 +41708,7 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
         if not nl_rows:
             return None, None
         hlow = [str(h or "").strip().lower() for h in header]
-        i_ngay = next((i for i, h in enumerate(hlow) if h in ("ngày", "ngay")), -1)
+        i_ngay = next((i for i, h in enumerate(hlow) if h in ("ngày", "ngay", "ngày lập")), -1)
         if i_ngay < 0:
             return None, None
         lo = hi = None
@@ -42595,9 +42595,10 @@ def _hoa_don_tu_bang_ke(cid, loai_nl):
             if t in hlow:
                 return hlow.index(t)
         return -1
-    i_kh, i_so, i_ng = tim("ký hiệu"), tim("số hđ", "số hóa đơn", "số hoá đơn"), tim("ngày", "ngay")
-    i_mst = tim("mst bán", "mst") if loai_nl == "in" else tim("mst mua", "mst")
-    i_tt, i_th = tim("thành tiền"), tim("tiền thuế gtgt", "tiền thuế")
+    # Bảng kê Đầu ra ('BK Bán ra') đặt tên cột khác Đầu vào: Ký hiệu HĐ / Ngày lập / MST người mua / Doanh số bán chưa thuế / Thuế GTGT
+    i_kh, i_so, i_ng = tim("ký hiệu", "ký hiệu hđ"), tim("số hđ", "số hóa đơn", "số hoá đơn"), tim("ngày", "ngay", "ngày lập")
+    i_mst = tim("mst bán", "mst") if loai_nl == "in" else tim("mst mua", "mst người mua", "mst")
+    i_tt, i_th = tim("thành tiền", "doanh số bán chưa thuế"), tim("tiền thuế gtgt", "tiền thuế", "thuế gtgt")
     i_no = tim("nợ", "tk nợ", "no")
     if i_so < 0 or i_tt < 0:
         return []
@@ -42719,6 +42720,10 @@ def _doi_chieu_xuat_rows(dc):
     động, đúng thứ tự cột _DOI_CHIEU_XUAT_HEADERS."""
     rows = []
     for nhan, d in (("Bán hàng", dc.get("ban_hang") or {}), ("Mua hàng", dc.get("mua_hang") or {})):
+        if d.get("tong_hd_nguon") == 0 and (d.get("tong_ds_misa") or d.get("tong_thue_misa")):
+            loai = "Đầu ra" if nhan == "Bán hàng" else "Đầu vào"
+            rows.append([nhan, "CHƯA ĐỐI CHIẾU ĐƯỢC", "", "", "", "", d.get("tong_ds_misa", 0), "", d.get("tong_thue_misa", 0), "",
+                         "Không có hóa đơn nguồn: tra cứu hóa đơn kỳ này hoặc Import & Lưu Bảng kê %s rồi đối chiếu lại." % loai])
         for x in d.get("thieu") or []:
             rows.append([nhan, "THIẾU trong MISA", x.get("mst", ""), x.get("so_hd", ""), x.get("ngay", ""),
                         x.get("doanh_so_nguon", 0), "", x.get("thue_nguon", 0), "", "", x.get("ghi_chu", "")])

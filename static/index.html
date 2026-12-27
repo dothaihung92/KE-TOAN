@@ -12791,6 +12791,8 @@ function misaDoiChieuVe(b){
   }
   const dc=b.doi_chieu;
   const phan=(nhan,d)=>{
+    if(!d.tong_hd_nguon&&(d.tong_ds_misa||d.tong_thue_misa))      // không có hóa đơn nguồn thì KHÔNG được báo "đã khớp"
+      return `<div style="background:#fff8e1;border:1px solid #e8b923;border-radius:8px;padding:8px 12px;font-size:13px;color:#8a5d00;margin-bottom:8px"><b>⚠ ${nhan} — CHƯA ĐỐI CHIẾU ĐƯỢC</b>: không có hóa đơn ${nhan==='Bán hàng'?'bán ra':'mua vào'} trong dữ liệu tra cứu lẫn Bảng kê ${nhan==='Bán hàng'?'Đầu ra':'Đầu vào'} đã lưu (MISA đang có doanh số ${d.tong_ds_misa.toLocaleString('vi-VN')}đ, thuế ${d.tong_thue_misa.toLocaleString('vi-VN')}đ). Tra cứu hóa đơn kỳ này hoặc Import & Lưu Bảng kê ${nhan==='Bán hàng'?'Đầu ra':'Đầu vào'} rồi đối chiếu lại.</div>`;
     const coLoi=!d.tong_khop;
     const mau=coLoi?'#b91c1c':'#1a7a4a';
     const dThua=d.thua||[];
@@ -12826,7 +12828,7 @@ function misaDoiChieuVe(b){
           ${coLoi?'⚠':'✓'} ${nhan} — ${coLoi?`TỔNG LỆCH (${soLuongLech}/${d.tong_hd_nguon} hóa đơn thiếu/lệch${dThua.length?` + ${dThua.length} hóa đơn thừa trong MISA`:''})`:`tổng đã khớp (${d.tong_hd_nguon} hóa đơn)`}
         </summary>
         ${tongDong}
-        ${(d.bo_sung_bang_ke||[]).length?`<div style="font-size:12px;color:#8a5d00;margin-top:4px">ℹ ${d.bo_sung_bang_ke.length} hóa đơn có trong Bảng kê đã lưu (đã Import MISA) nhưng KHÔNG còn trong dữ liệu tra cứu (trang Thuế lần tra cứu sau không trả) — đã lấy số liệu Bảng kê để đối chiếu thay vì báo "thừa": ${d.bo_sung_bang_ke.slice(0,12).map(x=>misaEsc(x.so_hd)).join(', ')}${d.bo_sung_bang_ke.length>12?'…':''}. Nên tra cứu lại kỳ này để dữ liệu tra cứu đủ.</div>`:''}
+        ${(d.bo_sung_bang_ke||[]).length?`<div style="font-size:12px;color:#8a5d00;margin-top:4px">ℹ ${d.bo_sung_bang_ke.length} hóa đơn có trong Bảng kê đã lưu (đã Import MISA) nhưng không có trong dữ liệu tra cứu trang Thuế — đã lấy số liệu Bảng kê để đối chiếu thay vì báo "thừa": ${d.bo_sung_bang_ke.slice(0,12).map(x=>misaEsc(x.so_hd)).join(', ')}${d.bo_sung_bang_ke.length>12?'…':''}. Nên tra cứu lại kỳ này để dữ liệu tra cứu đủ.</div>`:''}
         ${coLoi?`
         <div style="font-size:12px;color:#8a5d00;margin-top:4px">Tổng số liệu 2 bên KHÔNG khớp — dò từng hóa đơn để khoanh vùng (kết quả dò dưới đây chỉ mang tính GỢI Ý, có thể không hoàn toàn chính xác nếu khóa Số hóa đơn/Ký hiệu HĐ ghi lệch định dạng giữa 2 bên). Dòng "THỪA trong MISA" là hóa đơn CÓ trong MISA nhưng KHÔNG có trong dữ liệu tra cứu — có thể là hóa đơn giấy/không qua hóa đơn điện tử (bình thường), hoặc ghi trùng/ghi nhầm (cần kiểm tra lại):</div>
         <div style="max-height:26vh;overflow:auto;margin-top:6px">
