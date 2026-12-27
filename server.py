@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-27.663"
+APP_BUILD = "2026-12-27.664"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -2317,6 +2317,37 @@ def db():
     conn.row_factory = sqlite3.Row
     return conn
 
+def _tdlap_vn(v):
+    """Ngày lập trang Thuế trả theo giờ quốc tế: '2026-09-30T17:00:00Z' chính là 0 giờ ngày 01/10 giờ Việt Nam -> đổi sang giờ VN
+    (+7). Ngày không kèm múi giờ (từ file XML, nhập tay) giữ nguyên, riêng giờ đúng 17:00:00 cũng là dạng giờ quốc tế."""
+    if not isinstance(v, str):
+        return v
+    m = re.match(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$", v.strip())
+    if not m or (not m.group(2) and not m.group(1).endswith("T17:00:00")):
+        return v
+    try:
+        goc = datetime.datetime.fromisoformat(m.group(1))
+    except ValueError:
+        return v
+    mui = m.group(2) or "Z"
+    lech = 0 if mui == "Z" else (1 if mui[0] == "+" else -1) * (int(mui[1:3]) * 60 + int(mui[-2:]))
+    return (goc + datetime.timedelta(minutes=7 * 60 - lech)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _sua_tdlap_gio_vn(conn):
+    """Sửa các hóa đơn đã lưu từ trước còn ngày lập theo giờ quốc tế (chạy mỗi lần mở phần mềm, sửa rồi thì không còn gì để sửa)."""
+    try:
+        rows = conn.execute("SELECT id, tdlap FROM invoices WHERE tdlap LIKE '%Z' OR tdlap LIKE '%T17:00:00%' OR tdlap LIKE '%+__:__'").fetchall()
+        sua = [(_tdlap_vn(r[1]), r[0]) for r in rows]
+        sua = [x for x, r in zip(sua, rows) if x[0] != r[1]]
+        if sua:
+            conn.executemany("UPDATE invoices SET tdlap=? WHERE id=?", sua)
+            conn.commit()
+        return len(sua)
+    except Exception:
+        return 0
+
+
 def init_db():
     conn = db()
     conn.executescript("""
@@ -2638,6 +2669,7 @@ def init_db():
     if "xac_nhan_chi_tiet" not in ntkcols:
         conn.execute("ALTER TABLE nop_to_khai_log ADD COLUMN xac_nhan_chi_tiet TEXT")
     conn.commit()
+    _sua_tdlap_gio_vn(conn)
     conn.close()
 
 init_db()
@@ -10460,7 +10492,7 @@ def _run_fetch_job(cid: int, body: dict):
                                 cid, loai, he_thong,
                                 inv.get("nbmst"), inv.get("nbten"), inv.get("nmmst"),
                                 str(inv.get("khmshdon", "")), inv.get("khhdon"), str(inv.get("shdon", "")),
-                                inv.get("tdlap"),
+                                _tdlap_vn(inv.get("tdlap")),
                                 tgtcthue_v, tgtthue_ngt, tgtttbso_ngt,
                                 str(inv.get("tthai", "")),
                                 json.dumps(inv, ensure_ascii=False),
@@ -11137,7 +11169,7 @@ def _sua_ngay_lap_tu_ngay_xml(cid, inv, loai, he_thong, ngay_xml):
         if not ngay_xml:
             return
         ngay_xml_d = ngay_xml.split("T")[0]
-        ngay_cu_d = str(inv.get("tdlap") or "").split("T")[0]
+        ngay_cu_d = str(_tdlap_vn(inv.get("tdlap")) or "").split("T")[0]
         if not ngay_cu_d or ngay_xml_d == ngay_cu_d:
             return
         tdlap_moi = ngay_xml if "T" in ngay_xml else f"{ngay_xml}T00:00:00"
@@ -11221,7 +11253,7 @@ def _sua_ngay_lap_tu_xml(cid, inv, loai, he_thong, zdata):
         if not ngay_xml:
             return
         ngay_xml_d = ngay_xml.split("T")[0]
-        ngay_cu_d = str(inv.get("tdlap") or "").split("T")[0]
+        ngay_cu_d = str(_tdlap_vn(inv.get("tdlap")) or "").split("T")[0]
         if not ngay_cu_d or ngay_xml_d == ngay_cu_d:
             return
         tdlap_moi = ngay_xml if "T" in ngay_xml else f"{ngay_xml}T00:00:00"
@@ -46596,7 +46628,7 @@ def export_excel(cid: int, luu_ket_xuat: int = 0, tu_ngay: str = "",
                 inv_id, d_fresh = ket
                 r0 = _by_id_khong_file.get(inv_id)
                 ngay_cu_d = str(r0["tdlap"] or "").split("T")[0] if r0 else ""
-                ngay_fresh = str(d_fresh.get("tdlap") or "").strip()
+                ngay_fresh = _tdlap_vn(str(d_fresh.get("tdlap") or "").strip())
                 if ngay_fresh and ngay_cu_d and ngay_fresh.split("T")[0] != ngay_cu_d:
                     cn = db()
                     cn.execute("UPDATE invoices SET tdlap=?, detail_json=? WHERE id=?",
@@ -48764,7 +48796,7 @@ def _parse_detail_json(detail):
     khmshdon = str(detail.get("khmshdon", "") or "")
     khhdon = detail.get("khhdon", "") or ""
     shdon = str(detail.get("shdon", "") or "")
-    ngay = detail.get("tdlap", "") or ""
+    ngay = _tdlap_vn(detail.get("tdlap", "") or "")
     ten_nban = detail.get("nbten", "") or ""
     mst_nban = detail.get("nbmst", "") or ""
     dchi_nban = detail.get("nbdchi", "") or ""
@@ -48864,7 +48896,7 @@ def _summary_from_detail_json(detail):
         "khmshdon": str(detail.get("khmshdon", "") or ""),
         "khhdon": detail.get("khhdon", "") or "",
         "shdon": str(detail.get("shdon", "") or ""),
-        "ngay": detail.get("tdlap", "") or "",
+        "ngay": _tdlap_vn(detail.get("tdlap", "") or ""),
         "ten_nban": detail.get("nbten", "") or "",
         "mst_nban": detail.get("nbmst", "") or "",
         "ten_nmua": detail.get("nmten", "") or detail.get("nmtnmua", "") or "",
@@ -49639,7 +49671,7 @@ def _render_invoice_html(inv):
 <div class="meta">
   <span>Ký hiệu: <b>{g('khmshdon')}{g('khhdon')}</b></span>
   <span>Số: <b>{g('shdon')}</b></span>
-  <span>Ngày lập: <b>{(g('tdlap') or '').split('T')[0]}</b></span>
+  <span>Ngày lập: <b>{(_tdlap_vn(g('tdlap')) or '').split('T')[0]}</b></span>
 </div>
 <div class="box">
   <div><span class="label">Người bán:</span> <b>{g('nbten')}</b></div>
