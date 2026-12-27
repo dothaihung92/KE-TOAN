@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-27.661"
+APP_BUILD = "2026-12-27.662"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -29240,6 +29240,23 @@ def _misa_ghi_ban_hang(cid, database, preview=True, ghi_de=False, on_progress=No
                         pass
                 return True
             return False
+        # Bán ra: (ký hiệu, số HĐ, năm) đã định danh đúng 1 hóa đơn của công ty. Chứng từ cũ ghi SAI người mua sẽ không khớp
+        # theo (MST, số) -> nếu không dò thêm theo khóa này thì bị ghi THÊM 1 bản bên cạnh bản sai.
+        _pm_theo_so, _moi_theo_so = {}, set()
+        if c_ngay_sav:
+            try:
+                nam_ref = {str(x[0]): x[1].year for x in cur.execute(
+                    "SELECT RefID, [%s] FROM SAVoucher WHERE ISNULL(CustomField10,'')=?" % c_ngay_sav, _PM_MARK).fetchall() if x[1]}
+                for (_m, so_cu), nhom in _pm_invoices.items():
+                    for kh_cu, e in nhom.items():
+                        for rid in e["refids"]:
+                            if kh_cu and str(rid) in nam_ref:
+                                _pm_theo_so[(kh_cu, _chuan_shd(so_cu), nam_ref[str(rid)])] = e
+                for x in cur.execute("SELECT ISNULL(InvNo,''), ISNULL(InvSeries,''), [%s] FROM SAVoucher WHERE ISNULL(InvNo,'')<>''" % c_ngay_sav).fetchall():
+                    if x[1] and x[2]:
+                        _moi_theo_so.add((str(x[1]).strip().lower(), _chuan_shd(x[0]), x[2].year))
+            except Exception:
+                _pm_theo_so, _moi_theo_so = {}, set()
         ket = []
         them_ct = trung = bo_kh = go = so_ngay_loi = so_tien_0 = bo_tk = 0
         tk_thay = set()
@@ -29374,6 +29391,11 @@ def _misa_ghi_ban_hang(cid, database, preview=True, ghi_de=False, on_progress=No
             bk = (mst_k, sohd.strip().lower())
             kh_moi = kyhieu.strip().lower()
             pm_e = _pm_tim_khop(bk, kh_moi)
+            khoa_so = (kh_moi, _chuan_shd(sohd).lower(), ngay_dt.year) if kh_moi and not ngay_loi else None
+            doi_nguoi_mua = False
+            if pm_e is None and khoa_so in _pm_theo_so:
+                pm_e = _pm_theo_so[khoa_so]          # đúng hóa đơn đó nhưng chứng từ cũ ghi người mua khác (tiền khác thì cập nhật bên dưới)
+                doi_nguoi_mua = True
             # Nhóm chứng từ cũ của hóa đơn này VỪA được gỡ ở 1 dòng trước (cùng lượt, hóa đơn có nhiều
             # dòng trùng số) -> dòng này ghi MỚI, không coi là "đã có".
             da_cn_nhom = bool(pm_e is not None and pm_e.get("da_cn"))
@@ -29393,6 +29415,16 @@ def _misa_ghi_ban_hang(cid, database, preview=True, ghi_de=False, on_progress=No
                 trung += 1
                 ket.append({"so_hd": sohd, "kh_mst": mst,
                             "trang_thai": "đã có sẵn trong MISA (không phải do phần mềm tạo, bỏ qua)"})
+                continue
+            if pm_e is None and not da_cn_nhom and khoa_so in _moi_theo_so:
+                trung += 1
+                ket.append({"so_hd": sohd, "kh_mst": mst,
+                            "trang_thai": "MISA đã có hóa đơn cùng ký hiệu + số nhưng khác người mua, không phải do phần mềm tạo — kiểm tra sửa tay"})
+                continue
+            if pm_e and doi_nguoi_mua and not ghi_de and not cap_nhat_lech:
+                trung += 1
+                ket.append({"so_ct": pm_e["doc"], "so_hd": sohd, "kh_mst": mst,
+                            "trang_thai": "đã có, số tiền khớp nhưng người mua trên chứng từ khác Bảng kê — không ghi trùng, kiểm tra người mua"})
                 continue
             if pm_e and pm_e["posted"] and not cap_nhat_lech:
                 trung += 1

@@ -72,6 +72,40 @@ print("PASS 4: HĐ có dòng 0đ trùng số: so theo TỔNG, khớp -> không g
 c5, r5 = chay([], moi)
 assert not c5.deleted
 print("PASS 5: chứng từ không do phần mềm tạo không bị đụng.")
+# Chứng từ cũ ghi SAI cả NGƯỜI MUA (ca thật CMYK HĐ 1-83): cùng ký hiệu + số + năm -> phải cập nhật, KHÔNG ghi thêm bản mới
+class CurSo(CurCN):
+    def __init__(s, pm_rows, tat_ca): super().__init__(pm_rows); s.tat_ca = tat_ca
+    def fetchall(s):
+        sql = s._last_sql
+        if sql.startswith("SELECT RefID, [RefDate] FROM SAVoucher"):
+            return [(x[0], datetime.datetime(2026, 9, 24)) for x in s.pm_rows]
+        if sql.startswith("SELECT ISNULL(InvNo,''), ISNULL(InvSeries,''), ["):
+            return s.tat_ca
+        return super().fetchall()
+
+def chay2(pm_rows, tat_ca, rows):
+    cur_ = CurSo(pm_rows, tat_ca)
+    ns['_misa_sql_connect'] = lambda cid, database=None: FakeConn(cur_)
+    ns['nhap_lieu_get'] = lambda cid, loai: {"header": header, "rows": rows}
+    exec(extract_fn('_misa_ghi_ban_hang'), ns)
+    return cur_, ns['_misa_ghi_ban_hang'](1, "TESTDB", preview=False)
+
+KHAC = "0300000009"                        # người mua ghi sai trên chứng từ cũ
+cu_khac = [("old-ref", "BH521/T9/2026", KHAC, "10216", "C26MHH", 1, 0, 51913400, 4719400)]
+da_co = [("10216", "C26MHH", datetime.datetime(2026, 9, 24))]
+c6, r6 = chay2(cu_khac, da_co, moi)
+assert ("SAVoucher", "old-ref") in c6.deleted and len(c6.inserted["SAVoucher"]) == 1, (r6, c6.deleted)
+assert c6.inserted["SAVoucher"][0]["TotalAmount"] == 1070001 and "đã cập nhật" in r6["danh_sach"][0]["trang_thai"], r6["danh_sach"]
+# chỉ khác người mua, tiền khớp: không ghi đè, không ghi trùng, báo để kiểm tra
+c6a, r6a = chay2([("old-ref", "BH521/T9/2026", KHAC, "10216", "C26MHH", 1, 0, 1070001, 79260)], da_co, moi)
+assert not c6a.deleted and not c6a.inserted["SAVoucher"] and "người mua" in r6a["danh_sach"][0]["trang_thai"], r6a
+# chứng từ người dùng tự nhập (không phải của phần mềm): không xoá, cũng không ghi trùng
+c6b, r6b = chay2([], da_co, moi)
+assert not c6b.deleted and not c6b.inserted["SAVoucher"] and "kiểm tra sửa tay" in r6b["danh_sach"][0]["trang_thai"], r6b
+# hóa đơn năm khác trùng ký hiệu + số: không liên quan, vẫn ghi mới
+c6c, r6c = chay2([], [("10216", "C26MHH", datetime.datetime(2025, 9, 24))], moi)
+assert len(c6c.inserted["SAVoucher"]) == 1 and not c6c.deleted, r6c
+print("PASS 5b: chứng từ cũ ghi sai người mua được cập nhật đúng chỗ, không sinh bản trùng.")
 assert "1 × đã ghi sổ trong MISA" in r2["ly_do_bo_qua"], r2["ly_do_bo_qua"]
 print("PASS 6: kết quả nêu lý do bỏ qua (tính trên toàn bộ danh sách).")
 # ===== Bảng kê đầu ra CŨ (còn số SAI do cộng chiết khấu) -> đối soát với dữ liệu hóa đơn GỐC và dùng số gốc =====
