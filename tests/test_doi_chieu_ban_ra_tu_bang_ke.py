@@ -62,6 +62,15 @@ bh = chay(BK, [r for r in MISA if r[1] != "625"] + [("0300000000", "700", "C26TC
 assert [x["so_hd"] for x in bh["thieu"]] == ["625"] and [x["so_hd"] for x in bh["thua"]] == ["700"] and not bh["tong_khop"], bh
 print("PASS 2: thiếu / thừa thật vẫn chỉ đúng hóa đơn.")
 
+bh = chay(BK, [("0301310125", "1", "C26TCK", 51913400, 4719400, datetime.datetime(2026, 1, 2))]
+          + [("0312516424", "2", "C26TCK", 99000000, 9000000, datetime.datetime(2026, 1, 5))] + MISA[2:4])["ban_hang"]
+gc = bh["lech"][0]["ghi_chu"]
+assert [x["so_hd"] for x in bh["lech"]] == ["2"] and "chưa biết bên nào đúng" in gc and "CHƯA bấm" in gc and "Bảng kê đã đúng" not in gc, bh["lech"]
+# 2 dòng Bảng kê cùng ký hiệu + số nhưng khác người mua: không dòng nào bị bỏ
+bh = chay(BK + [dong(6, "1", "02/01/2026", "0999999999", 1000000, 80000)], MISA)["ban_hang"]
+assert bh["tong_hd_nguon"] == 5 and [x["so_hd"] for x in bh["thieu"]] == ["1"], bh
+print("PASS 2b: số nguồn lấy từ Bảng kê thì ghi chú không kết luận bên nào đúng; không bỏ sót dòng Bảng kê trùng số.")
+
 kq = chay(None, MISA[:4])
 assert kq["ban_hang"]["tong_hd_nguon"] == 0
 dong_xuat = server._doi_chieu_xuat_rows(kq)

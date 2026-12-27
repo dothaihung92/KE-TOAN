@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-27.660"
+APP_BUILD = "2026-12-27.661"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -41877,7 +41877,7 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                 ngay_dt_bk = _misa_doc_ngay(e["ngay"])
                 if _da_co(loai_bk, mst_k, sohd_k, e["kyhieu"], ngay_dt_bk.year if ngay_dt_bk else None):
                     continue
-                trung = ([x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] == e["kyhieu"]] if loai_bk == "sold"
+                trung = ([x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] == e["kyhieu"] and not x.get("tu_bang_ke")] if loai_bk == "sold"
                          else [x for x in [nguon["purchase"].get((mst_k, sohd_k))] if x])
                 if any(round(x["ds"]) or round(x["thue"]) for x in trung):
                     continue
@@ -41893,7 +41893,7 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                 moi = {"kyhieu": e["kyhieu"], "so_hd": e["so_hd"], "ngay": ngay_iso, "mst": e["mst"],
                        "ds": e["ds"], "thue": e["thue"], "tu_bang_ke": True}
                 if loai_bk == "sold":
-                    nguon["sold"][sohd_k] = [x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] != e["kyhieu"]] + [moi]
+                    nguon["sold"][sohd_k] = [x for x in nguon["sold"].get(sohd_k, []) if x["kyhieu"] != e["kyhieu"] or x.get("tu_bang_ke")] + [moi]
                 else:
                     nguon["purchase"][(mst_k, sohd_k)] = moi
                 bo_sung_bk[loai_bk].append({"mst": e["mst"], "so_hd": e["so_hd"], "ngay": ngay_iso,
@@ -42308,7 +42308,7 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                     lech.append({"mst": ng["mst"], "so_hd": ng["so_hd"], "ngay": ng["ngay"],
                                 "doanh_so_nguon": round(ng["ds"]), "doanh_so_misa": round(m["ds"]),
                                 "thue_nguon": round(ng["thue"]), "thue_misa": round(m["thue"]),
-                                "chenh_lech": d_ds + d_thue})
+                                "chenh_lech": d_ds + d_thue, "tu_bang_ke": bool(ng.get("tu_bang_ke"))})
                 else:
                     khop += 1
         thieu.sort(key=lambda x: (x["ngay"] or "", x["so_hd"]))
@@ -42374,7 +42374,7 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                             "thue_nguon": round(ng["thue"]), "thue_misa": round(m["thue"]),
                             "misa_nk": round(m.get("nk", 0)), "misa_dv": round(m.get("dv", 0)),
                             "misa_thue_nk": round(m.get("thue_nk", 0)), "misa_thue_dv": round(m.get("thue_dv", 0)),
-                            "chenh_lech": d_ds + d_thue})
+                            "chenh_lech": d_ds + d_thue, "tu_bang_ke": bool(ng.get("tu_bang_ke"))})
             else:
                 khop += 1
 
@@ -42466,6 +42466,11 @@ def _misa_doi_chieu_import_toan_bo(cid, database):
                 gc_trung = _ghi_chu_ghi_trung_nk_dv(x, e) if loai_nl == "in" else ""
                 if gc_trung:
                     x["ghi_chu"] = gc_trung
+                    continue
+                if x.get("tu_bang_ke"):      # số "nguồn" chính là Bảng kê -> KHÔNG được kết luận Bảng kê đúng
+                    x["ghi_chu"] = ("Hóa đơn này không có trong dữ liệu tra cứu trang Thuế nên đang so MISA với Bảng kê đã lưu, chưa biết bên nào đúng. "
+                                    "Mở hóa đơn gốc (XML/trang Thuế) kiểm tra, hoặc tra cứu lại kỳ này rồi đối chiếu. CHƯA bấm \"Import tự động toàn bộ\": "
+                                    "chứng từ do phần mềm tạo sẽ bị ghi đè theo Bảng kê.")
                     continue
                 if (abs(round(e["ds"]) - x["doanh_so_nguon"]) <= 2 and abs(round(e["thue"]) - x["thue_nguon"]) <= 2
                         and (abs(round(e["ds"]) - x["doanh_so_misa"]) > 2 or abs(round(e["thue"]) - x["thue_misa"]) > 2)):
