@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.666"
+APP_BUILD = "2026-12-28.667"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -36919,6 +36919,13 @@ def _misa_khoan_vay(cid, database):
                 co_so_cai.add(an)
                 tk[an]["du_no"] = float(co or 0) - float(no or 0)
                 tk[an]["ngay_cuoi"] = ngay.strftime("%d/%m/%Y") if hasattr(ngay, "strftime") else ""
+        # bút toán từng ngày: để màn hình biết giao dịch nào trong sao kê ĐÃ nằm trong dư nợ (khi tách gốc/lãi)
+        for an, ngay, no, co in cur.execute(
+                "SELECT AccountNumber, RefDate, DebitAmount, CreditAmount FROM GeneralLedger "
+                "WHERE AccountNumber LIKE '3411%'").fetchall():
+            an = str(an or "").strip()
+            if an in tk and hasattr(ngay, "strftime"):
+                tk[an].setdefault("but_toan", []).append([ngay.strftime("%Y-%m-%d"), float(no or 0), float(co or 0)])
         cols = _misa_cot_bang_that(cur, "OpeningAccountEntry")
         if all(_misa_chon_cot(cols, c) for c in ("AccountNumber", "CreditAmount", "DebitAmount")):
             theo_ref = _misa_chon_cot(cols, "RefID")

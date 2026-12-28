@@ -1277,13 +1277,72 @@ function phanLoaiGdVay(tx) {
   const d = normVN(tx.desc);
   const so = re => { const m = d.match(re); return m ? Number(m[1]) : 0; };
   if ((tx.credit || 0) > 0) return { loai: /\bGNOL\b|GIAI NGAN/.test(d) ? "giai_ngan" : "chua_ro", lai: 0 };
-  const tien = tx.debit || 0, lai = so(/\bLAI (\d{4,})\b/), goc = so(/\bVON (\d{4,})\b/);
-  if (goc && lai) return { loai: "goc_lai", lai, goc };
+  // "VON x" trong sao kê ACB là DƯ GỐC của khoản vay, không phải số gốc trả lần này (gốc trả = số tiền - lãi)
+  const tien = tx.debit || 0, lai = so(/\bLAI (\d{4,})\b/), coVon = /\bVON \d{4,}\b/.test(d);
   if (lai && lai === tien) return { loai: "lai", lai };
+  if (coVon) return lai && lai < tien ? { loai: "goc_lai", lai, goc: tien - lai } : { loai: "goc", lai: 0 };
   if (/THANH LY|TAT TOAN/.test(d)) return { loai: "goc_lai", lai: 0 };
   if (/TRA NO|THU NO|TRA GOC|THU GOC/.test(d) && tien >= 1e6 && tien % 1e6 === 0) return { loai: "goc", lai: 0 };
   if (/THU LAI|TRA LAI|LAI VAY/.test(d) && !/GOC|VON|TRA NO|THU NO/.test(d)) return { loai: "lai", lai: tien };
   return { loai: "chua_ro", lai: 0 };
+}
+// Dòng đã "✂ Tách gốc/lãi": chỉ còn hiệu lực khi hạch toán vẫn là TK vay đó và gốc + lãi đúng bằng số tiền
+// (người dùng sửa hạch toán / đưa về Chờ thì tự hết hiệu lực).
+function phanTachVay(r) {
+  const t = r && r.tachVay;
+  if (!t || r.confirmed !== "yes" || r.confirmedHach !== t.tk) return null;
+  if (!(t.goc > 0 && t.lai > 0) || Math.abs(t.goc + t.lai - ((r.tx && r.tx.debit) || 0)) >= 1) return null;
+  return [{ hach: t.tk, amt: t.goc, label: "Gốc vay" }, { hach: "635", amt: t.lai, label: "Lãi vay" }];
+}
+// Quy các phần tách ra số tiền ghi sổ (TK ngoại tệ: bookAmt là VND), phần cuối nhận số dư làm tròn
+function chiaTheoSoSach(parts, bookAmt) {
+  const tong = parts.reduce((s, p) => s + p.amt, 0);
+  let da = 0;
+  return parts.map((p, i) => { const amt = i === parts.length - 1 ? bookAmt - da : Math.round(p.amt * bookAmt / tong); da += amt; return { ...p, amt }; });
+}
+function ngayChuanVay(v) {
+  const t = String(v || "").trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+  return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : "";
+}
+// Gợi ý gốc/lãi từng lần trả của 1 khoản vay, chạy dư gốc theo thời gian: dư MISA + giải ngân - gốc đã trả
+// trong sao kê (bỏ các dòng MISA đã có bút toán — đã nằm trong dư). Ghi g.goiY / g.daVaoMisa.
+function goiYTachVay(k) {
+  const bt = (k.but_toan || []).map(b => ({ ngay: b[0], no: b[1], co: b[2], dung: false }));
+  const timBt = (ngay, cot, tien) => { const b = bt.find(x => !x.dung && x.ngay === ngay && Math.abs(x[cot] - tien) < 1); if (b) b.dung = true; return !!b; };
+  const sauCung = g => (g.tach || g.loai === "lai" || g.loai === "goc" || g.loai === "giai_ngan" || (g.loai === "goc_lai" && g.lai > 0)) ? 0 : 1;
+  const ds = k.gd.map(g => ({ g, d: ngayChuanVay(g.ngay) })).sort((a, b) => a.d.localeCompare(b.d) || sauCung(a.g) - sauCung(b.g));
+  let con = k.du_no || 0;
+  ds.forEach(({ g, d }) => {
+    if (g.vao) { if (g.loai === "giai_ngan") { g.daVaoMisa = timBt(d, "co", g.soTien); if (!g.daVaoMisa) con += g.soTien; } return; }
+    if (g.tach) { g.daVaoMisa = timBt(d, "no", g.tach[0].amt); if (!g.daVaoMisa) con -= g.tach[0].amt; return; }
+    if (g.daGan === "635" || g.loai === "lai") return;
+    if (timBt(d, "no", g.soTien) || (g.loai === "goc_lai" && g.lai > 0 && timBt(d, "no", g.soTien - g.lai))) { g.daVaoMisa = true; return; }
+    let goy = null;
+    if (g.loai === "goc") goy = { goc: g.soTien, lai: 0 };
+    else if (g.loai === "goc_lai" && g.lai > 0) goy = { goc: g.soTien - g.lai, lai: g.lai, lyDo: "theo số lãi ghi trong sao kê" };
+    else if (con > 0 && g.soTien >= con && g.soTien - con <= con * 0.05) goy = { goc: con, lai: g.soTien - con, lyDo: "tất toán: gốc = dư nợ còn lại" };
+    else if (g.loai === "chua_ro" && con > 0 && g.soTien % 1e6 && g.soTien < con * 0.03) goy = { goc: 0, lai: g.soTien, lyDo: "số nhỏ, lẻ — đoán là lãi", doan: true };
+    if (goy) con -= goy.goc;
+    if (g.loai !== "goc" && ["", "3411", k.so_tk].includes(g.daGan)) g.goiY = goy || { goc: null, lai: null, lyDo: "chưa đủ dữ liệu — nhập số lãi" };
+  });
+}
+// chon: [{g, khoan, lai}] — lãi 0 → cả khoản là gốc; lãi = số tiền → cả khoản là lãi; còn lại tách 2 phần
+function capNhatTachVay(chon) {
+  const out = {};
+  (chon || []).forEach(({ g, khoan, lai }) => {
+    if (!(lai >= 0 && lai <= g.soTien)) return;
+    const goc = g.soTien - lai, hach = goc ? khoan.so_tk : "635";
+    out[g.id] = {
+      confirmed: "yes", confirmedMST: "", confirmedName: "", confirmedLoai: "DAUVAO", confirmedInvId: "", confirmedHach: hach,
+      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, isCash: false, isBhxh: false,
+      tachVay: goc && lai ? { tk: khoan.so_tk, goc, lai } : undefined,
+      confirmedNote: "Khoản vay " + khoan.khoa + " — " + (goc && lai ? "✂ tách gốc và lãi" : goc ? "trả gốc" : "trả lãi")
+    };
+  });
+  return out;
 }
 // dsMisa: [{so_tk, ten, du_no}] · rows: giao dịch mọi tài khoản NH. Trả khoản đã có trong MISA + khoản MỚI chưa có TK.
 function tongHopKhoanVay(dsMisa, rows) {
@@ -1300,8 +1359,9 @@ function tongHopKhoanVay(dsMisa, rows) {
     const daGan = r.confirmed === "yes" ? String(r.confirmedHach || "") : "";
     const canGan = !!hach && (!r.confirmed || (daGan === "3411" && hach === k.so_tk));
     const vao = (r.tx.credit || 0) > 0;
-    k.gd.push({ id: r.id, ngay: r.tx.date || "", soTien: vao ? r.tx.credit : r.tx.debit, vao, loai: pl.loai, lai: pl.lai, goc: pl.goc || 0, hach, daGan, canGan });
+    k.gd.push({ id: r.id, ngay: r.tx.date || "", soTien: vao ? r.tx.credit : r.tx.debit, vao, loai: pl.loai, lai: pl.lai, goc: pl.goc || 0, hach, daGan, canGan, tach: phanTachVay(r) });
   });
+  khoan.forEach(goiYTachVay);
   return { khoan, moi: Object.values(moi) };
 }
 function capNhatKhoanVay(ds) {
@@ -1385,7 +1445,7 @@ function claudeTaoGoi(rows, invDV, invDR, dict, tenCty, taiKhoan, khoanVay) {
   (rows || []).forEach(r => { if (r.confirmed === "yes" && r.confirmedInvId) String(r.confirmedInvId).split(",").forEach(k => { if (k) daGan[k] = r.id; }); });
   const hd = ds => [["ID_HOA_DON", "SO_HD", "NGAY", "MST", "TEN_CTY", "TONG_TIEN", "DA_GAN_CHO_GIAO_DICH"]].concat((ds || []).map(i => [claudeKhoaHoaDon(i), i.so_hd || "", i.ngay || "", mstThat(i.mst), i.ten_cty || "", i.tong || 0, daGan[claudeKhoaHoaDon(i)] || ""]));
   const gd = [["ID_GIAO_DICH", "NGAY", "NOI_DUNG", "THU_TIEN_VAO", "CHI_TIEN_RA", "TRANG_THAI", "MST_DA_GAN", "TEN_DA_GAN", "HACH_TOAN_DA_GAN", "ID_HOA_DON_DA_GAN", "GOI_Y_CUA_PHAN_MEM", "TAI_KHOAN_NH", "LOAI_TIEN"]].concat((rows || []).filter(r => r.tx).map(r => [
-    r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), mstThat(r.confirmedMST), r.confirmedName || "", r.confirmedHach || "", r.confirmedInvId || "",
+    r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), mstThat(r.confirmedMST), r.confirmedName || "", phanTachVay(r) ? phanTachVay(r).map(p => p.hach + " = " + p.amt).join(" + ") : r.confirmedHach || "", r.confirmedInvId || "",
     (r.invMatches || []).slice(0, 2).map(x => "HĐ " + x.so_hd + " " + (x.ten_cty || "")).join(" | "), r._tk || "", r._loaiTien || r.tx.currency || "VND"]));
   const cho = (rows || []).filter(r => !r.confirmed).length;
   const huongDan = [
@@ -1488,7 +1548,7 @@ function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
     if (inv && amt && Math.abs(tongHd - amt) / amt > 0.02) { ly.push("⚠ số tiền HĐ " + Number(tongHd).toLocaleString("vi-VN") + " lệch giao dịch"); canhBao++; }
     capNhat[r.id] = {
       confirmed: "yes", confirmedMST: mst, confirmedName: ten || "", confirmedLoai: inv ? inv.loai : (credit ? "DAURA" : "DAUVAO"), confirmedInvId: invs.map(claudeKhoaHoaDon).join(","), confirmedHach: hach,
-      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false,
+      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false, tachVay: undefined,
       ai: { tin: null, lyDo: ly, soHd: inv ? invs.map(i => i.so_hd || "").join("+") : rec.SO_HD, ngayHd: inv ? (inv.ngay || "") : "", hach, luc, nguon: "claude" }
     };
   }
@@ -1662,6 +1722,13 @@ function exportExcel(results, coName, allDict) {
     data.push(["STT", "Ngày GD", "Nội dung giao dịch", "Tiền ra", "Tiền vào", "Hạch toán", "MST đối tác", "Tên công ty", "Trạng thái"]);
     let stt = 1;
     results.forEach(r => {
+      const tachV = phanTachVay(r);
+      if (tachV) {
+        const tt = r.manualConfirm ? "Thu cong" : "Tu dong";
+        tachV.forEach((p, i) => data.push([i ? "" : stt, r.tx.date, `${r.tx.desc} [${p.label}]`, p.amt, 0, p.hach, r.confirmedMST || "", r.confirmedName || "", tt]));
+        stt++;
+        return;
+      }
       // BHXH split: replace 1 row with 3 sub-rows in export
       if (r.isBhxh && r.confirmed === "yes") {
         buildBhxhRows(r, stt).forEach(row => data.push(row));
@@ -2083,13 +2150,14 @@ async function exportUNC(rows, coName, bankAcct, accountNo, bankName, showToast,
       const bookAmt = vndAmt !== undefined ? vndAmt : (r.tx.debit || 0);
       // GD đã "Tách BHXH" trên màn hình phải tách thành 3 dòng 3383/3384/3386 khi xuất UNC — trước
       // đây bị bỏ qua, xuất ra 1 dòng duy nhất với hạch toán gốc (thường là 331) là sai.
-      if (r.isBhxh) {
+      const tachV = phanTachVay(r);
+      if (r.isBhxh || tachV) {
         const amt = bookAmt;
         const base = Math.round(amt / 0.32);
         const p1 = Math.round(base * 0.255);
         const p2 = Math.round(base * 0.045);
         const p3 = amt - p1 - p2;
-        const parts = [
+        const parts = tachV ? chiaTheoSoSach(tachV, amt) : [
           { hach: "3383", amt: p1, label: "BHXH 25.5%" },
           { hach: "3384", amt: p2, label: "BHYT 4.5%" },
           { hach: "3386", amt: p3, label: "BHTN 2%" }
@@ -2223,6 +2291,16 @@ async function buildThuChiGiaoDich(rows, loai, tokhaiList, bankAcct, accountNo, 
     const vndAmt = r.tx.currency === "USD" ? vndOf.get(r.id) : undefined;
     const bookAmt = vndAmt !== undefined ? vndAmt : ((isUnt ? r.tx.credit : r.tx.debit) || 0);
     const soCtGoc = buildVoucherNo(loai.toUpperCase(), r.tx.date, seq, bankAcct, accountNo);
+    const tachV = isUnt ? null : phanTachVay(r);
+    if (tachV) {
+      chiaTheoSoSach(tachV, bookAmt).forEach((p, idx) => giaoDich.push({
+        so_ct: buildVoucherNo(loai.toUpperCase(), r.tx.date, `${seq}.${idx+1}`, bankAcct, accountNo),
+        ngay: r.tx.date, mst, ten_doi_tuong: objectName,
+        dien_giai: `${r.tx.desc || ""} [${p.label}]`.slice(0, 255),
+        tk_doi_ung: p.hach, so_tien: p.amt, rowId: r.id
+      }));
+      return;
+    }
     if (r.isBhxh) {
       const amt = bookAmt;
       const base = Math.round(amt / 0.32);
@@ -6337,6 +6415,13 @@ function ConfirmScreen({
     else showToast("✓ Đã gắn " + n + " giao dịch khoản vay");
     return n;
   };
+  const tachVay = chon => {
+    const capNhat = capNhatTachVay(chon), n = Object.keys(capNhat).length;
+    if (!n) { showToast("Chưa có số lãi hợp lệ để tách", "warn"); return; }
+    const kq = apDungNhieuTaiKhoan(taiKhoanChoClaude(), capNhat);
+    if (kq.khongLuuDuoc.length) showToast("⚠ Bộ nhớ trình duyệt đầy — chưa lưu được " + kq.khongLuuDuoc.join(", "), "err");
+    else showToast("✓ Đã tách gốc/lãi " + n + " giao dịch (hoàn tác bằng \"Quay lại chờ\")");
+  };
   const taoTkVay = async (khoan, ten) => {
     setVayBusy(true);
     try {
@@ -7057,6 +7142,7 @@ function ConfirmScreen({
       internalAccLabel: "",
       internalSkip: false,
       isCash: false,
+      tachVay: undefined,
       t1_dict: undefined,
       fxSplit: undefined,
       ai: undefined,
@@ -8665,7 +8751,7 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
     }
   }), moKhoanVay && /*#__PURE__*/React.createElement(KhoanVayModal, {
     vay, luc: dsVay && dsVay.luc, daDoc: !!dsVay, busy: vayBusy,
-    onTai: () => taiDsVay(false), onGan: ganKhoanVay, onTao: taoTkVay, onClose: () => setMoKhoanVay(false)
+    onTai: () => taiDsVay(false), onGan: ganKhoanVay, onTach: tachVay, onTao: taoTkVay, onClose: () => setMoKhoanVay(false)
   }), misaBalanceResult && /*#__PURE__*/React.createElement(SoDuMisaModal, {
     d: misaBalanceResult,
     onLoc: locTuModalVaoBang,
@@ -8674,21 +8760,33 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
 }
 
 // ── 💰 Khoản vay: dư nợ theo MISA + giao dịch vay trong sao kê + tạo TK cho khoản mới ──
-function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onClose }) {
+function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTach, onClose }) {
   const e = React.createElement;
   const [tenMoi, setTenMoi] = useState({});
   const [hienHet, setHienHet] = useState(false);
+  const [laiNhap, setLaiNhap] = useState({});   // số lãi người dùng gõ, đè lên gợi ý
   const tien = n => Number(n || 0).toLocaleString("vi-VN");
   const tenMau = (vay.khoan.filter(k => k.khoa && k.khoa !== "3411" && k.ten).slice(-1)[0] || {}).ten || "Các khoản đi vay";
   const hien = vay.khoan.filter(k => hienHet || k.du_no || k.gd.length);
   const soAn = vay.khoan.length - hien.length;
   const soCanGan = vay.khoan.reduce((s, k) => s + k.gd.filter(g => g.canGan).length, 0);
   const tongDu = vay.khoan.reduce((s, k) => s + (k.du_no || 0), 0);
-  const dongGd = g => e("div", { key: g.id, style: { fontSize: 12, color: "var(--text2)", display: "flex", gap: 10, padding: "1px 0" } },
+  const chuoiLai = g => laiNhap[g.id] !== undefined ? laiNhap[g.id] : g.goiY && g.goiY.lai != null ? String(Math.round(g.goiY.lai)) : "";
+  const laiCua = g => { const t = chuoiLai(g).replace(/[.,\s]/g, ""); const n = /^\d+$/.test(t) ? Number(t) : NaN; return n <= g.soTien ? n : NaN; };
+  const choTach = ds => ds.flatMap(k => k.gd.filter(g => g.goiY && !isNaN(laiCua(g))).map(g => ({ g, khoan: k, lai: laiCua(g) })));
+  const dongTach = g => e("div", { key: g.id, style: { fontSize: 12, display: "flex", gap: 10, alignItems: "center", padding: "2px 0" } },
+    e("span", { style: { width: 76, color: "var(--text2)" } }, g.ngay),
+    e("span", { style: { width: 120, textAlign: "right", color: "#b91c1c" } }, "−" + tien(g.soTien)),
+    e("span", null, "lãi"),
+    e("input", { "data-lai": g.id, value: chuoiLai(g), onChange: ev => setLaiNhap({ ...laiNhap, [g.id]: ev.target.value }), inputMode: "numeric", style: { width: 100, padding: "2px 6px", textAlign: "right", border: "1px solid var(--border)", borderRadius: 5 } }),
+    e("span", { style: { width: 150, fontWeight: 600 } }, isNaN(laiCua(g)) ? "gốc —" : "gốc " + tien(g.soTien - laiCua(g))),
+    e("span", { style: { flex: 1, color: g.goiY.doan || g.goiY.lai == null ? "#b45309" : "var(--text2)" } }, g.goiY.lyDo || ""));
+  const dongGd = g => g.goiY ? dongTach(g) : e("div", { key: g.id, style: { fontSize: 12, color: "var(--text2)", display: "flex", gap: 10, padding: "1px 0" } },
     e("span", { style: { width: 76 } }, g.ngay),
     e("span", { style: { width: 120, textAlign: "right", color: g.vao ? "#15803d" : "#b91c1c" } }, (g.vao ? "+" : "−") + tien(g.soTien)),
-    e("span", { style: { width: 190 } }, TEN_LOAI_VAY[g.loai] + (g.loai === "goc_lai" && g.lai ? ": gốc " + tien(g.goc) + ", lãi " + tien(g.lai) : "")),
-    e("span", { style: { fontWeight: 600 } }, g.daGan ? "đã gắn " + g.daGan : g.canGan ? "→ sẽ gắn " + g.hach : "để bạn hoặc AI xử lý"));
+    e("span", { style: { width: 190 } }, TEN_LOAI_VAY[g.loai]),
+    e("span", { style: { fontWeight: 600 } }, g.tach ? "✂ gốc " + tien(g.tach[0].amt) + " · lãi " + tien(g.tach[1].amt) : g.daGan ? "đã gắn " + g.daGan : g.canGan ? "→ sẽ gắn " + g.hach : g.daVaoMisa ? "" : "để bạn hoặc AI xử lý"),
+    g.daVaoMisa && e("span", { style: { color: "#15803d" } }, "MISA đã có bút toán"));
   const nut = (nhan, onClick, chinh, tat) => e("button", { className: chinh ? "btn btn-primary" : "btn btn-outline", onClick, disabled: tat, style: { fontSize: 12, padding: "4px 10px" } }, nhan);
   return e("div", { style: { position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }, onClick: onClose },
     e("div", { id: "khoanVayHop", style: { background: "#fff", borderRadius: 10, padding: 18, width: "min(900px,94vw)", maxHeight: "88vh", overflow: "auto" }, onClick: ev => ev.stopPropagation() },
@@ -8711,11 +8809,13 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onClose }) 
           e("div", { style: { display: "flex", gap: 10, alignItems: "center" } },
             e("strong", { style: { width: 180 } }, k.so_tk), e("span", { style: { flex: 1, fontSize: 13 } }, k.ten),
             e("span", { style: { fontWeight: 700 } }, "dư nợ " + tien(k.du_no) + "đ"),
+            choTach([k]).length > 0 && nut("✂ Tách gốc/lãi (" + choTach([k]).length + ")", () => onTach(choTach([k])), true),
             k.gd.some(g => g.canGan) && nut("Gắn " + k.gd.filter(g => g.canGan).length + " giao dịch", () => onGan([k]))),
           k.gd.map(dongGd))),
         e("div", { style: { display: "flex", gap: 10, alignItems: "center", marginTop: 8 } },
           (soAn > 0 || hienHet) && nut(hienHet ? "Ẩn khoản đã tất toán" : "Hiện " + soAn + " khoản đã hết dư nợ", () => setHienHet(!hienHet)),
-          e("span", { style: { flex: 1, fontSize: 12, color: "var(--text2)" } }, "Dư nợ lấy từ Sổ Cái MISA, chưa gồm chứng từ chưa import. Khoản gộp gốc + lãi không tự gắn."),
+          e("span", { style: { flex: 1, fontSize: 12, color: "var(--text2)" } }, "Dư nợ lấy từ Sổ Cái MISA, chưa gồm chứng từ chưa import. Kiểm tra số lãi trước khi bấm tách."),
+          choTach(vay.khoan).length > 0 && nut("✂ Tách tất cả (" + choTach(vay.khoan).length + ")", () => onTach(choTach(vay.khoan)), true),
           soCanGan > 0 && nut("Gắn tất cả (" + soCanGan + ")", () => onGan(vay.khoan), true)))));
 }
 
@@ -9929,7 +10029,10 @@ function ConfirmRow({
       background: "var(--purple-l)",
       color: "var(--purple)"
     }
-  }, r.confirmedNote)), r.confirmed === "yes" && !r.isInternal && /*#__PURE__*/React.createElement("div", {
+  }, r.confirmedNote), phanTachVay(r) && /*#__PURE__*/React.createElement("span", {
+    className: "chip-tach-vay",
+    style: { fontSize: 11, padding: "1px 8px", borderRadius: 10, background: "#fef3c7", color: "#92400e", fontWeight: 700 }
+  }, "✂ " + phanTachVay(r).map(p => p.hach + ": " + fmt(p.amt)).join(" · "))), r.confirmed === "yes" && !r.isInternal && /*#__PURE__*/React.createElement("div", {
     className: "flex",
     title: "Thông tin đã hạch toán cho giao dịch này (tự động / AI / thủ công)",
     style: { gap: 6, flexWrap: "wrap", marginTop: 6, fontSize: 12, alignItems: "center" }

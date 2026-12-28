@@ -54,6 +54,8 @@ const srcAll = [
   extractFn('normVN'),
   extractFn('buildVoucherNo'),
   extractFn('convertUsdRowsToVnd'),
+  extractFn('phanTachVay'),
+  extractFn('chiaTheoSoSach'),
   extractFn('buildThuChiGiaoDich'),
 ].join('\n');
 eval(srcAll);

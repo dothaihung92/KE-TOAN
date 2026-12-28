@@ -10,6 +10,7 @@ class Cur:
     def execute(s, sql, *p):
         p = p[0] if len(p) == 1 and isinstance(p[0], (list, tuple)) else p
         if sql.startswith("SELECT AccountNumber, AccountName"): s.kq = [(r[1], r[2]) for r in s.rows]
+        elif sql.startswith("SELECT AccountNumber, RefDate"): s.kq = [(g[0], g[3], g[2], g[1]) for g in s.gl]
         elif "FROM GeneralLedger WHERE AccountNumber" in sql: s.kq = s.gl
         elif sql.startswith("SELECT [AccountID]"): s.kq = [list(r) for r in s.rows]
         elif sql.startswith(("INSERT", "UPDATE")): s.ghi.append((sql, list(p))); s.kq = []
@@ -29,6 +30,7 @@ ROWS = [tk("P", "3411", None, "/1/", 1, True), tk("A", "3411-515446899", "P", "/
 chay(ROWS, [("3411-515446899", 300000000, 40346028, datetime.datetime(2026, 3, 1))])
 d = server._misa_khoan_vay(1, "x")["khoan_vay"]
 assert [(x["so_tk"], x["du_no"], x["ngay_cuoi"]) for x in d] == [("3411-515446899", 259653972.0, "01/03/2026"), ("3411-LD2311400495", 0.0, "")], d
+assert d[0]["but_toan"] == [["2026-03-01", 40346028.0, 300000000.0]], d
 print("PASS 1: dư nợ = Có - Nợ; ẩn TK cha 3411 không còn số dư")
 c, cn = chay(ROWS)
 k = server._misa_tao_tk_vay(1, "x", "3411-546775949", "", preview=True)
