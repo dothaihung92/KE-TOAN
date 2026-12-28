@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.665"
+APP_BUILD = "2026-12-28.666"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -36893,6 +36893,166 @@ def _misa_ma_hach_toan_theo_danh_muc(cur, so_tk):
     except Exception:
         pass
     return None
+
+
+_TK_VAY_RE = re.compile(r"^3411[-.][A-Z0-9][A-Z0-9.\-]*$")
+
+
+def _misa_khoan_vay(cid, database):
+    """CHỈ ĐỌC — danh sách TK vay 3411* trong MISA kèm dư nợ còn lại (Có - Nợ) theo Sổ Cái. Số dư đầu
+    kỳ (OpeningAccountEntry) chỉ cộng thêm khi CHƯA được ghi vào GeneralLedger (tránh cộng 2 lần)."""
+    conn = _misa_sql_connect(cid, database=database)
+    try:
+        cur = conn.cursor()
+        tk = {}
+        for an, ten in cur.execute(
+                "SELECT AccountNumber, AccountName FROM Account WHERE AccountNumber LIKE '3411%'").fetchall():
+            an = str(an or "").strip()
+            if an:
+                tk[an] = {"so_tk": an, "ten": str(ten or "").strip(), "du_no": 0.0, "ngay_cuoi": ""}
+        co_so_cai = set()
+        for an, co, no, ngay in cur.execute(
+                "SELECT AccountNumber, SUM(ISNULL(CreditAmount,0)), SUM(ISNULL(DebitAmount,0)), MAX(RefDate) "
+                "FROM GeneralLedger WHERE AccountNumber LIKE '3411%' GROUP BY AccountNumber").fetchall():
+            an = str(an or "").strip()
+            if an in tk:
+                co_so_cai.add(an)
+                tk[an]["du_no"] = float(co or 0) - float(no or 0)
+                tk[an]["ngay_cuoi"] = ngay.strftime("%d/%m/%Y") if hasattr(ngay, "strftime") else ""
+        cols = _misa_cot_bang_that(cur, "OpeningAccountEntry")
+        if all(_misa_chon_cot(cols, c) for c in ("AccountNumber", "CreditAmount", "DebitAmount")):
+            theo_ref = _misa_chon_cot(cols, "RefID")
+            sql = ("SELECT o.AccountNumber, SUM(ISNULL(o.CreditAmount,0)), SUM(ISNULL(o.DebitAmount,0)) "
+                   "FROM OpeningAccountEntry o WHERE o.AccountNumber LIKE '3411%' ")
+            if theo_ref:
+                sql += "AND NOT EXISTS (SELECT 1 FROM GeneralLedger g WHERE g.RefID=o.RefID) "
+            for an, co, no in cur.execute(sql + "GROUP BY o.AccountNumber").fetchall():
+                an = str(an or "").strip()
+                if an in tk and (theo_ref or an not in co_so_cai):
+                    tk[an]["du_no"] += float(co or 0) - float(no or 0)
+        # bỏ TK cha (3411) khi nó đã có TK con và bản thân không còn số dư
+        ds = [v for k, v in tk.items() if v["du_no"] or not any(o != k and o.startswith(k) for o in tk)]
+        return {"database": database, "khoan_vay": sorted(ds, key=lambda v: v["so_tk"])}
+    finally:
+        conn.close()
+
+
+def _misa_ma_cay_ke_tiep(mau, cac_gia_tri):
+    """Mã cây kế tiếp (MISACodeID...): tăng nhóm số CUỐI của mã mẫu, lớn hơn mọi mã cùng tiền tố/hậu tố."""
+    m = re.match(r"^(.*?)(\d+)(\D*)$", str(mau or ""))
+    if not m:
+        return None
+    dau, so, duoi = m.groups()
+    cao = int(so)
+    for v in cac_gia_tri:
+        m2 = re.match("^" + re.escape(dau) + r"(\d+)" + re.escape(duoi) + "$", str(v or ""))
+        if m2:
+            cao = max(cao, int(m2.group(1)))
+    return dau + str(cao + 1).zfill(len(so)) + duoi
+
+
+def _misa_tao_tk_vay(cid, database, so_tk, ten, preview=True):
+    """Tạo TK con 3411-... trong Danh mục tài khoản MISA cho khoản vay mới. Chép nguyên cấu hình của 1 TK
+    con 3411 đã có (cùng cha, cùng tính chất), chỉ đổi mã/tên/ID. preview=True: không ghi gì."""
+    import uuid as _uuid
+    so_tk = str(so_tk or "").strip().upper()
+    if not _TK_VAY_RE.match(so_tk) or len(so_tk) > 20:
+        raise HTTPException(400, "Mã TK vay phải dạng 3411-<số khế ước> (tối đa 20 ký tự).")
+    conn = _misa_sql_connect(cid, database=database)
+    conn.autocommit = False
+    try:
+        cur = conn.cursor()
+        cols = _misa_cot_bang_that(cur, "Account")
+        c_so, c_id, c_cha = (_misa_chon_cot(cols, c) for c in ("AccountNumber", "AccountID", "ParentID"))
+        if not (c_so and c_id and c_cha):
+            raise HTTPException(400, "Bảng Account của MISA có cấu trúc lạ — hãy tạo TK này ngay trong MISA.")
+        names = [n for n, _ in cols.values()]
+        chon = "SELECT [%s] FROM Account" % "],[".join(names)
+        tat_ca = [dict(zip(names, r)) for r in cur.execute(chon).fetchall()]
+        theo_so = {str(r[c_so] or "").strip().upper(): r for r in tat_ca}
+        if so_tk in theo_so:
+            return {"da_co": True, "so_tk": so_tk}
+        cha = theo_so.get("3411")
+        if not cha:
+            raise HTTPException(400, "MISA chưa có TK 3411 — hãy mở TK này trong MISA trước.")
+        anh_em = sorted((r for so, r in theo_so.items() if so.startswith("3411") and r[c_cha] == cha[c_id]),
+                        key=lambda r: str(r[c_so]))
+        mau = anh_em[-1] if anh_em else cha
+        moi = dict(mau)
+        moi[c_id] = str(_uuid.uuid4())
+        moi[c_so] = so_tk
+        moi[c_cha] = cha[c_id]
+        c_ten = _misa_chon_cot(cols, "AccountName")
+        ten = str(ten or "").strip()[:128] or str(mau.get(c_ten) or "Các khoản đi vay")
+        if c_ten:
+            moi[c_ten] = ten
+        for c in names:
+            cl = c.lower()
+            if "codeid" in cl and moi[c]:
+                ma = _misa_ma_cay_ke_tiep(mau[c], [r[c] for r in tat_ca]) if anh_em else None
+                if not ma:
+                    raise HTTPException(400, "Chưa có TK con 3411 nào để chép cấu hình — hãy tạo TK vay đầu tiên "
+                                             "ngay trong MISA, các khoản sau phần mềm tạo được.")
+                moi[c] = ma
+            elif cl == "sortorder" and anh_em and isinstance(moi[c], int):
+                moi[c] = max(int(r[c] or 0) for r in anh_em) + 1
+            elif cl in ("createddate", "modifieddate"):
+                moi[c] = datetime.datetime.now()
+            elif cl in ("isparent", "issystem", "inactive"):
+                moi[c] = False
+        if not anh_em:
+            c_cap = _misa_chon_cot(cols, "Grade")
+            if c_cap:
+                moi[c_cap] = int(cha.get(c_cap) or 1) + 1
+        ket = {"da_co": False, "so_tk": so_tk, "ten": ten, "chep_tu": str(mau[c_so]).strip(), "preview": preview}
+        if preview:
+            return ket
+        cur.execute("INSERT INTO Account ([%s]) VALUES (%s)" % ("],[".join(names), ",".join(["?"] * len(names))),
+                    [moi[c] for c in names])
+        c_la_cha = _misa_chon_cot(cols, "IsParent")
+        if c_la_cha and not anh_em:
+            cur.execute("UPDATE Account SET [%s]=1 WHERE [%s]=?" % (c_la_cha, c_id), (cha[c_id],))
+        conn.commit()
+        return ket
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+def _dcnh_cid_va_database(body):
+    """Màn Đối Chiếu Ngân Hàng chỉ biết MST — dò ra công ty + CSDL MISA đã cấu hình."""
+    mst = (body.get("mst") or "").strip()
+    if not mst:
+        raise HTTPException(400, "Thiếu MST công ty.")
+    conn = db()
+    comp = conn.execute("SELECT id FROM companies WHERE mst=?", (mst,)).fetchone()
+    conn.close()
+    if not comp:
+        raise HTTPException(404, f"Không tìm thấy công ty có MST {mst} trong KE-TOAN.")
+    database = (body.get("database") or "").strip() or (_misa_sql_cfg(comp["id"]).get("database") or "")
+    if not database:
+        raise HTTPException(400, "Chưa cấu hình kết nối/CSDL MISA cho công ty này.")
+    return comp["id"], database
+
+
+@app.post("/api/misa-sql/khoan-vay")
+def misa_sql_khoan_vay(body: dict = Body(...)):
+    """CHỈ ĐỌC — body: {mst, database?}."""
+    cid, database = _dcnh_cid_va_database(body)
+    return _misa_khoan_vay(cid, database)
+
+
+@app.post("/api/misa-sql/tao-tk-vay")
+def misa_sql_tao_tk_vay(body: dict = Body(...)):
+    """body: {mst, database?, so_tk, ten?, preview}."""
+    cid, database = _dcnh_cid_va_database(body)
+    return _misa_tao_tk_vay(cid, database, body.get("so_tk"), body.get("ten"),
+                            preview=bool(body.get("preview", True)))
 
 
 @app.post("/api/misa-sql/danh-sach-tk-ngan-hang")
