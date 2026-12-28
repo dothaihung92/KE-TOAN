@@ -9,7 +9,7 @@ import server
 # Không bấm Lưu. Cổng GIẢ LẬP theo ảnh người dùng gửi (khối "Ngành nghề theo Hệ thống ngành kinh tế Việt Nam"); chưa thử trên cổng thật.
 TEN = {"7821": "Cung ứng lao động tạm thời", "7822": "Cung ứng nguồn nhân lực khác", "4101": "Xây dựng nhà để ở", "4102": "Xây dựng nhà không để ở",
        "4222": "Xây dựng công trình cấp, thoát nước", "4299": "Xây dựng công trình kỹ thuật dân dụng khác"}
-ST = {"ds": ["7821", "7822"], "chinh": "7821"}
+ST = {"ds": ["7821", "7822", "4101"], "gach": [], "chinh": "4101"}      # "gach": dòng đã Xóa, cổng vẫn hiện (gạch ngang + "Khôi phục")
 LOG = []
 MENU = '<div id=menu><a href="/ov">Hình thức đăng ký</a> <a href="/nganh">Ngành, nghề kinh doanh</a></div>'
 
@@ -17,6 +17,8 @@ MENU = '<div id=menu><a href="/ov">Hình thức đăng ký</a> <a href="/nganh">
 def trang_nganh():
     dong = "".join(f'<tr><td>{i+1}</td><td><input type=checkbox></td><td><input type=radio name=chinh value={m}{" checked" if m == ST["chinh"] else ""}></td>'
                    f'<td>{m}</td><td>{TEN.get(m, "?")}<br><textarea id=ct{m}></textarea></td><td><a href="/nganh?del={m}">Xóa</a></td></tr>' for i, m in enumerate(ST["ds"]))
+    dong += "".join(f'<tr style="text-decoration:line-through"><td>x</td><td><input type=checkbox></td><td><input type=radio name=chinh value=cu{m}></td>'
+                    f'<td>{m}</td><td>{TEN.get(m, "?")}<br><textarea disabled></textarea></td><td><a href="/nganh?khoiphuc={m}">Khôi phục</a></td></tr>' for m in ST["gach"])
     return MENU + f"""<div>Ngành nghề theo Hệ thống ngành kinh tế Việt Nam</div><div>Thêm ngành nghề</div>
 <form id=f action="/nganh"><div>Mã số ngành nghề kinh doanh theo Hệ thống ngành kinh tế Việt Nam</div><input id=ma name=add>
 <input type=button value="Chọn"><input type=submit value="Thêm ngành nghề bằng mã số"> <input type=button value="Thêm/xóa ngành nghề trong danh sách"></form>
@@ -36,7 +38,7 @@ class H(BaseHTTPRequestHandler):
                     ST["ds"].append(m)
             for m in q.get("del", []):
                 if m in ST["ds"]:
-                    ST["ds"].remove(m)
+                    ST["ds"].remove(m); ST["gach"].append(m)
             if q.get("chinh"):
                 ST["chinh"] = q["chinh"][0]
             html = trang_nganh()
@@ -51,12 +53,13 @@ class H(BaseHTTPRequestHandler):
 
 srv = HTTPServer(("127.0.0.1", 0), H); cong = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
+# 4101 nằm ở cả "bo" (dòng cũ) lẫn "them" (bổ sung lại)
 NG = {"them": [{"ma": "4101", "ten": "Xây dựng nhà để ở", "chi_tiet": "", "chinh": False}, {"ma": "4102", "ten": "", "chi_tiet": "Xây dựng nhà xưởng", "chinh": True},
                {"ma": "4222", "ten": "", "chi_tiet": "", "chinh": False}, {"ma": "4299", "ten": "", "chi_tiet": "", "chinh": False}],
-      "bo": [{"ma": "7822", "ten": ""}], "sua": [{"ma": "7821", "ten": "", "chi_tiet": "Trừ cho thuê lại lao động", "chinh": False}]}
+      "bo": [{"ma": "7822", "ten": ""}, {"ma": "4101", "ten": ""}], "sua": [{"ma": "7821", "ten": "", "chi_tiet": "Trừ cho thuê lại lao động", "chinh": False}]}
 DL = {"dkkd_dien": 1, "ban": "x", "truong": [], "nhac": [], "bo_qua": [],
       "nhom": [{"ten": "Ngành nghề kinh doanh", "vao_khoi": "Ngành nghề kinh doanh || Ngành, nghề kinh doanh || Ngành nghề", "tao_moi": False, "truong": [], "nganh": NG},
-               {"ten": "Khối kế tiếp", "vao_khoi": "Ngành, nghề kinh doanh", "tao_moi": False, "truong": [], "nganh": {"them": [{"ma": "4101", "ten": "", "chi_tiet": "", "chinh": False}], "bo": [], "sua": []}}]}
+               {"ten": "Khối kế tiếp", "vao_khoi": "Ngành, nghề kinh doanh", "tao_moi": False, "truong": [], "nganh": NG}]}      # khối 2 = điền lại đúng dữ liệu đó
 js = urllib.parse.unquote(server.dkkd_bookmarklet_dien()[len("javascript:"):])
 RUN = r"""
 const { chromium } = require('playwright');
@@ -74,6 +77,7 @@ const { chromium } = require('playwright');
   await pg.waitForFunction(() => /đã Lưu ✓/.test((document.getElementById('__dkkdBang') || {}).innerText || ''), null, { timeout: 60000 });
   const w2 = (await (await pg.waitForSelector('#__dkkdKhung iframe')).contentFrame());
   await w2.waitForSelector('#ma', { timeout: 60000 });            // khối kế tiếp đã mở lại trang Ngành nghề
+  await w2.waitForFunction(() => (document.getElementById('ct4102') || {}).value === 'Xây dựng nhà xưởng', null, { timeout: 90000 });      // điền lại xong
   const r = { bang: await pg.evaluate(() => ((document.getElementById('__dkkdTrangThai') || {}).innerText || '') + ((document.getElementById('__dkkdBang') || {}).innerText || '')), dlg, ...truoc };
   console.log('@@' + JSON.stringify(r));
   await b.close();
@@ -87,7 +91,8 @@ p = subprocess.run(["node", f], capture_output=True, text=True, env=env, timeout
 dong = [x for x in p.stdout.splitlines() if x.startswith("@@")]
 assert dong, p.stdout + p.stderr
 r = json.loads(dong[0][2:])
-assert ST["ds"] == ["7821", "4101", "4102", "4222", "4299"], (ST, r)                       # bỏ 7822, thêm đủ 4 mã theo thứ tự
+assert ST["ds"] == ["7821", "4101", "4102", "4222", "4299"], (ST, r)                       # bỏ 7822 + 4101 cũ, thêm đủ 4 mã (kể cả 4101 mới) theo thứ tự
+assert ST["gach"] == ["7822", "4101"] and sum(1 for x in LOG if x.startswith("/nganh?del=")) == 2, (ST, LOG)      # điền lại không xóa mất dòng 4101 mới
 assert ST["chinh"] == "4102", ST                                                          # ngành chính + "Cập nhật chính"
 assert r["ct4102"] == "Xây dựng nhà xưởng" and r["ct7821"] == "Trừ cho thuê lại lao động", r     # chi tiết dưới tên ngành
 assert r["khac"] == "", r                                                                  # không đụng ô "ngành nghề không liệt kê"

@@ -113,12 +113,18 @@
     return false;
   };
   /* KHỐI NGÀNH NGHỀ: dòng của mã ngành trong "Danh sách ngành nghề kinh doanh" (ô mã đúng y mã ngành) */
-  var dongNganh = function (D, ma) {
+  var cacDong = function (D, ma) {
     ma = sach(ma);
     return [].slice.call(D.querySelectorAll('tr')).filter(function (r) {
       return [].slice.call(r.children).some(function (c) { return (c.tagName === 'TD' || c.tagName === 'TH') && sach(c.innerText) === ma; });
-    }).sort(function (a, b) { return (a.innerText || '').length - (b.innerText || '').length; })[0] || null;
+    }).sort(function (a, b) { return (a.innerText || '').length - (b.innerText || '').length; });
   };
+  /* cổng KHÔNG làm mất dòng đã Xóa: dòng đó bị gạch ngang và có nút "Khôi phục" -> không tính là ngành đang có */
+  var biGach = function (r) {
+    return [].slice.call(r.querySelectorAll('a,input[type=button],input[type=submit],button')).some(function (e) { return chuan(e.tagName === 'INPUT' ? e.value : e.innerText).indexOf('khôi phục') === 0; });
+  };
+  var dongHieuLuc = function (D, ma) { return cacDong(D, ma).filter(function (r) { return !biGach(r); })[0] || null; };
+  var dongNganh = function (D, ma) { return dongHieuLuc(D, ma) || cacDong(D, ma)[0] || null; };
   var oMaNganh = function (D) {
     var nh = [].slice.call(D.querySelectorAll('td,div,span,label,b,p')).filter(function (e) {
       return e.children.length <= 2 && /^mã số ngành nghề kinh doanh theo hệ thống/.test(chuan(e.innerText));
@@ -132,30 +138,33 @@
        Chỉ thao tác trên đúng mã ngành trong dữ liệu; KHÔNG bấm Lưu. -> {xong:[...], loi:[...]} */
     var xong = [], loi = [];
     for (var i = 0; i < (ng.bo || []).length; i++) {
-      var x = ng.bo[i], r = dongNganh(w.document, x.ma);
-      if (!r) { xong.push('bỏ ' + x.ma + ' (không có trên cổng)'); continue; }
+      var x = ng.bo[i], r = dongHieuLuc(w.document, x.ma);
+      if (!r) { xong.push(cacDong(w.document, x.ma).length ? 'đã xóa ' + x.ma : 'bỏ ' + x.ma + ' (không có trên cổng)'); continue; }
+      /* mã vừa bỏ vừa bổ sung lại: dòng cũ đã gạch rồi thì dòng đang có là dòng MỚI, không xóa nữa (khi bấm "Điền lại khối này") */
+      if ((ng.them || []).some(function (y) { return sach(y.ma) === sach(x.ma); }) && cacDong(w.document, x.ma).some(biGach)) { xong.push('đã xóa dòng cũ ' + x.ma); continue; }
       var nx = [].slice.call(r.querySelectorAll('a,input[type=button],button')).filter(function (e) { return chuan(e.tagName === 'INPUT' ? e.value : e.innerText) === 'xóa'; })[0];
       if (!nx) { loi.push('không thấy nút Xóa của ngành ' + x.ma); continue; }
       trangThai('Ngành nghề: xóa ngành ' + x.ma + '…');
       await bamCho(w, nx);
-      if (dongNganh(w.document, x.ma)) loi.push('chưa xóa được ngành ' + x.ma); else xong.push('đã xóa ' + x.ma);
+      if (dongHieuLuc(w.document, x.ma)) loi.push('chưa xóa được ngành ' + x.ma); else xong.push('đã xóa ' + x.ma);
     }
     for (var j = 0; j < (ng.them || []).length; j++) {
       var t = ng.them[j];
-      if (dongNganh(w.document, t.ma)) { xong.push(t.ma + ' đã có'); continue; }
+      if (dongHieuLuc(w.document, t.ma)) { xong.push(t.ma + ' đã có'); continue; }
       var o = oMaNganh(w.document), nut = timBam(w.document, 'Thêm ngành nghề bằng mã số');
       if (!o || !nut) { loi.push('không thấy ô "Mã số ngành nghề" / nút "Thêm ngành nghề bằng mã số" (ngành ' + t.ma + ')'); break; }
       trangThai('Ngành nghề: thêm ngành ' + t.ma + ' (' + (j + 1) + '/' + ng.them.length + ')…');
       o.focus(); o.value = t.ma;
       o.dispatchEvent(new Event('input', { bubbles: true })); o.dispatchEvent(new Event('change', { bubbles: true }));
       await bamCho(w, nut);
-      for (var k = 0; k < 10 && !dongNganh(w.document, t.ma); k++) await nghi(400);
-      if (dongNganh(w.document, t.ma)) xong.push('đã thêm ' + t.ma); else loi.push('cổng chưa nhận mã ' + t.ma + ' (kiểm tra mã có trong danh mục ngành cấp 4 không)');
+      for (var k = 0; k < 10 && !dongHieuLuc(w.document, t.ma); k++) await nghi(400);
+      if (dongHieuLuc(w.document, t.ma)) xong.push('đã thêm ' + t.ma);
+      else loi.push('cổng chưa nhận mã ' + t.ma + (cacDong(w.document, t.ma).length ? ' (dòng cũ cùng mã đang bị gạch — nếu cổng không cho thêm lại, bạn bấm "Khôi phục" ở dòng đó)' : ' (kiểm tra mã có trong danh mục ngành cấp 4 không)'));
     }
     /* ngành chính TRƯỚC: 'Cập nhật chính' gửi lại trang -> chi tiết điền trước đó sẽ mất */
     var chinh = (ng.them || []).concat(ng.sua || []).filter(function (x) { return x.chinh; })[0];
     if (chinh) {
-      var rc = dongNganh(w.document, chinh.ma), rd = rc && rc.querySelector('input[type=radio]');
+      var rc = dongHieuLuc(w.document, chinh.ma), rd = rc && rc.querySelector('input[type=radio]');
       if (!rd) loi.push('không chọn được ngành chính ' + chinh.ma);
       else if (!rd.checked) {
         rd.click();
@@ -166,7 +175,7 @@
     }
     var ct = (ng.them || []).concat(ng.sua || []).filter(function (x) { return sach(x.chi_tiet); });
     for (var c = 0; c < ct.length; c++) {
-      var rr = dongNganh(w.document, ct[c].ma), ta = rr && rr.querySelector('textarea');
+      var rr = dongHieuLuc(w.document, ct[c].ma), ta = rr && rr.querySelector('textarea');
       if (!ta) { if (rr) loi.push('không thấy ô chi tiết của ngành ' + ct[c].ma); continue; }
       ta.value = ct[c].chi_tiet; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new Event('change', { bubbles: true }));
       ta.style.background = '#fff3a0'; ta.style.outline = '2px solid #e6a700';
