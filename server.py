@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.676"
+APP_BUILD = "2026-12-28.677"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51171,9 +51171,11 @@ def san_mo_trinh_duyet(cid: int, body: dict = Body(...), request: Request = None
         dung_ho_so_tk = bool(tk.get("ho_so"))      # tài khoản có HỒ SƠ CHROME RIÊNG (đã đăng nhập sẵn): mở đúng hồ sơ đó, KHÔNG đăng xuất/đăng nhập lại (tránh captcha)
         if dung_ho_so_tk:
             body = dict(body, ho_so=tk["ho_so"])
-        if tk.get("user") and tk.get("pass") and (not dung_ho_so_tk or san == "lazada"):      # Lazada đăng nhập không bị captcha: luôn gửi tài khoản để tiện ích TỰ ĐĂNG NHẬP LẠI khi trang về màn đăng nhập (kể cả khi dùng hồ sơ Chrome riêng)    # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
+        if tk.get("user") and tk.get("pass"):      # công ty có lưu tài khoản sàn: tiện ích tự đăng xuất tài khoản đang mở rồi đăng nhập tài khoản này
             ma = _san_tk_ma_mot_lan(cid, san, tk.get("user"))
             url += f"&kt={ma}"
+            if dung_ho_so_tk:
+                url += "&gd=1"      # hồ sơ Chrome riêng: KHÔNG đăng xuất, chỉ tự đăng nhập bằng mật khẩu đã lưu khi sàn đòi đăng nhập
         url += f"&p={int((request.url.port if request is not None else 0) or 8686)}"      # cổng phần mềm: tiện ích hỏi file đã tải về / chép ra Desktop
     exe, ud = _san_chrome()
     ho_so = str(body.get("ho_so") or "").strip()
@@ -51592,7 +51594,7 @@ def san_tk_xem(cid: int, san: str):
     ds = [t for t in ds if t.get("pass") or t.get("ho_so")]
     t = ds[0] if ds else {}
     return {"co": bool(ds), "user": t.get("user", ""), "ten_shop": t.get("ten_shop", ""),
-            "ds": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", ""), "ho_so": x.get("ho_so", "")} for x in ds]}
+            "ds": [{"user": x.get("user", ""), "ten_shop": x.get("ten_shop", ""), "ho_so": x.get("ho_so", ""), "co_mat_khau": bool(x.get("pass"))} for x in ds]}
 
 
 @app.get("/api/san-tmdt/{cid}/tai-khoan/mat-khau")

@@ -78,4 +78,7 @@ a = server.san_mo_trinh_duyet(cid2, {"san": "tiktok", "tk_user": "shop_tt1", "ho
 assert "--profile-directory=Profile 2" in lenh[-1] and "&kt=" not in a["url"] and "--profile-directory=Default" not in lenh[-1], (lenh[-1], a["url"])
 b = server.san_mo_trinh_duyet(cid2, {"san": "tiktok", "tk_user": "shop_tt2", "ho_so": "Default", "tu_ngay": "2026-12-01", "den_ngay": "2026-12-10"})
 assert "--profile-directory=Default" in lenh[-1] and "&kt=" in b["url"], (lenh[-1], b["url"])
-print("PASS 5: tài khoản có hồ sơ Chrome riêng mở đúng hồ sơ, không dùng mã đăng nhập; tài khoản mật khẩu giữ cách cũ.")
+server.san_tk_luu(cid2, {"san": "shopee", "user": "0900000000", "pass": "mk3", "ho_so": "Profile 3"})
+c = server.san_mo_trinh_duyet(cid2, {"san": "shopee", "tk_user": "0900000000", "tu_ngay": "2026-12-01", "den_ngay": "2026-12-10"})
+assert "&kt=" in c["url"] and "&gd=1" in c["url"] and "--profile-directory=Profile 3" in lenh[-1] and "&gd=1" not in b["url"], c["url"]
+print("PASS 5: tài khoản có hồ sơ Chrome riêng mở đúng hồ sơ; có mật khẩu thì kèm mã đăng nhập (giữ phiên, không đăng xuất), không mật khẩu thì không kèm mã.")

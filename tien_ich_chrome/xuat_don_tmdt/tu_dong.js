@@ -5,6 +5,9 @@
 try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||!/^blob:/.test(m.url||''))return;
   fetch(m.url).then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>tl({b64:fr.result});fr.onerror=()=>tl({loi:'không đọc được blob'});fr.readAsDataURL(b)}).catch(e=>tl({loi:String(e&&e.message||e)}));return true})}catch(e){}
 (async()=>{let c='';try{c=sessionStorage.getItem('ketoanXuat')||'';sessionStorage.removeItem('ketoanXuat')}catch(e){}
+ const laTrangDn=/^accounts\./.test(location.host)||/login/i.test(location.pathname);
+ if(!c&&!/meinvoice\.vn$/.test(location.host)){      // bị đưa sang trang đăng nhập ở địa chỉ khác: lấy lại lệnh phần nền đang giữ (lệnh đã chạy rồi thì chỉ dùng lại khi ở trang đăng nhập)
+   c=await new Promise(r=>{const h=setTimeout(()=>r(''),3000);try{chrome.runtime.sendMessage({loai:'lay-lenh'},x=>{void chrome.runtime.lastError;clearTimeout(h);r(x&&x.c&&(!x.chay||laTrangDn)?x.c:'')})}catch(e){clearTimeout(h);r('')}})}
  const misa=/meinvoice\.vn$/.test(location.host),host=location.host;
  const sl=ms=>new Promise(r=>setTimeout(r,ms));
  const vet=t=>{try{const a=JSON.parse(sessionStorage.getItem('ketoanVet')||'[]');a.push(new Date().toLocaleTimeString()+' '+location.pathname+' | '+t);sessionStorage.setItem('ketoanVet',JSON.stringify(a.slice(-40)))}catch(e){}};      // vết các bước tiện ích đã làm (để biết vì sao bị đưa về trang đăng nhập)
@@ -18,7 +21,9 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
  const hien=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
  const oMk=()=>[...document.querySelectorAll('input[type=password]')].find(hien);
  const gui=m=>new Promise(r=>{const h=setTimeout(()=>r({loi_nen:1}),8000);try{chrome.runtime.sendMessage(m,x=>{void chrome.runtime.lastError;clearTimeout(h);r(x||{})})}catch(e){clearTimeout(h);r({loi_nen:1})}});      // phần nền không trả lời trong 8 giây -> không treo
- const layCho=async()=>(await gui({loai:'lay-cho'})).cho||null,luuCho=o=>gui({loai:'luu-cho',cho:o}),xoaCho=()=>gui({loai:'xoa-cho'});      // việc đang chờ lưu ở phần nền theo SÀN (dùng được cả ở thẻ mới)
+ let maKt='';      // mã tài khoản của lệnh đang chạy: nhận ra lệnh CŨ còn sót trên trang đơn hàng sau khi đã đăng nhập xong
+ const layCho=async()=>(await gui({loai:'lay-cho'})).cho||null,luuCho=async o=>{await gui({loai:'bo-lenh'});return gui({loai:'luu-cho',cho:Object.assign({kt:maKt},o)})},      // lệnh đã chuyển thành 'việc đang chờ' thì thôi giữ
+  xoaCho=()=>gui({loai:'xoa-cho'});      // việc đang chờ lưu ở phần nền theo SÀN (dùng được cả ở thẻ mới)
  const DANG_NHAP={'sellercenter.lazada.vn':'https://sellercenter.lazada.vn/apps/seller/login?login=1&redirect_url=https%3A%2F%2Fsellercenter.lazada.vn%2Fapps%2Forder%2Flist','seller-vn.tiktok.com':'https://seller-vn.tiktok.com/account/login'};
  const dangXuat=async(c,lan,user)=>{      // xoá cookie sàn + dữ liệu đăng nhập lưu trên trang, rồi mở trang đăng nhập
    __ketoanBao('Chrome đang mở tài khoản khác — đang đăng xuất để đăng nhập '+user+'…','#1565c0');
@@ -31,12 +36,13 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
  nut.style.cssText='position:fixed;left:12px;bottom:56px;z-index:2147483647;padding:6px 12px;border:0;border-radius:8px;background:'+(misa?'#1976d2':'#ee4d2d')+';color:#fff;font:13px Arial,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.3)';
  nut.onclick=()=>misa?__ketoanMisa(false):__ketoanXuat(false,'');(document.body||document.documentElement).appendChild(nut);
  let rTk=null;
+ const giuDn=/[&]gd=1/.test(c);c=c.replace(/&gd=1/,'');      // tài khoản dùng Chrome riêng: chỉ đăng nhập khi sàn đòi, KHÔNG bao giờ đăng xuất
  if(!misa){
   // lệnh từ phần mềm có mã tài khoản: đổi mã lấy tài khoản NGAY (mã chỉ dùng 1 lần); nếu trang đang là trang ĐĂNG NHẬP (chưa đăng nhập sẵn) thì điền luôn
-  const kt0=/[&]kt=([\w-]+)/.exec(c),po0=/[&]p=(\d+)/.exec(c);
+  const kt0=/[&]kt=([\w-]+)/.exec(c),po0=/[&]p=(\d+)/.exec(c);maKt=kt0?kt0[1]:'';
   if(po0){c=c.replace(/&p=\d+/,'');gui({loai:'luu-cong',p:po0[1]})}      // cổng phần mềm kế toán: để hỏi file đã tải về / chép ra Desktop
   if(kt0){c=c.replace(/&kt=[\w-]+/,'');rTk=await gui({loai:'lay-tk',kt:kt0[1],p:po0&&po0[1]});
-    if(rTk.user){for(let i=0;i<(host==='sellercenter.lazada.vn'&&/login|register/i.test(location.pathname)?40:10)&&!oMk();i++)await sl(250);
+    if(rTk.user){for(let i=0;i<(laTrangDn?40:10)&&!oMk();i++)await sl(250);
       if(oMk())await luuCho({c,han:Date.now()+900000,user:rTk.user,vedn:0})}}
   // (a) trang đăng nhập: nền đang giữ tài khoản công ty cho thẻ này -> tự điền và bấm Đăng nhập
   let choO=await layCho(),cho=!!choO;
@@ -75,18 +81,21 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
       else __ketoanBao('không tìm thấy ô tên đăng nhập — hãy tự đăng nhập tài khoản '+t.user+', xong tiện ích tự xuất đơn','#b00020')}
     else if(cho)__ketoanBao('hãy đăng nhập tài khoản sàn của công ty — xong tiện ích tự quay lại xuất đơn','#b00020');
     return}
+  if(laTrangDn&&/ketoan-xuat/.test(c)){      // trang đăng nhập chưa hiện ô mật khẩu (đang tải / đăng nhập bằng QR): giữ việc lại, KHÔNG xoá cookie
+    await luuCho({c,han:Date.now()+900000,user:(rTk&&rTk.user)||'',vedn:0});
+    __ketoanBao('hãy đăng nhập tài khoản sàn của công ty — xong tiện ích tự quay lại xuất đơn','#b00020');return}
   // (b) vừa đăng nhập xong: còn việc chờ -> về trang Quản lý đơn hàng rồi chạy
-  if(!c){const p=await layCho();
-    if(p&&p.han>Date.now()&&ORDER[host]){
+  {const p=await layCho();
+    if(p&&(!c||(maKt&&p.kt===maKt))&&p.han>Date.now()&&ORDER[host]){
       if(p.dx&&(await gui({loai:'co-tk'})).chua_dung){      // vừa đăng xuất nhưng trang KHÔNG hiện ô đăng nhập (tài khoản chưa dùng) -> đăng xuất chưa ăn
         if(p.dx<2){await dangXuat(p.c,p.dx+1,p.user||'');return}
         await xoaCho();gui({loai:'xoa-tk'});
         __ketoanBao('Không tự đăng xuất được tài khoản đang mở trên '+host+' — hãy tự Đăng xuất (góc phải trên), đăng nhập tài khoản '+(p.user||'của công ty')+', rồi bấm Mở trang lại trong phần mềm.','#b00020');return}
-      if(location.href.startsWith(ORDER[host].split('?')[0])){await xoaCho();c=p.c;gui({loai:'xoa-tk'})}
+      if(location.href.startsWith(ORDER[host].split('?')[0])){await xoaCho();c=p.c;rTk=null;gui({loai:'xoa-tk'})}
       else{__ketoanBao('đã đăng nhập — đang chuyển tới Quản lý đơn hàng…');location.href=ORDER[host];return}}
     }
   // (c) lệnh từ phần mềm có mã tài khoản: đúng shop thì chạy luôn, sai thì đăng xuất để đăng nhập tài khoản công ty
-  if(rTk){const r=rTk;
+  if(rTk&&!giuDn){const r=rTk;
     if(r.loi)__ketoanBao(r.loi,'#b00020');
     else if(r.loi_nen)__ketoanBao('Phần nền của tiện ích không trả lời — vào chrome://extensions bấm 🔄 tải lại tiện ích rồi bấm Mở trang lại.','#b00020');
     else if(r.user){const can=(r.ten_shop||r.user).toLowerCase();
@@ -99,5 +108,5 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
       gui({loai:'xoa-tk'})}}
  }
  if(misa&&c.indexOf('ketoan-lay-so-hd')>=0){__ketoanMisa(true)}
- else if(!misa&&c.indexOf('ketoan-xuat')>=0){if(typeof __ketoanXuat==='function')__ketoanXuat(true,c)}
+ else if(!misa&&c.indexOf('ketoan-xuat')>=0){gui({loai:'da-chay'});if(typeof __ketoanXuat==='function')__ketoanXuat(true,c)}
  else{__ketoanBao('tiện ích đã hoạt động (không có lệnh từ phần mềm — bấm nút ▶ để chạy tay)','#555')}})();
