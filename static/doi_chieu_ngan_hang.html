@@ -5989,11 +5989,14 @@ function ConfirmScreen({
   const internalModalOtherAccounts = (co.accounts||[]).filter(a => a.id !== activeTabAccId);
 
   const laAiClaude = r => !!(r.ai && r.ai.nguon === "claude");   // giao dịch do Claude/AI xử lý (nhập từ file kết quả) — KHÔNG tính vào "Tự động"
-  const autoOk = rows.filter(r => r.confirmed === "yes" && !r.manualConfirm && !laAiClaude(r)).length;   // chỉ giao dịch PHẦN MỀM tự hạch toán
-  const manualOk = rows.filter(r => r.confirmed === "yes" && r.manualConfirm).length;
-  const pending = rows.filter(r => !r.confirmed).length;
-  const aiOk = rows.filter(r => r.ai && r.ai.nguon === "claude" && r.confirmed === "yes").length; // số giao dịch AI đã tự xử lý
-  const rejected = rows.filter(r => r.confirmed === "no").length;
+  // Mọi SỐ ĐẾM giao dịch trên màn hình tính trong khoảng ngày đang chọn (không chọn = toàn bộ sao kê).
+  const rowsKy = (dateFrom || dateTo) ? rows.filter(r => ngayTrongKhoang(r.tx.date, dateFrom, dateTo)) : rows;
+  const demKy = fn => rowsKy.filter(fn).length;
+  const autoOk = rowsKy.filter(r => r.confirmed === "yes" && !r.manualConfirm && !laAiClaude(r)).length;   // chỉ giao dịch PHẦN MỀM tự hạch toán
+  const manualOk = rowsKy.filter(r => r.confirmed === "yes" && r.manualConfirm).length;
+  const pending = rowsKy.filter(r => !r.confirmed).length;
+  const aiOk = rowsKy.filter(r => r.ai && r.ai.nguon === "claude" && r.confirmed === "yes").length; // số giao dịch AI đã tự xử lý
+  const rejected = rowsKy.filter(r => r.confirmed === "no").length;
   const getBest = r => r.t1_dict || r.t2_nameAmt || (r.invMatches && r.invMatches[0] ? {
     ...r.invMatches[0]
   } : null);
@@ -8035,7 +8038,7 @@ function ConfirmScreen({
       fontSize: 12,
       color: "var(--text2)"
     }
-  }, rows.length, " GD \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }, rowsKy.length, " GD \xB7 ", /*#__PURE__*/React.createElement("span", {
     style: {
       color: "var(--green)"
     }
@@ -8256,7 +8259,7 @@ function ConfirmScreen({
     className: "btn btn-green",
     onClick: handleSaveAndLearn
   }, "\u2713 L\u01B0u & h\u1ECDc"))), aiPanel && /*#__PURE__*/React.createElement(AiXuLyPanel, {
-    rows, onClose: () => setAiPanel(false), onShow: () => { setFilter("ai"); setAiPanel(false); },
+    rows: rowsKy, onClose: () => setAiPanel(false), onShow: () => { setFilter("ai"); setAiPanel(false); },
     onPick: id => openPicker(id),
     onHach: (id, v) => { if (v && !/^\d{3,5}(-[A-Za-z0-9]+)?$/.test(v)) { showToast("Hạch toán phải là số tài khoản (vd 331, 6427, 3411-515446899)", "err"); return; } setRowsH(prev => prev.map(r => r.id === id ? { ...r, confirmedHach: v, ai: { ...r.ai, hach: v } } : r)); showToast("✓ Đã ghi nhận hạch toán " + v); }
 }), addCanhBao && /*#__PURE__*/React.createElement(AddCanhBaoModal, {
@@ -8432,7 +8435,7 @@ function ConfirmScreen({
       gap: 6,
       flexWrap: "wrap"
     }
-  }, [["all", "Tất cả " + rows.length], ["pending", "Chờ " + pending], ["auto", "Tự động " + autoOk], ["ai", "🤖 AI xử lý " + aiOk], ["manual", "Thủ công " + manualOk], ["no", "Sai " + rejected], ...(mismatchCount > 0 ? [["mismatch", "⚠ Số liệu " + mismatchCount]] : []), ...(nameMatchCount > 0 ? [["namematch", "🏷 Gợi ý tên khớp " + nameMatchCount]] : []), ...(amtMatchCount > 0 ? [["amtmatch", "💰 Số tiền khớp " + amtMatchCount]] : []), ...(internalSuggestCount > 0 ? [["internalsug", "⇔ Chuyển tiền nội bộ " + internalSuggestCount]] : []), ...(misaMstSet !== null && mstErrorCount > 0 ? [["msterror", "🚫 Thiếu/lỗi MST " + mstErrorCount]] : [])].map(([v, lb]) => /*#__PURE__*/React.createElement("button", {
+  }, [["all", "Tất cả " + rowsKy.length], ["pending", "Chờ " + pending], ["auto", "Tự động " + autoOk], ["ai", "🤖 AI xử lý " + aiOk], ["manual", "Thủ công " + manualOk], ["no", "Sai " + rejected], ...(mismatchCount > 0 ? [["mismatch", "⚠ Số liệu " + demKy(isMismatchRow)]] : []), ...(nameMatchCount > 0 ? [["namematch", "🏷 Gợi ý tên khớp " + demKy(isNameMatchRow)]] : []), ...(amtMatchCount > 0 ? [["amtmatch", "💰 Số tiền khớp " + demKy(isAmtMatchRow)]] : []), ...(internalSuggestCount > 0 ? [["internalsug", "⇔ Chuyển tiền nội bộ " + demKy(isInternalSuggestRow)]] : []), ...(misaMstSet !== null && mstErrorCount > 0 ? [["msterror", "🚫 Thiếu/lỗi MST " + demKy(isMstErrorRow)]] : [])].map(([v, lb]) => /*#__PURE__*/React.createElement("button", {
     key: v,
     className: `tab${filter === v ? " active" : ""}`,
     onClick: () => { setFilter(v); setLocTuModal(null); setFocusIdx(0); clearBulkSelection(); },
@@ -8497,7 +8500,7 @@ function ConfirmScreen({
       color: "var(--text3)",
       alignSelf: "center"
     }
-  }, filtered.length, "/", rows.length), locTuModal && /*#__PURE__*/React.createElement("button", {
+  }, filtered.length, "/", rowsKy.length), locTuModal && /*#__PURE__*/React.createElement("button", {
     onClick: () => setLocTuModal(null),
     style: {
       fontSize: 11, padding: "3px 10px", borderRadius: 12, border: "1px solid #7c3aed",
