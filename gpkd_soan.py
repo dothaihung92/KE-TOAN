@@ -2440,6 +2440,9 @@ def tao_ho_so(du, chu_ky=None, xuat_pdf=False):
     if "chuyen_doi" in loai:
         import gpkd_chuyen_doi
         return gpkd_chuyen_doi.tao_ho_so_chuyen_doi(du, chu_ky, xuat_pdf)
+    if "tam_ngung" in loai and not (loai & {"giai_the", "giai_the2"}):
+        import gpkd_tam_ngung
+        return gpkd_tam_ngung.tao_ho_so_tam_ngung(du, chu_ky, xuat_pdf)
     if "giai_the2" in loai:
         import gpkd_giai_the
         return gpkd_giai_the.tao_ho_so_giai_the_b2(du, chu_ky, xuat_pdf)

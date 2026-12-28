@@ -4775,6 +4775,7 @@ SS_TRUONG.thue=[['gd_ho_ten','Giám đốc/Tổng giám đốc — họ tên (đ
   ['ngay_bat_dau','Ngày bắt đầu hoạt động (dd/mm/yyyy)'],['hach_toan','Hình thức hạch toán (Độc lập / Phụ thuộc)'],['nam_tu','Năm tài chính — từ ngày (dd/mm, vd 01/01)'],['nam_den','Năm tài chính — đến ngày (dd/mm, vd 31/12)'],['lao_dong','Tổng số lao động'],['pp_gtgt','Phương pháp tính thuế GTGT (Khấu trừ / Trực tiếp trên GTGT / Trực tiếp trên doanh số / Không phải nộp thuế GTGT)']];
 SS_TRUONG.giai_the=[['so_qd','Số quyết định (vd 01/QĐ)'],['ngay_qd','Ngày quyết định giải thể (dd/mm/yyyy)'],['ly_do','Lý do giải thể'],['hop_dong','Điều 3 — thanh lý các hợp đồng đã ký kết'],['no','Điều 4 — thanh toán các khoản nợ'],['lao_dong','Điều 5 — số lao động đang sử dụng'],['tai_san','Điều 6 — thanh lý tài sản'],['dia_chi','Địa chỉ trụ sở (để trống = lấy ở mục 1b)'],['nguoi','Người liên đới chịu trách nhiệm / ký (để trống = Chủ sở hữu/Chủ tịch ở mục 1b)'],['gio_hop','Công ty 2 TV — Biên bản họp: giờ họp (vd 21 giờ 14 phút)'],['thu_ky','Công ty 2 TV — Biên bản họp: Thư ký (để trống = người được ủy quyền làm hồ sơ)']];
 SS_TRUONG.giai_the2=[['so_tb','Số Thông báo (vd 01)'],['ngay_tb','Ngày lập Thông báo (dd/mm/yyyy)'],['noi_lap','Địa danh (vd TP.HCM)'],['ly_do','Lý do giải thể (khối “Chấm dứt hoạt động” trên cổng)'],['nguoi','Người đại diện theo pháp luật ký (để trống = lấy ở mục 1b)'],['co_quan','Kính gửi (để trống = Phòng Đăng ký kinh doanh tỉnh, thành phố Hồ Chí Minh)']];
+SS_TRUONG.tam_ngung=[['ngay_qd','(*) Ngày quyết định (dd/mm/yyyy)'],['ngay_tb','(*) Ngày thông báo (dd/mm/yyyy)'],['ngay_nop','(*) Ngày đến nộp (dd/mm/yyyy)'],['tu_ngay','(*) Tạm ngừng từ ngày (dd/mm/yyyy)'],['den_ngay','(*) Tạm ngừng đến ngày (dd/mm/yyyy)'],['ly_do','Lý do tạm ngừng'],['dien_thoai','Số điện thoại người đại diện'],['email','Thư điện tử người đại diện'],['da_tn_tu','Nếu đang tạm ngừng liên tiếp: bắt đầu từ ngày (lần đầu thì để trống)']];
 SS_TRUONG.bo_sung=[['noi_dung','Nội dung bổ sung, cập nhật (mỗi ý cách nhau bằng dấu ; hoặc xuống dòng)']];
 SS_TRUONG.cham_dut=[['loai_cty','Ai ra Quyết định'],['dia_chi','Địa chỉ chi nhánh/VPĐD (một dòng)'],['ngay_cap','Ngày cấp đăng ký hoạt động chi nhánh (dd/mm/yyyy)'],['noi_cap','Nơi cấp (để trống = Phòng Đăng ký kinh doanh)'],['ly_do','Lý do chấm dứt (để trống = "Không hoạt động nữa")'],['so_qd','Số quyết định (để trống = chừa chấm)'],['nguoi_qd','Chủ tịch HĐTV / Chủ sở hữu ký Quyết định (để trống = chỉ chừa chỗ ký)'],['dien_thoai','Điện thoại chi nhánh (nếu có)'],['email','Thư điện tử chi nhánh (nếu có)'],['cty_dia_chi','Địa chỉ trụ sở chính CÔNG TY (Giấy ủy quyền)'],['cty_ngay_cap','Ngày cấp GCN đăng ký doanh nghiệp (Giấy ủy quyền)']];
 SS_TRUONG.tiep_tuc=[['ngay','Ngày tiếp tục kinh doanh/hoạt động trở lại (dd/mm/yyyy)'],['ly_do','Lý do (để trống = "Hoạt động kinh doanh trở lại")']];      // Mẫu số 27
@@ -4784,6 +4785,7 @@ const SS_LOAI=[['chuyen_doi','CHUYỂN ĐỔI LOẠI HÌNH doanh nghiệp (TNHH 
   ['cshhl','Thay đổi thông tin về chủ sở hữu hưởng lợi (kèm Mẫu 10)','cshhl'],
   ['dai_dien','Thay đổi người đại diện theo pháp luật (giám đốc)','dai_dien'],['thue','Thay đổi thông tin đăng ký thuế (giám đốc, kế toán trưởng, địa chỉ nhận thông báo thuế, năm tài chính, số lao động…)','thue'],['chu_so_huu','Thay đổi chủ sở hữu / thành viên công ty TNHH (đổi chủ, chuyển vốn, thêm thành viên mới)','chu_so_huu_moi'],
   ['cap_nhat','Chỉ CẬP NHẬT thông tin (địa chỉ theo đơn vị hành chính mới sau sáp nhập, thông tin người đại diện pháp luật & thành viên) — ghi ở mục B Mẫu 12, không cần Quyết định','cap_nhat'],
+  ['tam_ngung','TẠM NGỪNG kinh doanh — soạn Thông báo (Mẫu số 27), Quyết định của chủ sở hữu/HĐTV và kiểm tra các ngày theo quy định (chọn mục này thì chỉ soạn hồ sơ tạm ngừng)','tam_ngung'],
   ['giai_the','GIẢI THỂ doanh nghiệp — BƯỚC 1: soạn Quyết định giải thể + điền khối “Thông tin quyết định giải thể” trên cổng (chọn mục này thì chỉ soạn hồ sơ giải thể)','giai_the'],
   ['giai_the2','GIẢI THỂ doanh nghiệp — BƯỚC 2: soạn Thông báo về việc giải thể, Danh sách chủ nợ, Báo cáo thanh lý tài sản + điền khối “Chấm dứt hoạt động” trên cổng (chọn mục này thì chỉ soạn hồ sơ Bước 2)','giai_the2']];
 let ssNganh={them:[],bo:[],sua:[]}, ssHienTrang=null;
@@ -5115,6 +5117,7 @@ function ssTaoDuLieuDien(){
       nhom.push(g)}
   }
   const nhac=[];
+  if(loai.includes('tam_ngung'))nhac.push('Tạm ngừng kinh doanh: nút điền chưa hỗ trợ khối này — nhập các ngày trên trang nộp hồ sơ theo mục 2 của phần mềm.');
   if(loai.includes('giai_the')){      // GIẢI THỂ bước 1: khối "Thông tin quyết định giải thể" (Số quyết định, Ngày quyết định, Lý do giải thể)
     const g=du.giai_the||{},tr=[];
     const them=(ten,nhan,v)=>{v=String(v==null?'':v).trim();if(v)tr.push({ten,nhan,gia_tri:v,tien_to:false,khoi:'Thông tin quyết định giải thể'})};
@@ -5252,6 +5255,7 @@ function ssNhomCshhl(nhom,nhac){
 }
 async function ssCopyDuLieuDien(){
   const dl=ssTaoDuLieuDien(),g=document.getElementById('ssDienGhi');
+  if(!dl.nhom.length&&document.getElementById('ssL_tam_ngung')?.checked){toast('Tạm ngừng kinh doanh: phần mềm chưa hỗ trợ điền tự động khối này — nhập tay các ngày trên trang nộp hồ sơ','err');if(g)g.textContent='';return}
   if(!dl.nhom.length){toast('Chưa có dữ liệu để điền — tick nội dung thay đổi ở mục 2 (tên, địa chỉ, vốn, người đại diện, ngành nghề) và nhập thông tin trước','err');if(g)g.textContent='';return}
   const tt=dl.nhom.map(x=>x.ten+' ('+x.truong.length+' ô)').join(', ');
   try{dl.ma_nut=(await api('/api/dkkd/bookmarklet-dien')).ma_nut||''}catch(e){dl.ma_nut=''}
@@ -5284,7 +5288,7 @@ function ssThuThap(){
   {const v=id=>((document.getElementById(id)||{}).value||'').trim();du.cn_extra={kieu:v('scn_kieu'),ten:v('scn_ten'),ma_so:v('scn_ma_so'),noi_dung:v('scn_noi_dung')}}
   du.cap_nhat=ssCn;du.cshhl_kieu=document.getElementById('ss_cshhl_kieu')?.value||'';
   du.thanh_vien=ssTv;du.chu_tich_moi=ssTv.chu_tich||'';du.cshhl_ds=ssCs;du.chu_so_huu_moi=(ssTv.moi.find(x=>(x.ho_ten||'').trim())||{});
-  ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2','cham_dut'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
+  ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2','cham_dut','tam_ngung'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
   const ck=id=>!!document.getElementById(id)?.checked;
   du.thue.cung_dia_chi=ck('ss_thue_cung_dia_chi');du.tao_uy_quyen=ck('ss_tao_uy_quyen');du.gan_chu_ky=ck('ss_gan_ky');du.xuat_pdf=ck('ss_xuat_pdf');
   du.dn.ngay_tay=document.getElementById('ss_dn_ngay_lap')?.dataset.tay==='1';du.dn.so_tay=document.getElementById('ss_dn_so_vb')?.dataset.tay==='1';
@@ -5306,7 +5310,7 @@ function ssDongBoDiaChiThue(){
 function ssLuuTam(){try{ssDongBoDiaChiThue()}catch(e){}try{ssCdLoai()}catch(e){}try{localStorage.setItem(ssKey(),JSON.stringify({du:ssThuThap()}))}catch(e){}}
 function ssCacO(nhom){
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end">${SS_TRUONG[nhom].map(([k,nhan])=>
-    `<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(nhan)}<input id="ss_${nhom}_${k}" onchange="${nhom==='uy_quyen'&&k==='so_giay_to'?'ssUqKyKiem()':''}" oninput="ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`).join('')}</div>`;
+    `<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(nhan)}<input id="ss_${nhom}_${k}" onchange="${nhom==='uy_quyen'&&k==='so_giay_to'?'ssUqKyKiem()':''}" oninput="ssLuuTam()${nhom==='tam_ngung'?';ssTamNgungKiem()':''}" ${k==='tu_ngay'&&nhom==='tam_ngung'?'onblur="ssTamNgungDenNgay();ssTamNgungKiem()" ':''}style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`).join('')}</div>`;
 }
 function ssBangNganh(k,tieuDe,coChinh){
   const ds=ssNganh[k];
@@ -5428,10 +5432,39 @@ function ssGiaiThe2MacDinh(){      // lần đầu tick Giải thể bước 2: 
   const ngay=((document.getElementById('ss_dn_ngay_lap')||{}).value||'').trim(),dd=((document.getElementById('ss_dn_dia_danh')||{}).value||'').trim();
   dat('so_tb','01');dat('ngay_tb',ngay);dat('noi_lap',dd||'TP.HCM');dat('ly_do','Không hoạt động nữa');
 }
+function ssTamNgungMacDinh(){      // lần đầu tick "Tạm ngừng": 3 ngày lập/nộp = hôm nay, lý do, điện thoại/thư điện tử lấy từ hồ sơ (sửa được)
+  const dat=(k,v)=>{const e=document.getElementById('ss_tam_ngung_'+k);if(e&&!e.value.trim()&&v)e.value=v};
+  const h=(ssHienTrang||{}).dia_chi||{};
+  ['ngay_qd','ngay_tb','ngay_nop'].forEach(k=>dat(k,ssHomNay()));
+  dat('ly_do','Hoạt động không tốt');dat('dien_thoai',h.dien_thoai);dat('email',h.email);
+}
+function ssTamNgungDenNgay(){      // nhập "từ ngày" xong mà chưa có "đến ngày": gợi ý trọn 12 tháng (01/01/2027 -> 31/12/2027)
+  const tu=document.getElementById('ss_tam_ngung_tu_ngay'),den=document.getElementById('ss_tam_ngung_den_ngay');if(!tu||!den||(den.value.trim()&&den.value!==den.dataset.goiY))return;      // đến ngày tự nhập thì giữ nguyên; bản gợi ý thì đổi theo từ ngày
+  const m=tu.value.trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(!m)return;
+  const ng=+m[1],th=+m[2],nam=+m[3]+1,d=new Date(nam,th-1,Math.min(ng,new Date(nam,th,0).getDate()));d.setDate(d.getDate()-1);
+  const p=x=>String(x).padStart(2,'0');den.value=den.dataset.goiY=`${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()}`;ssLuuTam();
+}
+let ssTamNgungHen=null,ssTamNgungLuot=0;
+function ssTamNgungKiem(){      // kiểm tra quy định ngay khi nhập (máy chủ dùng cùng quy tắc lúc soạn hồ sơ)
+  clearTimeout(ssTamNgungHen);
+  ssTamNgungHen=setTimeout(async()=>{
+    const o=document.getElementById('ssTamNgungKq');if(!o)return;
+    const tn={};SS_TRUONG.tam_ngung.forEach(([k])=>tn[k]=(document.getElementById('ss_tam_ngung_'+k)?.value||'').trim());
+    const luot=++ssTamNgungLuot;
+    try{
+      const d=await api('/api/gpkd-soan/tam-ngung/kiem-tra',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tam_ngung:tn})});
+      if(luot!==ssTamNgungLuot)return;
+      o.innerHTML=(d.loi.length?`<div style="background:#fdecec;color:#a52020;border-radius:8px;padding:8px 10px">❌ ${d.loi.map(ssEsc).join('<br>❌ ')}</div>`
+          :'<div style="background:#e9f6ee;border-radius:8px;padding:8px 10px">✅ Các ngày đúng quy định.</div>')+
+        (d.canh_bao.length?`<div style="background:#fff3e0;border-radius:8px;padding:8px 10px;margin-top:4px">⚠️ ${d.canh_bao.map(ssEsc).join('<br>⚠️ ')}</div>`:'');
+    }catch(e){if(luot===ssTamNgungLuot)o.textContent='Chưa kiểm tra được: '+e.message}
+  },300);
+}
 function ssHienCacMuc(){
   try{ssVeChonKhoiDien()}catch(e){}
   if(document.getElementById('ssL_giai_the2')?.checked)ssGiaiThe2MacDinh();
   if(document.getElementById('ssL_giai_the')?.checked)ssGiaiTheMacDinh();
+  if(document.getElementById('ssL_tam_ngung')?.checked){ssTamNgungMacDinh();ssTamNgungKiem()}
   SS_LOAI.forEach(l=>{const m=document.getElementById('ssM_'+l[0]);if(m)m.style.display=document.getElementById('ssL_'+l[0]).checked?'block':'none'});
   try{ssCdLoai()}catch(e){}
   if(document.getElementById('ssL_chuyen_doi')?.checked){const m=document.getElementById('ssM_chu_so_huu');if(m)m.style.display='block';ssCdTuChonNganh()}      // chuyển đổi loại hình: mở bảng thành viên để nhập danh sách trước/sau
@@ -5472,6 +5505,7 @@ async function moSoanGpkd(){
           ${l[0]==='dai_dien'?`<div class="hint" id="ssHtDaiDien"></div>`:''}
           ${l[0]==='cshhl'?`<label style="font-size:12px;display:flex;gap:8px;align-items:center;margin:6px 0">Ghi trong Mẫu 12 là: <select id="ss_cshhl_kieu" onchange="ssLuuTam()" style="padding:5px;border:1px solid var(--line);border-radius:6px"><option value="">Tự chọn (không đổi chủ sở hữu → b) bổ sung/cập nhật; có đổi chủ sở hữu/thành viên → a) thay đổi)</option><option value="b">b) BỔ SUNG/CẬP NHẬT thông tin CSHHL (DN thành lập trước 01/7/2025 — theo Luật 76/2025/QH15)</option><option value="a">a) THAY ĐỔI thông tin CSHHL đã kê khai với cơ quan ĐKKD</option></select></label>`:''}
           ${l[0]==='cshhl'?`<div class="hint">Mẫu 12 giữ mục "Thông báo thay đổi thông tin về chủ sở hữu hưởng lợi" và kèm Mẫu 10 (Danh sách chủ sở hữu hưởng lợi) do phần mềm điền theo danh sách bên dưới. Không chọn mục này thì phần đó được xoá khỏi Mẫu 12.</div>`:''}
+          ${l[0]==='tam_ngung'?`<div class="hint" style="margin-top:6px"><b>Quy định:</b> 1) Ngày thông báo không quá 10 ngày so với ngày nộp hồ sơ. 2) “Tạm ngừng từ ngày” phải sau ngày nộp ít nhất 3 ngày làm việc. 3) Mỗi lần không quá 12 tháng (365 ngày). 4) Không được tạm ngừng liên tiếp quá hai năm. Nộp đúng ngày nộp đã nhập, khác ngày thì nhập lại.</div><div id="ssTamNgungKq" style="margin-top:6px;font-size:13px"></div>`:''}
           ${l[0]==='giai_the2'?`<div class="hint">Phần mềm soạn <b>Thông báo về việc giải thể doanh nghiệp</b>, <b>Danh sách chủ nợ và số nợ đã thanh toán</b>, <b>Báo cáo thanh lý tài sản</b> (mặc định “Không có”) theo mẫu của bạn. Bấm “Copy dữ liệu điền” rồi dùng bookmarklet trên trang <b>Chấm dứt hoạt động</b>: chọn “Doanh nghiệp nộp hồ sơ giải thể” và điền Lý do giải thể. Các file đính kèm (Thông báo, Khác) bạn ký và tải lên cổng; phần mềm không ký, không nộp, không bấm Lưu. Đây là <b>Bước 2</b> (sau khi đã công bố Quyết định giải thể ở Bước 1).</div>`:''}
           ${l[0]==='giai_the'?`<div class="hint">Phần mềm soạn <b>Quyết định giải thể</b> (chủ sở hữu) / Nghị quyết-Quyết định của HĐTV (công ty từ 2 thành viên) theo mẫu 9 Điều và danh mục hồ sơ. Bấm “Copy dữ liệu điền” rồi dùng nút bookmark trên cổng để điền khối <b>“Thông tin quyết định giải thể”</b> (Số quyết định, Ngày quyết định, Lý do giải thể). Phần mềm không ký, không nộp, không bấm Lưu. Giải thể gồm nhiều bước — đây là <b>Bước 1</b>.</div>`:''}
           ${l[0]==='von'?`<div class="hint" id="ssHtVon"></div>`:''}
@@ -5510,7 +5544,7 @@ async function moSoanGpkd(){
     {const d0=(du.dai_dien||[{}])[0]||{};if(!d0.dia_chi)d0.dia_chi=[d0.so_nha,d0.xa,d0.tinh].filter(Boolean).join(', ');Object.entries(d0).forEach(([k,v])=>dat('ss_dai_dien_'+k,v))}
     ssCn=Object.assign({dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]},du.cap_nhat||{});
     ssTv=Object.assign({ht:[],moi:[]},du.thanh_vien||{});if(du.chu_tich_moi)ssTv.chu_tich=du.chu_tich_moi;ssCs=Object.assign({ht:[],moi:[]},du.cshhl_ds||{});
-    ['hien_tai','uy_quyen','bo_sung','thue','giai_the','giai_the2'].forEach(n=>Object.entries(du[n]||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v)));
+    ['hien_tai','uy_quyen','bo_sung','thue','giai_the','giai_the2','tam_ngung'].forEach(n=>Object.entries(du[n]||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v)));
     const ck=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.checked=!!v};
     ck('ss_tao_uy_quyen',du.tao_uy_quyen);ck('ss_gan_ky',du.gan_chu_ky!==undefined?du.gan_chu_ky:true);ck('ss_xuat_pdf',du.xuat_pdf);
     const uq=document.getElementById('ssUq');if(uq)uq.style.display=du.tao_uy_quyen?'block':'none';

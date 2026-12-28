@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.684"
+APP_BUILD = "2026-12-28.685"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51093,6 +51093,21 @@ def gpkd_soan_mau():
     return {"loai": g.LOAI_THAY_DOI, "mau_chinh_thuc": {str(k): {"nguon": v[1]} for k, v in g.danh_sach_mau().items()}}
 
 
+def _gpkd_ngay_le():
+    """Ngày lễ (yyyy-mm-dd) quanh năm hiện tại — để đếm ngày làm việc khi báo trước tạm ngừng kinh doanh."""
+    nam = datetime.date.today().year
+    return [x["ngay"] for y in range(nam - 1, nam + 4) for x in _luong_le_mac_dinh(y)]
+
+
+@app.post("/api/gpkd-soan/tam-ngung/kiem-tra")
+def gpkd_tam_ngung_kiem_tra(body: dict = Body(...)):
+    """body: {tam_ngung: {...}} -> {loi: [...], canh_bao: [...]} — kiểm tra ngày ngay khi nhập (cùng quy tắc lúc soạn hồ sơ)."""
+    _gpkd_soan_mod()
+    import gpkd_tam_ngung
+    loi, canh_bao = gpkd_tam_ngung.kiem_tra({"tam_ngung": body.get("tam_ngung") or {}, "ngay_le": _gpkd_ngay_le()})
+    return {"loi": loi, "canh_bao": canh_bao}
+
+
 @app.post("/api/gpkd-soan/tao")
 def gpkd_soan_tao(body: dict = Body(...)):
     """body: {du_lieu: {...}} -> file zip gồm các biểu mẫu đã điền + danh mục hồ sơ (X-Canh-Bao: cảnh báo, mã hoá URL)."""
@@ -51101,6 +51116,8 @@ def gpkd_soan_tao(body: dict = Body(...)):
     du = body.get("du_lieu") or {}
     chu_ky = {}
     cid = body.get("cid")
+    if "tam_ngung" in (du.get("loai") or []):
+        du["ngay_le"] = _gpkd_ngay_le()
     if du.get("la_chi_nhanh") and cid and not str((du.get("hien_tai") or {}).get("dd_ho_ten") or "").strip():
         try:                    # hồ sơ chi nhánh: người ký mặc định là giám đốc/người đại diện của CÔNG TY MẸ (người ký của công ty trong phần mềm)
             conn = db()

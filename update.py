@@ -39,6 +39,7 @@ FILES = [
     "gpkd_dieu_le.py",
     "gpkd_chi_nhanh.py",
     "gpkd_giai_the.py",
+    "gpkd_tam_ngung.py",
     "sao_ke_nh.py",
     "goi_claude_cong_no.py",
     "goi_ai_xuat_kho.py",
