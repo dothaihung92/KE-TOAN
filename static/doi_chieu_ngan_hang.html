@@ -1485,9 +1485,22 @@ function mstThat(v) {
   const d = t.replace(/[\s.]/g, "");
   return /^\d{9,13}(-\d{3})?$/.test(d) ? d : "";
 }
-function claudeTaoGoi(rows, invDV, invDR, dict, tenCty, taiKhoan, khoanVay) {
+// Gói theo khoảng ngày đang chọn: chỉ giao dịch trong khoảng (mọi tài khoản); hoá đơn lấy rộng hơn — từ 12 tháng trước
+// (trả nợ cũ) đến 3 tháng sau khoảng đó (thu/trả trước), cộng hoá đơn đã gắn với các giao dịch được xuất.
+function claudeLocTheoKy(taiKhoan, invDV, invDR, tu, den) {
+  if (!tu && !den) return { tks: taiKhoan, invDV: invDV, invDR: invDR };
+  const doi = (iso, thang) => { if (!iso) return ""; const d = new Date(iso + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + thang); return d.toISOString().slice(0, 10); };
+  const tks = (taiKhoan || []).map(t => ({ ...t, rows: (t.rows || []).filter(r => r && r.tx && ngayTrongKhoang(r.tx.date, tu, den)) }));
+  const daDung = new Set();
+  tks.forEach(t => t.rows.forEach(r => String(r.confirmedInvId || "").split(",").forEach(k => { if (k) daDung.add(k); })));
+  const tuHd = doi(tu, -12), denHd = doi(den, 3);
+  const loc = ds => (ds || []).filter(i => daDung.has(claudeKhoaHoaDon(i)) || ngayTrongKhoang(i.ngay, tuHd, denHd));
+  return { tks: tks, invDV: loc(invDV), invDR: loc(invDR) };
+}
+// rowsDaGan: giao dịch của TOÀN BỘ sao kê, để hoá đơn đã gắn cho giao dịch ngoài khoảng ngày vẫn ghi là đã gắn.
+function claudeTaoGoi(rows, invDV, invDR, dict, tenCty, taiKhoan, khoanVay, rowsDaGan) {
   const daGan = {};
-  (rows || []).forEach(r => { if (r.confirmed === "yes" && r.confirmedInvId) String(r.confirmedInvId).split(",").forEach(k => { if (k) daGan[k] = r.id; }); });
+  (rowsDaGan || rows || []).forEach(r => { if (r.confirmed === "yes" && r.confirmedInvId) String(r.confirmedInvId).split(",").forEach(k => { if (k) daGan[k] = r.id; }); });
   const hd = ds => [["ID_HOA_DON", "SO_HD", "NGAY", "MST", "TEN_CTY", "TONG_TIEN", "DA_GAN_CHO_GIAO_DICH"]].concat((ds || []).map(i => [claudeKhoaHoaDon(i), i.so_hd || "", i.ngay || "", mstThat(i.mst), i.ten_cty || "", i.tong || 0, daGan[claudeKhoaHoaDon(i)] || ""]));
   const gd = [["ID_GIAO_DICH", "NGAY", "NOI_DUNG", "THU_TIEN_VAO", "CHI_TIEN_RA", "TRANG_THAI", "MST_DA_GAN", "TEN_DA_GAN", "HACH_TOAN_DA_GAN", "ID_HOA_DON_DA_GAN", "GOI_Y_CUA_PHAN_MEM", "TAI_KHOAN_NH", "LOAI_TIEN"]].concat((rows || []).filter(r => r.tx).map(r => [
     r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), mstThat(r.confirmedMST), r.confirmedName || "", phanTachVay(r) ? phanTachVay(r).map(p => p.hach + " = " + p.amt).join(" + ") : r.confirmedHach || "", r.confirmedInvId || "",
@@ -6232,18 +6245,23 @@ function ConfirmScreen({
   const xuatGoiClaude = async () => {
     try {
       const dsMoiNhat = (await taiDsVay(true)) || dsVay;
-      const tks = taiKhoanChoClaude();
+      const tatCaTks = taiKhoanChoClaude();
+      const ky = claudeLocTheoKy(tatCaTks, invDV, invDR, dateFrom, dateTo);      // đang chọn khoảng ngày thì chỉ xuất khoảng đó
+      const tks = ky.tks;
       const tatCa = claudeGopTaiKhoan(tks);
-      const goi = claudeTaoGoi(tatCa, invDV, invDR, [...coDict, ...globalDict], co && co.name, tks, dsMoiNhat && dsMoiNhat.ds);
+      const vn = iso => iso ? iso.split("-").reverse().join("-") : "";
+      const tenKy = (dateFrom || dateTo) ? [dateFrom ? "tu " + vn(dateFrom) : "", dateTo ? "den " + vn(dateTo) : ""].filter(Boolean).join(" ") : "";
+      if (tenKy && !tatCa.length) { showToast("Không có giao dịch nào trong khoảng ngày đang chọn", "warn"); return; }
+      const goi = claudeTaoGoi(tatCa, ky.invDV, ky.invDR, [...coDict, ...globalDict], co && co.name, tks, dsMoiNhat && dsMoiNhat.ds, claudeGopTaiKhoan(tatCaTks));
       const wb = XLSX.utils.book_new();
       Object.keys(goi).forEach(ten => {
         const ws = XLSX.utils.aoa_to_sheet(goi[ten]);
         ws["!cols"] = ten === "GIAO_DICH" ? [{ wch: 14 }, { wch: 11 }, { wch: 70 }, { wch: 14 }, { wch: 14 }, { wch: 11 }, { wch: 14 }, { wch: 30 }, { wch: 10 }, { wch: 18 }, { wch: 40 }, { wch: 16 }, { wch: 8 }] : ten === "KHOAN_VAY" ? [{ wch: 22 }, { wch: 40 }, { wch: 18 }, { wch: 20 }] : ten === "TAI_KHOAN" ? [{ wch: 20 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 14 }] : (ten === "HUONG_DAN" || ten === "PROMPT") ? [{ wch: 160 }] : undefined;
         XLSX.utils.book_append_sheet(wb, ws, ten);
       });
-      XLSX.writeFile(wb, "ClaudeGoi_" + String((co && co.name) || "export").replace(/[\\/:*?"<>|]/g, " ").trim() + "_" + new Date().toLocaleDateString("vi-VN").replace(/\//g, "-") + ".xlsx");
+      XLSX.writeFile(wb, "ClaudeGoi_" + String((co && co.name) || "export").replace(/[\\/:*?"<>|]/g, " ").trim() + (tenKy ? "_" + tenKy : "") + "_" + new Date().toLocaleDateString("vi-VN").replace(/\//g, "-") + ".xlsx");
       const trong = tks.filter(t => !t.rows.length).map(t => t.label);
-      showToast("🤝 Đã xuất gói dữ liệu cho Claude: " + tatCa.length + " giao dịch" + (tks.length > 1 ? " (" + tks.map(t => t.label + " " + t.rows.length).join(", ") + ")" : "") + (trong.length ? " — ⚠ chưa có sao kê đã xử lý: " + trong.join(", ") : "") + ". Chỉ cần tải file lên Claude — câu lệnh đã nằm sẵn ở sheet PROMPT.", trong.length ? "warn" : "ok");
+      showToast("🤝 Đã xuất gói dữ liệu cho Claude: " + tatCa.length + " giao dịch" + (tenKy ? " (" + tenKy.replace("tu ", "từ ").replace("den ", "đến ") + ")" : "") + (tks.length > 1 ? " (" + tks.map(t => t.label + " " + t.rows.length).join(", ") + ")" : "") + (trong.length ? " — ⚠ chưa có sao kê đã xử lý: " + trong.join(", ") : "") + ". Chỉ cần tải file lên Claude — câu lệnh đã nằm sẵn ở sheet PROMPT.", trong.length ? "warn" : "ok");
     } catch (e) { showToast("Lỗi xuất gói Claude: " + e.message, "err"); }
   };
   const nhapKetQuaClaude = file => {
@@ -8176,7 +8194,7 @@ function ConfirmScreen({
   }, "\uD83D\uDCE5 Xu\u1EA5t Excel"),/*#__PURE__*/React.createElement("button",{
     className:"btn btn-outline",
     style:{color:"#b45309",borderColor:"#fdba74",background:"#fff7ed",fontWeight:700},
-    title:"Xuất TOÀN BỘ giao dịch của TẤT CẢ tài khoản ngân hàng + hoá đơn + từ điển ra 1 file Excel để tải lên Claude (claude.ai) xử lý, rồi nhập file kết quả Claude trả về.",
+    title:"Xuất giao dịch của TẤT CẢ tài khoản ngân hàng + hoá đơn + từ điển ra 1 file Excel để tải lên Claude (claude.ai) xử lý, rồi nhập file kết quả Claude trả về." + ((dateFrom||dateTo) ? " — CHỈ trong khoảng ngày đang chọn" : " — chọn khoảng ngày nếu chỉ muốn xuất 1 kỳ"),
     onClick:xuatGoiClaude
   }, "🤝 Xuất cho Claude"),/*#__PURE__*/React.createElement("button",{
     className:"btn btn-outline",

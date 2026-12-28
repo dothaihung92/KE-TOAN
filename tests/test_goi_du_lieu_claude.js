@@ -135,4 +135,20 @@ assert(kq2.capNhat.g5 && kq2.capNhat.g5.confirmedInvId === 'i5', 'GHI_DE = x th�
   const z = file([dong('v8', 0)]).capNhat.v8;
   assert(z.confirmedHach === '3411-520903319' && !z.tachVay && z.khongCoLai === true, 'TIEN_LAI = 0: toàn bộ gốc');
 }
+// Đang chọn khoảng ngày -> chỉ xuất giao dịch trong khoảng; hoá đơn đã gắn ở ngoài khoảng vẫn ghi là đã gắn
+{
+  const kt = require('assert');
+  eval(extractFn('ngayVNThanhISO')); eval(extractFn('ngayTrongKhoang')); eval(extractFn('claudeLocTheoKy'));
+  const gd = (id, date, inv) => ({ id, tx: { date, desc: id, credit: 1, debit: 0 }, confirmed: inv ? 'yes' : '', confirmedInvId: inv || '' });
+  const hd = (id, ngay) => ({ id, so_hd: id, ngay, mst: '0300000000', ten_cty: 'A', tong_tien: 1 });
+  const tks = [{ id: 'a', label: 'ACB', rows: [gd('cu', '05/01/2021', 'h-gan-cu'), gd('trong', '05/01/2022', 'h-xa'), gd('sau', '05/01/2023')] }];
+  const dr = [hd('h-gan-cu', '01/12/2021'), hd('h-xa', '01/01/2019'), hd('h-qua-cu', '01/01/2020'), hd('h-truoc', '15/06/2021'), hd('h-sau', '10/02/2023'), hd('h-qua-muon', '10/06/2023')];
+  const ky = claudeLocTheoKy(tks, [], dr, '2022-01-01', '2022-12-31');
+  kt.deepStrictEqual(ky.tks[0].rows.map(r => r.id), ['trong']);
+  kt.deepStrictEqual(ky.invDR.map(i => i.id), ['h-gan-cu', 'h-xa', 'h-truoc', 'h-sau']);
+  const g = claudeTaoGoi(claudeGopTaiKhoan(ky.tks), ky.invDV, ky.invDR, [], 'CTY', ky.tks, [], claudeGopTaiKhoan(tks));
+  kt.strictEqual(g.GIAO_DICH.length, 2);
+  kt.strictEqual(g.HD_DAU_RA.find(x => x[0] === claudeKhoaHoaDon(dr[0]))[6], 'cu');
+  kt.strictEqual(claudeLocTheoKy(tks, [], dr, '', '').tks, tks);
+}
 console.log('PASS: gói dữ liệu cho Claude — xuất 6 sheet có ID + hướng dẫn/câu lệnh mẫu; nhập KET_QUA (tiêu đề lệch, HĐ theo ID/số HĐ+MST, chỉ MST, chỉ hạch toán), bỏ qua dòng đã xử lý, báo lỗi');
