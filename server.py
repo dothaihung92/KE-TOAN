@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.673"
+APP_BUILD = "2026-12-28.674"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50933,8 +50933,7 @@ def _gpkd_soan_mod():
 def _gpkd_tai_danh_muc_nganh(p):
     """update.py CŨ trên máy không có file danh mục trong FILES -> tự tải thẳng từ kho dự án, kiểm tra là JSON danh sách rồi mới ghi."""
     import update as _up
-    rel = "templates/gpkd/nganh_cap4_QD27_2018.json"
-    nd = _up._tai_raw(rel)
+    nd = _up._tai_raw("templates/gpkd/" + os.path.basename(p))
     ds = json.loads(nd.decode("utf-8"))
     if not isinstance(ds, list) or not ds:
         raise ValueError("file danh mục tải về không hợp lệ")
@@ -50943,17 +50942,27 @@ def _gpkd_tai_danh_muc_nganh(p):
         f.write(nd)
 
 
+def _gpkd_danh_muc_nganh(ten_file):
+    p = os.path.join(BASE_DIR, "templates", "gpkd", ten_file)
+    if not os.path.isfile(p):
+        _gpkd_tai_danh_muc_nganh(p)
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
 @app.get("/api/gpkd-soan/nganh")
 def gpkd_soan_nganh():
-    """Danh mục ngành kinh tế CẤP 4 (Phụ lục I Quyết định 27/2018/QĐ-TTg): [[mã 4 số, tên ngành]] — để dò mã/tên ngành khi soạn hồ sơ."""
-    p = os.path.join(BASE_DIR, "templates", "gpkd", "nganh_cap4_QD27_2018.json")
-    if not os.path.isfile(p):
-        try:
-            _gpkd_tai_danh_muc_nganh(p)
-        except Exception as e:
-            raise HTTPException(404, f"Chưa có file danh mục ngành và không tự tải được ({type(e).__name__}: {str(e)[:80]}) — kiểm tra mạng rồi mở lại mục này, hoặc tắt hẳn/mở lại phần mềm để tự cập nhật")
-    with open(p, encoding="utf-8") as f:
-        return {"nganh": json.load(f), "nguon": "Phụ lục I Quyết định 27/2018/QĐ-TTg (cấp 4). Một số mã đã đổi theo Quyết định 36/2025/QĐ-TTg — đối chiếu màu ngành trên cổng đăng ký kinh doanh."}
+    """Danh mục ngành kinh tế CẤP 4: [[mã 4 số, tên ngành]]. "nganh" = Quyết định 36/2025/QĐ-TTg (đang áp dụng);
+    "cu" = Quyết định 27/2018/QĐ-TTg, chỉ để đọc tên các mã cũ doanh nghiệp đang đăng ký."""
+    try:
+        moi = _gpkd_danh_muc_nganh("nganh_cap4_QD36_2025.json")
+    except Exception as e:
+        raise HTTPException(404, f"Chưa có file danh mục ngành và không tự tải được ({type(e).__name__}: {str(e)[:80]}) — kiểm tra mạng rồi mở lại mục này, hoặc tắt hẳn/mở lại phần mềm để tự cập nhật")
+    try:
+        cu = _gpkd_danh_muc_nganh("nganh_cap4_QD27_2018.json")
+    except Exception:
+        cu = []
+    return {"nganh": moi, "cu": cu, "nguon": "Phụ lục I Quyết định 36/2025/QĐ-TTg (cấp 4), hiệu lực từ 15/11/2025."}
 
 
 @app.get("/api/gpkd-soan/mau")

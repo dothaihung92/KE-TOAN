@@ -125,8 +125,10 @@ def thong_tin_sau(du):
     nganh = [gop[k] for k in thu_tu]
     try:                                                   # tên ngành trống (cổng/nút cũ không lấy được) -> tra theo mã ở danh mục ngành cấp 4
         import json, os
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "gpkd", "nganh_cap4_QD27_2018.json"), encoding="utf-8") as f:
-            dm = {str(m): t for m, t in json.load(f)}
+        dm = {}
+        for ten_file in ("nganh_cap4_QD27_2018.json", "nganh_cap4_QD36_2025.json"):      # mã mới (QĐ 36/2025) ghi đè mã cũ
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "gpkd", ten_file), encoding="utf-8") as f:
+                dm.update({str(m): t for m, t in json.load(f)})
         for x in nganh:
             if not (x.get("ten") or "").strip() and dm.get(str(x.get("ma") or "").strip()):
                 x["ten"] = dm[str(x["ma"]).strip()]

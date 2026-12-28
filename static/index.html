@@ -5270,7 +5270,7 @@ function ssThuThap(){
   du.dia_chi.doi_thue=!!document.getElementById('ss_dia_chi_doi_thue')?.checked;
   du.dai_dien=[{}];SS_TRUONG.dai_dien.forEach(([k])=>du.dai_dien[0][k]=gt('dai_dien',k));
   du.chuyen_doi={tu:ssLoaiHienTai(),den:(document.getElementById('ssCd_den')||{}).value||'1tv',nganh_chinh:'',menh_gia:gt('cd','menh_gia'),thoi_han:''};
-  {const h=ssHienTrang||{};du.ht_nganh=(h.nganh||[]).map(x=>({ma:x.ma,ten:x.ten||ssDmMa[x.ma]||'',chi_tiet:x.chi_tiet||'',mau:x.mau||'',chinh:!!x.chinh}));du.ht_dia_chi=h.dia_chi||{};du.ht_von=h.von||''}
+  {const h=ssHienTrang||{};du.ht_nganh=(h.nganh||[]).map(x=>({ma:x.ma,ten:ssTenDk(x),chi_tiet:x.chi_tiet||'',mau:x.mau||'',chinh:!!x.chinh}));du.ht_dia_chi=h.dia_chi||{};du.ht_von=h.von||''}
   {const v=id=>((document.getElementById(id)||{}).value||'').trim();du.cn_extra={kieu:v('scn_kieu'),ten:v('scn_ten'),ma_so:v('scn_ma_so'),noi_dung:v('scn_noi_dung')}}
   du.cap_nhat=ssCn;du.cshhl_kieu=document.getElementById('ss_cshhl_kieu')?.value||'';
   du.thanh_vien=ssTv;du.chu_tich_moi=ssTv.chu_tich||'';du.cshhl_ds=ssCs;du.chu_so_huu_moi=(ssTv.moi.find(x=>(x.ho_ten||'').trim())||{});
@@ -5306,22 +5306,36 @@ function ssBangNganh(k,tieuDe,coChinh){
       <td style="padding:2px"><input id="ssn_${k}_${i}_ten" list="ssDlTen" value="${ssEsc(n.ten)}" placeholder="Tên ngành, nghề kinh doanh (gõ để dò)" oninput="ssNganhTen('${k}',${i},this)" style="width:100%;padding:5px;border:1px solid var(--line);border-radius:6px"></td>
       <td style="padding:2px;white-space:nowrap">${coChinh?`<label class="chk"><input type="checkbox" ${n.chinh?'checked':''} onchange="ssNganh.${k}[${i}].chinh=this.checked;ssLuuTam()"> ngành chính</label>`:`<input value="${ssEsc(n.ghi_chu||'')}" placeholder="Ghi chú" oninput="ssNganh.${k}[${i}].ghi_chu=this.value;ssLuuTam()" style="width:150px;padding:5px;border:1px solid var(--line);border-radius:6px">`}</td>
       <td style="padding:2px"><button class="btn ghost sm" onclick="ssNganh.${k}.splice(${i},1);ssVeNganh()">✖</button></td></tr>
-      <tr><td></td><td colspan="3" style="padding:0 2px 6px"><input id="ssn_${k}_${i}_ct" value="${ssEsc(n.chi_tiet||'')}" placeholder="Chi tiết: (nếu có — hiện ở dòng dưới tên ngành, như trên cổng)" oninput="ssNganh.${k}[${i}].chi_tiet=this.value;ssLuuTam()" style="width:100%;padding:4px 6px;border:1px dashed var(--line);border-radius:6px;font-style:italic;font-size:12px"></td></tr>`).join('')}</table>
+      <tr><td></td><td colspan="3" style="padding:0 2px 6px"><input id="ssn_${k}_${i}_ct" value="${ssEsc(n.chi_tiet||'')}" placeholder="Chi tiết: (nếu có — hiện ở dòng dưới tên ngành, như trên cổng)" oninput="ssNganh.${k}[${i}].chi_tiet=this.value;ssLuuTam()" style="width:100%;padding:4px 6px;border:1px dashed var(--line);border-radius:6px;font-style:italic;font-size:12px">${k==='them'?`<div id="ssn_them_${i}_cb" style="color:#b45309;font-size:12px">${ssCanhBaoMa(i)}</div>`:''}</td></tr>`).join('')}</table>
     <button class="btn ghost sm" onclick="ssNganh.${k}.push({ma:'',ten:'',chinh:false});ssVeNganh()">➕ Thêm ngành</button>
     ${k==='bo'&&ssHienTrang&&ssHienTrang.nganh.length?`<select id="ssChonBo" onchange="if(this.value!=='')ssChonNganhBo(this.value)" style="padding:5px;border-radius:6px;margin-left:6px">${ssTuyChonBo()}</select>`:''}</div>`;
 }
-let ssDmNganh=[],ssDmMa={},ssDmTen={};
+let ssDmNganh=[],ssDmMa={},ssDmTen={},ssDmCu={},ssDmTenGon={};      // Dm = danh mục mới (QĐ 36/2025); DmCu = QĐ 27/2018, chỉ để đọc tên mã cũ đang đăng ký
+const ssGonTen=t=>String(t||'').normalize('NFC').toLowerCase().replace(/[.,;:()\-\s]+/g,' ').trim();
+function ssTenDk(x){      // tên ngành ĐANG ĐĂNG KÝ: theo cổng; thiếu thì tra danh mục — dòng bị tô màu là mã theo QĐ 27/2018 (vd 4663 cũ là vật liệu xây dựng, mới là mô tô)
+  if(!x)return '';const m=String(x.ma||'').trim();
+  return x.ten||(x.mau?ssDmCu[m]||ssDmMa[m]:ssDmMa[m]||ssDmCu[m])||'';
+}
+function ssCanhBaoMa(i){      // mục bổ sung ngành: báo mã cũ và gợi ý mã mới theo tên
+  const n=ssNganh.them[i]||{},m=String(n.ma||'').trim();if(!ssDmNganh.length||m.length<4)return '';
+  const theoTen=ssDmTenGon[ssGonTen(n.ten)];
+  if(theoTen&&theoTen!==m)return `⚠ Tên ngành này theo QĐ 36/2025 là mã <b>${ssEsc(theoTen)}</b>${ssDmMa[m]?` (mã ${ssEsc(m)} nay là: ${ssEsc(ssDmMa[m])})`:''}. <button class="btn ghost sm" onclick="ssDoiMa(${i},'${ssEsc(theoTen)}')">Đổi sang ${ssEsc(theoTen)}</button>`;
+  if(!ssDmMa[m])return `⚠ Mã ${ssEsc(m)} không có trong danh mục QĐ 36/2025${ssDmCu[m]?` (mã cũ: ${ssEsc(ssDmCu[m])})`:''} — chọn mã mới.`;
+  if(ssDmCu[m]&&ssGonTen(n.ten)===ssGonTen(ssDmCu[m])&&ssGonTen(ssDmCu[m])!==ssGonTen(ssDmMa[m]))return `⚠ Đây là tên cũ. Theo QĐ 36/2025 mã ${ssEsc(m)} là: <b>${ssEsc(ssDmMa[m])}</b>. <button class="btn ghost sm" onclick="ssDoiMa(${i},'${ssEsc(m)}')">Dùng tên mới</button>`;
+  return '';
+}
+function ssDoiMa(i,ma){const n=ssNganh.them[i];if(!n)return;n.ma=ma;n.ten=ssDmMa[ma]||n.ten;ssVeNganh()}
 function ssNganhHt(ma){const m=String(ma||'').trim();return m?((ssHienTrang||{}).nganh||[]).find(x=>x.ma===m):undefined}      // ngành đang đăng ký theo mã
-function ssTenNganh(ma,ten){return ten||(ssNganhHt(ma)||{}).ten||ssDmMa[String(ma||'').trim()]||''}
+function ssTenNganh(ma,ten){const m=String(ma||'').trim();return ten||ssTenDk(ssNganhHt(m))||ssDmMa[m]||ssDmCu[m]||''}
 function ssTuyChonBo(){      // khung chọn ở mục "Bỏ ngành": chỉ còn ngành đang đăng ký CHƯA được chọn bỏ
   const da=new Set(ssNganh.bo.map(x=>String(x.ma||'').trim()));
   const ds=((ssHienTrang||{}).nganh||[]).map((n,i)=>[n,i]).filter(([n])=>!da.has(n.ma));
   return `<option value="">${ds.length?'+ chọn từ ngành đang đăng ký…':'(đã chọn hết ngành đang đăng ký)'}</option>`+
-    ds.map(([n,i])=>`<option value="${i}">${ssEsc(n.ma)} — ${ssEsc(ssTenNganh(n.ma,n.ten).slice(0,60))}${n.mau?' ['+n.mau+']':''}</option>`).join('');
+    ds.map(([n,i])=>`<option value="${i}">${ssEsc(n.ma)} — ${ssEsc(ssTenDk(n).slice(0,60))}${n.mau?' ['+n.mau+']':''}</option>`).join('');
 }
 function ssChonNganhBo(i){
   const n=((ssHienTrang||{}).nganh||[])[i];if(!n)return;
-  ssNganh.bo.push({ma:n.ma,ten:ssTenNganh(n.ma,n.ten),chi_tiet:n.chi_tiet||'',ghi_chu:''});ssVeNganh();
+  ssNganh.bo.push({ma:n.ma,ten:ssTenDk(n),chi_tiet:n.chi_tiet||'',ghi_chu:''});ssVeNganh();
 }
 function ssBoSungNganhBo(){      // dòng bỏ ngành còn thiếu tên/chi tiết (bản nháp lưu từ trước, chọn lúc chưa nạp danh mục) -> điền lại
   let doi=false;
@@ -5331,17 +5345,19 @@ function ssBoSungNganhBo(){      // dòng bỏ ngành còn thiếu tên/chi ti�
 async function ssNapNganh(){
   if(ssDmNganh.length)return;
   try{const r=await api('/api/gpkd-soan/nganh');ssDmNganh=r.nganh||[];
-    ssDmNganh.forEach(([m,t])=>{ssDmMa[m]=t;ssDmTen[t.toLowerCase()]=m});
+    ssDmNganh.forEach(([m,t])=>{ssDmMa[m]=t;ssDmTen[t.toLowerCase()]=m;ssDmTenGon[ssGonTen(t)]=m});(r.cu||[]).forEach(([m,t])=>{ssDmCu[m]=t});
     let dl=document.getElementById('ssDlBox');if(!dl){dl=document.createElement('div');dl.id='ssDlBox';dl.style.display='none';document.body.appendChild(dl)}
     dl.innerHTML='<datalist id="ssDlMa">'+ssDmNganh.map(([m,t])=>`<option value="${m}" label="${ssEsc(t)}">${ssEsc(m+' — '+t)}</option>`).join('')+'</datalist>'+
       '<datalist id="ssDlTen">'+ssDmNganh.map(([m,t])=>`<option value="${ssEsc(t)}" label="${m}"></option>`).join('')+'</datalist>';
     const h=document.getElementById('ssNganhNguon');if(h)h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4 — '+(r.nguon||'');
   }catch(e){const h=document.getElementById('ssNganhNguon');if(h)h.textContent='Chưa nạp được danh mục ngành: '+e.message}
 }
+function ssVeCanhBaoMa(i){const e=document.getElementById('ssn_them_'+i+'_cb');if(e)e.innerHTML=ssCanhBaoMa(i)}
 function ssNganhMa(k,i,el){
   const v=el.value.trim();ssNganh[k][i].ma=v;
   const t=k==='bo'?ssTenNganh(v,''):ssDmMa[v];
   if(t){const o=document.getElementById(`ssn_${k}_${i}_ten`);if(o&&!o.value.trim()){o.value=t;ssNganh[k][i].ten=t}}   // gõ mã -> tự hiện tên ngành
+  if(k==='them')ssVeCanhBaoMa(i);
   if(k==='bo'){
     const h=ssNganhHt(v),c=document.getElementById(`ssn_${k}_${i}_ct`),s=document.getElementById('ssChonBo');
     if(h&&c&&!c.value.trim()){c.value=h.chi_tiet||'';ssNganh.bo[i].chi_tiet=c.value}                    // mã đang đăng ký -> hiện luôn chi tiết
@@ -5353,13 +5369,14 @@ function ssNganhTen(k,i,el){
   const v=el.value.trim();ssNganh[k][i].ten=v;
   const m=ssDmTen[v.toLowerCase()];
   if(m){const o=document.getElementById(`ssn_${k}_${i}_ma`);if(o){o.value=m;ssNganh[k][i].ma=m}}                                          // chọn tên -> tự điền mã
+  if(k==='them')ssVeCanhBaoMa(i);
   ssLuuTam();
 }
 function ssVeNganh(){
   if(ssDmNganh.length)ssBoSungNganhBo();
   const b=document.getElementById('ssNganhBox');if(b)b.innerHTML=(ssCheDoCn?ssBangNganh('them','Ngành, nghề kinh doanh SAU khi thay đổi (danh sách đầy đủ)',true):ssBangNganh('them','1. Bổ sung ngành, nghề',true)+ssBangNganh('bo','2. Bỏ ngành, nghề',false)+ssBangNganh('sua','3. Sửa đổi chi tiết ngành, nghề',true))+'<div class="hint" id="ssNganhNguon">Đang nạp danh mục ngành…</div>';
   const chuaCo=!ssDmNganh.length;
-  ssNapNganh().then(()=>{if(chuaCo&&ssDmNganh.length){if(ssBoSungNganhBo()){ssVeNganh();return}const s=document.getElementById('ssChonBo');if(s)s.innerHTML=ssTuyChonBo()}const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
+  ssNapNganh().then(()=>{if(chuaCo&&ssDmNganh.length){if(ssBoSungNganhBo()){ssVeNganh();return}ssNganh.them.forEach((x,i)=>ssVeCanhBaoMa(i));const s=document.getElementById('ssChonBo');if(s)s.innerHTML=ssTuyChonBo()}const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
   ssLuuTam();
 }
 function ssLoaiHienTai(){      // loại hình HIỆN TẠI: số thành viên đang góp vốn (từ 2 người -> 2 TV) đáng tin hơn ô chữ "Loại hình" (có thể gom sai/cũ)
@@ -5380,8 +5397,8 @@ async function ssCdTuChonNganh(){      // tick chuyển đổi: tự chọn các
   const nd=document.getElementById('ssL_nganh');if(!nd||ssNganh.them.length||ssNganh.bo.length)return;
   const ds=(ssHienTrang||{}).nganh||[];if(!ds.length)return;
   await ssNapNganh();
-  ssNganh.them=ds.filter(x=>!x.mau).map(x=>({ma:x.ma,ten:x.ten||ssDmMa[x.ma]||'',chi_tiet:x.chi_tiet||'',chinh:!!x.chinh}));
-  ssNganh.bo=ds.filter(x=>x.mau).map(x=>({ma:x.ma,ten:x.ten||ssDmMa[x.ma]||'',ghi_chu:'ngành bị tô màu — loại ra khi chuyển đổi'}));
+  ssNganh.them=ds.filter(x=>!x.mau).map(x=>({ma:x.ma,ten:ssTenDk(x),chi_tiet:x.chi_tiet||'',chinh:!!x.chinh}));
+  ssNganh.bo=ds.filter(x=>x.mau).map(x=>({ma:x.ma,ten:ssTenDk(x),ghi_chu:'ngành bị tô màu — loại ra khi chuyển đổi'}));
   nd.checked=true;ssVeNguoiNganhHien();
 }
 function ssVeNguoiNganhHien(){const m=document.getElementById('ssM_nganh');if(m)m.style.display='block';ssVeNganh()}
@@ -5625,7 +5642,7 @@ function scnHienCacMuc(){
   if(document.getElementById('ssL_cham_dut')?.checked)scnChamDutMacDinh();
   if(document.getElementById('ssL_nganh')?.checked){
     if(!ssNganh.them.length){const h=scnHienTrangTuGom();ssNganh.them=(h.nganh||[]).map(x=>({ma:x.ma,ten:x.ten||'',chi_tiet:x.chi_tiet||'',chinh:!!x.chinh}));
-      ssNapNganh().then(()=>{ssNganh.them.forEach(x=>{if(!x.ten&&ssDmMa[x.ma])x.ten=ssDmMa[x.ma]});ssVeNganh()})}
+      ssNapNganh().then(()=>{ssNganh.them.forEach(x=>{if(!x.ten)x.ten=ssTenNganh(x.ma,'')});ssVeNganh()})}
     ssVeNganh();
   }
   ssLuuTam();

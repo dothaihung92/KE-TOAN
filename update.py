@@ -61,6 +61,7 @@ FILES = [
     "templates/gpkd/Mau27_TT121_2026.docx",
     "templates/gpkd/Mau6_TT68_2025.docx",
     "templates/gpkd/nganh_cap4_QD27_2018.json",
+    "templates/gpkd/nganh_cap4_QD36_2025.json",
     "templates/gpkd/dien_cong.js",
     "static/doi_chieu_ngan_hang.html",
     "templates/htkk_01gtgt_template.xml",

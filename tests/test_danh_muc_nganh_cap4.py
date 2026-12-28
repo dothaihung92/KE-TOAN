@@ -17,11 +17,15 @@ assert m["4661"].startswith("Bán buôn nhiên liệu rắn") and m["7710"] == "
 assert [k for k, _ in d] == sorted(m)
 print("PASS 1: danh mục có đủ 464 ngành cấp 4, tên sạch, đúng các mã mẫu.")
 
-kq = server.gpkd_soan_nganh()
-assert len(kq["nganh"]) == 464 and "27/2018" in kq["nguon"] and "36/2025" in kq["nguon"]
-print("PASS 2: API trả danh mục kèm nguồn và lưu ý QĐ 36/2025.")
+m2 = dict(json.load(open(p.replace("QD27_2018", "QD36_2025"), encoding="utf-8")))
+assert len(m2) == 495 and all(len(k) == 4 and k.isdigit() and t and t == t.strip() and "  " not in t for k, t in m2.items())
+assert m2["4673"] == "Bán buôn vật liệu, thiết bị lắp đặt khác trong xây dựng" and m2["4663"].startswith("Bán buôn mô tô") and "3100" not in m2 and m2["3101"].startswith("Sản xuất giường")
 
-assert "templates/gpkd/nganh_cap4_QD27_2018.json" in open(os.path.join(_REPO_ROOT, "update.py"), encoding="utf-8").read()
+kq = server.gpkd_soan_nganh()
+assert dict(kq["nganh"]) == m2 and dict(kq["cu"]) == m and "36/2025" in kq["nguon"]
+print("PASS 2: API trả danh mục mới QĐ 36/2025 (495 ngành) kèm danh mục cũ để đọc tên mã đang đăng ký.")
+
+assert all(f"templates/gpkd/nganh_cap4_{x}.json" in open(os.path.join(_REPO_ROOT, "update.py"), encoding="utf-8").read() for x in ("QD27_2018", "QD36_2025"))
 h = open(os.path.join(_REPO_ROOT, "static", "index.html"), encoding="utf-8").read()
 assert 'list="ssDlMa"' in h and 'list="ssDlTen"' in h and "function ssNganhMa" in h and "function ssNganhTen" in h
 print("PASS 3: tự cập nhật có file danh mục; ô mã/tên ngành có gợi ý và tự điền (đã kiểm bằng trình duyệt: 4933 -> Vận tải hàng hóa bằng đường bộ).")
@@ -32,9 +36,9 @@ goc_base, goc_tai = server.BASE_DIR, update._tai_raw
 tmp = tempfile.mkdtemp()
 try:
     server.BASE_DIR = tmp
-    update._tai_raw = lambda path, timeout=20: open(p, "rb").read() if path.endswith("nganh_cap4_QD27_2018.json") else b""
+    update._tai_raw = lambda path, timeout=20: open(os.path.join(_REPO_ROOT, path), "rb").read()
     kq = server.gpkd_soan_nganh()
-    assert len(kq["nganh"]) == 464 and os.path.isfile(os.path.join(tmp, "templates", "gpkd", "nganh_cap4_QD27_2018.json"))
+    assert len(kq["nganh"]) == 495 and os.path.isfile(os.path.join(tmp, "templates", "gpkd", "nganh_cap4_QD36_2025.json"))
     shutil.rmtree(os.path.join(tmp, "templates"))
     def hong(path, timeout=20): raise OSError("mất mạng")
     update._tai_raw = hong
@@ -47,7 +51,7 @@ try:
         server.gpkd_soan_nganh(); raise SystemExit("phải báo lỗi")
     except HTTPException as e:
         assert e.status_code == 404
-    assert not os.path.exists(os.path.join(tmp, "templates", "gpkd", "nganh_cap4_QD27_2018.json"))
+    assert not os.path.exists(os.path.join(tmp, "templates", "gpkd", "nganh_cap4_QD36_2025.json"))
 finally:
     server.BASE_DIR, update._tai_raw = goc_base, goc_tai
     shutil.rmtree(tmp, ignore_errors=True)
