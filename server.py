@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.682"
+APP_BUILD = "2026-12-28.683"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -36184,10 +36184,15 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
         # nào bằng "KL") dù đối tượng đó CÓ THẬT trong MISA — cần dò thêm theo AccountObjectCode mới ra.
         doi_tuong = {}
         doi_tuong_theo_ma = {}
+        doi_tuong_theo_ten = {}
+        khoa_ten = lambda v: "".join(c for c in str(v or "").lower() if c.isalnum())
         for aid, taxcode, code, name in cur.execute(
                 "SELECT AccountObjectID, CompanyTaxCode, AccountObjectCode, AccountObjectName "
                 "FROM AccountObject").fetchall():
             info = (aid, str(name or ""), str(code or ""), str(taxcode or ""))
+            if name:
+                doi_tuong_theo_ten.setdefault(khoa_ten(name), []).append(
+                    {"ma": str(code or ""), "ten": str(name or ""), "mst": str(taxcode or "")})
             if taxcode:
                 doi_tuong[_misa_khncc_chuan_mst(taxcode).lower()] = info
             if code:
@@ -36264,7 +36269,10 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
                 bo_qua_kh += 1
                 ket.append({"so_ct": so_ct,
                            "trang_thai": f"bỏ qua — không tìm thấy đối tượng MST '{mst or gd.get('mst') or ''}' "
-                                         f"trong Danh mục MISA"})
+                                         f"trong Danh mục MISA",
+                           "mst": mst_goc, "ten": ten, "ngay": str(gd.get("ngay") or ""), "so_tien": so_tien,
+                           # đối tượng MISA trùng TÊN (thường do tạo tay mà để trống Mã số thuế) — để người dùng chọn, không tự gán
+                           "goi_y": doi_tuong_theo_ten.get(khoa_ten(ten), [])[:3] if ten else []})
                 continue
             if dt:
                 aid, ten_misa, ma_dt_misa, mst_misa = dt
@@ -36571,6 +36579,80 @@ def misa_sql_sua_so_cai(cid: int, preview: int = 1, database: str = ""):
     if not database:
         raise HTTPException(400, "Chưa cấu hình kết nối/CSDL MISA.")
     return _misa_sua_so_cai_tong_hop(cid, database, preview=bool(preview))
+
+
+def _misa_tao_doi_tuong(cid, database, ds):
+    """Tạo trong Danh mục Đối tượng MISA các đối tượng còn thiếu khi Import UNT/UNC — CHỈ THÊM, không sửa/ghi đè.
+    ds: [{mst, ten}]. Bỏ qua mục thiếu tên/MST, MST hoặc Mã đối tượng đã có, hoặc TÊN đã có (tránh tạo bản trùng)."""
+    import uuid as _uuid
+    conn = _misa_sql_connect(cid, database=database)
+    conn.autocommit = False
+    try:
+        cur = conn.cursor()
+        branch_id = _misa_branch_id(cur)
+        da_co, ten_da_co = set(), set()
+        for code, taxcode, name in cur.execute(
+                "SELECT AccountObjectCode, CompanyTaxCode, AccountObjectName FROM AccountObject").fetchall():
+            for v in (code, taxcode):
+                if v:
+                    da_co.add(_misa_khncc_chuan_mst(v).lower())
+            if name:
+                ten_da_co.add(_chuan_ten_ncc(name))
+        now = datetime.datetime.now()
+        ket, them = [], 0
+        for it in (ds or []):
+            mst = str(it.get("mst") or "").strip()
+            ten = " ".join(str(it.get("ten") or "").split())
+            khoa = _misa_khncc_chuan_mst(mst).lower()
+            ly_do = ""
+            if not khoa or not ten:
+                ly_do = "thiếu MST hoặc tên"
+            elif khoa in da_co:
+                ly_do = "MST/Mã đối tượng đã có"
+            elif _chuan_ten_ncc(ten) in ten_da_co:
+                ly_do = "đã có đối tượng cùng tên — điền Mã số thuế cho đối tượng đó trong MISA"
+            if ly_do:
+                ket.append({"mst": mst, "ten": ten, "da_them": False, "ly_do": ly_do})
+                continue
+            that = _la_mst_that(mst)
+            ma = _misa_khncc_dinh_dang_mst(mst) if that else mst
+            taxcode = ma if (that and len(khoa) != 12) else None
+            cur.execute(
+                "INSERT INTO AccountObject ([AccountObjectID],[AccountObjectCode],"
+                "[AccountObjectName],[CompanyTaxCode],[IsVendor],[IsCustomer],"
+                "[AccountObjectType],[Inactive],[BranchID],[CreatedDate]) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                str(_uuid.uuid4()), ma[:50], ten[:400], taxcode, 1, 1, 0, 0, branch_id, now)
+            da_co.add(khoa)
+            ten_da_co.add(_chuan_ten_ncc(ten))
+            them += 1
+            ket.append({"mst": ma, "ten": ten, "da_them": True, "ly_do": ""})
+        conn.commit()
+        return {"database": database, "so_them": them, "danh_sach": ket}
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(400, "Lỗi khi tạo đối tượng trong MISA (đã hoàn tác): %s" % str(e)[:400])
+    finally:
+        conn.close()
+
+
+@app.post("/api/misa-sql/tao-doi-tuong")
+def misa_sql_tao_doi_tuong(body: dict = Body(...)):
+    """Nút "➕ Tạo trong MISA" ở hộp thoại Import UNT/UNC. body: {mst (công ty), database?, ds: [{mst, ten}]}."""
+    mst = (body.get("mst") or "").strip()
+    conn = db()
+    comp = conn.execute("SELECT id FROM companies WHERE mst=?", (mst,)).fetchone() if mst else None
+    conn.close()
+    if not comp:
+        raise HTTPException(404, f"Không tìm thấy công ty có MST {mst} trong KE-TOAN.")
+    cid = comp["id"]
+    database = (body.get("database") or "").strip() or (_misa_sql_cfg(cid).get("database") or "")
+    if not database:
+        raise HTTPException(400, "Chưa cấu hình kết nối/CSDL MISA cho công ty này.")
+    return _misa_tao_doi_tuong(cid, database, body.get("ds") or [])
 
 
 @app.post("/api/misa-sql/import-unt-unc")

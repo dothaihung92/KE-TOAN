@@ -2493,12 +2493,31 @@ async function commitThuChiVaoMisa(state, showToast) {
     return null;
   }
 }
+// Xem trước lại sau khi người dùng tạo/chọn đối tượng ngay trong modal (không dựng lại danh sách giao dịch).
+async function xemTruocLaiThuChi(state, giaoDich) {
+  const res = await fetch("/api/misa-sql/import-unt-unc", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mst: state.coMst, loai: state.loai, preview: true, giao_dich: giaoDich, so_tk_ngan_hang: state.accountNo || "", ma_tk_ngan_hang: state.maTkNh || "" })
+  });
+  const pv = await res.json();
+  if (pv.detail) throw new Error(pv.detail);
+  return { ...state, giaoDich, pv };
+}
+// Các đối tượng còn thiếu (gộp theo MST) từ danh sách lỗi — chỉ mục có đủ MST + tên và MISA chưa có ai trùng tên.
+function dsDoiTuongThieu(loiRows) {
+  const theoMst = {};
+  (loiRows || []).forEach(x => {
+    const mst = String(x.mst || "").trim(), ten = String(x.ten || "").trim();
+    if (mst && ten && !(x.goi_y || []).length && !theoMst[mst]) theoMst[mst] = { mst, ten };
+  });
+  return Object.values(theoMst);
+}
 // Modal hiện kết quả xem trước import UNT/UNC — thay cho confirm()/alert() cũ. Chỉ hiện số liệu cần
 // thiết (sẽ tạo bao nhiêu, bỏ qua trùng bao nhiêu) + 1 mục RIÊNG cho giao dịch LỖI (không tìm thấy
 // đối tượng khớp MST trong Danh mục MISA — giao dịch đó sẽ KHÔNG import được), bấm vào mới xổ ra
 // danh sách chi tiết từng giao dịch lỗi để người dùng biết cần bổ sung đối tượng nào trong MISA.
-function ImportMisaModal({ state, busy, onClose, onConfirm, onLoc }) {
-  const [showErrors, setShowErrors] = useState(false);
+function ImportMisaModal({ state, busy, onClose, onConfirm, onLoc, onTaoDt, onDungDt }) {
+  const [showErrors, setShowErrors] = useState(true);
   const [showErrorsTk, setShowErrorsTk] = useState(false);
   const [openBoQua, setOpenBoQua] = useState({ noibo: false, thieumst: false });
   React.useEffect(() => {
@@ -2520,7 +2539,9 @@ function ImportMisaModal({ state, busy, onClose, onConfirm, onLoc }) {
   // dùng biết cần sửa mã hạch toán/tạo tiểu khoản đó trong MISA rồi ghi lại cho các chứng từ này.
   const loiRowsTk = (pv.danh_sach || []).filter(x => (x.trang_thai || "").includes("không có trong danh mục tài khoản MISA"));
   const loiRowsTkIds = loiRowsTk.map(x => soCtToRowId[x.so_ct]).filter(Boolean);
-  const coBoQuaKhac = (boQuaNoiBo && boQuaNoiBo.soLuong) || (boQuaThieuMst && boQuaThieuMst.soLuong);
+  const coBoQuaKhac = !!((boQuaNoiBo && boQuaNoiBo.soLuong) || (boQuaThieuMst && boQuaThieuMst.soLuong));
+  const thieuDt = dsDoiTuongThieu(loiRows);
+  const nutNho = { fontSize: 11.5, padding: "3px 10px", borderRadius: 5, border: "1px solid #166534", background: "#fff", color: "#166534", cursor: busy ? "default" : "pointer", fontWeight: 600 };
   const nutLoc = (ids, nhan) => ids.length > 0 && onLoc && React.createElement("button", {
     onClick: e => { e.stopPropagation(); onLoc(ids, nhan); },
     style: {
@@ -2604,10 +2625,20 @@ function ImportMisaModal({ state, busy, onClose, onConfirm, onLoc }) {
             key: i,
             style: { padding: "6px 10px", fontSize: 12, borderBottom: i < loiRows.length - 1 ? "1px solid var(--border)" : "none" }
           },
-            React.createElement("div", { style: { fontWeight: 600 } }, x.so_ct),
-            React.createElement("div", { style: { color: "var(--text2)" } }, x.trang_thai)
+            React.createElement("div", { style: { fontWeight: 600 } }, [x.ngay, x.so_tien ? Number(x.so_tien).toLocaleString("vi-VN") + "đ" : "", x.so_ct].filter(Boolean).join(" · ")),
+            React.createElement("div", null, x.ten || "(không có tên)", " — MST/mã đang gắn: ", React.createElement("b", { style: { fontFamily: "monospace" } }, x.mst || "?")),
+            React.createElement("div", { style: { color: "var(--text2)" } }, "Danh mục đối tượng MISA (" + (pv.database || "") + ") không có Mã số thuế hay Mã đối tượng nào bằng giá trị này."),
+            (x.goi_y || []).map((g, k) => React.createElement("div", { key: k, style: { display: "flex", alignItems: "center", gap: 8, marginTop: 4, color: "#166534" } },
+              React.createElement("span", null, "MISA có đối tượng cùng tên: mã " + (g.ma || "?") + (g.mst ? ", MST " + g.mst : ", chưa có MST")),
+              onDungDt && g.ma && React.createElement("button", { onClick: () => onDungDt(soCtToRowId[x.so_ct], g.ma), disabled: busy, style: nutNho }, "Dùng đối tượng này")
+            ))
           ))
-        )
+        ),
+        onTaoDt && thieuDt.length > 0 && React.createElement("button", {
+          onClick: () => onTaoDt(thieuDt), disabled: busy,
+          title: thieuDt.map(d => d.mst + " — " + d.ten).join("\n"),
+          style: { ...nutNho, marginTop: 8 }
+        }, "➕ Tạo " + thieuDt.length + " đối tượng còn thiếu trong MISA")
       ),
       loiRowsTk.length > 0 && React.createElement("div", {
         style: { marginBottom: 8 }
@@ -8905,6 +8936,36 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
     busy: misaImportBusy,
     onClose: () => { if (!misaImportBusy) setMisaImportState(null); },
     onLoc: locTuModalVaoBang,
+    onTaoDt: async ds => {
+      if (!confirm("Tạo trong Danh mục đối tượng MISA (" + (misaImportState.pv.database || "") + "):\n\n" + ds.map(d => d.mst + " — " + d.ten).join("\n"))) return;
+      setMisaImportBusy(true);
+      try {
+        const res = await fetch("/api/misa-sql/tao-doi-tuong", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mst: misaImportState.coMst, ds })
+        });
+        const d = await res.json();
+        if (d.detail) throw new Error(d.detail);
+        const khong = (d.danh_sach || []).filter(x => !x.da_them);
+        if (khong.length) alert("Không tạo:\n" + khong.map(x => x.mst + " — " + x.ten + ": " + x.ly_do).join("\n"));
+        setMisaImportState(await xemTruocLaiThuChi(misaImportState, misaImportState.giaoDich));
+        showToast(`✓ Đã tạo ${d.so_them} đối tượng trong MISA`, "ok");
+      } catch (e) {
+        alert("Lỗi tạo đối tượng: " + e.message);
+      }
+      setMisaImportBusy(false);
+    },
+    onDungDt: async (rowId, ma) => {
+      if (!rowId) return;
+      setMisaImportBusy(true);
+      try {
+        setRowsH(prev => prev.map(r => r.id === rowId ? { ...r, confirmedMST: ma } : r));
+        setMisaImportState(await xemTruocLaiThuChi(misaImportState, misaImportState.giaoDich.map(g => g.rowId === rowId && g.mst ? { ...g, mst: ma } : g)));
+      } catch (e) {
+        alert("Lỗi xem trước lại: " + e.message);
+      }
+      setMisaImportBusy(false);
+    },
     onConfirm: async () => {
       setMisaImportBusy(true);
       const real = await commitThuChiVaoMisa(misaImportState, showToast);
