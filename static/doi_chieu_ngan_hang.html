@@ -1257,7 +1257,7 @@ function xepHoaDonTheoTienVaNgay(ds, amt, txDate) {
 }
 
 // ===== 🤝 GÓI DỮ LIỆU CHO CLAUDE: xuất Excel -> tải lên Claude -> Claude trả file KET_QUA -> nhập lại ===== (hàm thuần, kiểm thử bằng Node)
-const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];
+const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG", "TIEN_LAI"];
 function claudeTrangThai(r) { return r.confirmed === "yes" ? (r.ai ? "AI xử lý" : (r.manualConfirm ? "Thủ công" : "Tự động")) : r.confirmed === "no" ? "Sai" : "Chờ"; }
 // ===== 💰 KHOẢN VAY (TK 3411-<số khế ước> trong MISA) — hàm thuần, kiểm thử bằng Node =====
 const TEN_LOAI_VAY = { giai_ngan: "giải ngân", goc: "trả gốc", lai: "trả lãi", goc_lai: "gốc + lãi (cần tách)", chua_ro: "chưa rõ gốc/lãi" };
@@ -1358,6 +1358,7 @@ function tongHopKhoanVay(dsMisa, rows) {
     if (!so) return;
     const k = theoKhoa[so] || moi[so] || (moi[so] = { khoa: so, so_tk: "3411-" + so, ten: "", du_no: 0, gd: [] });
     const pl = phanLoaiGdVay(r.tx);
+    if (r.khongCoLai && r.confirmed === "yes" && r.confirmedHach === k.so_tk) { pl.loai = "goc"; pl.lai = 0; pl.goc = 0; }   // AI đã xác định không có lãi
     const hach = pl.loai === "giai_ngan" || pl.loai === "goc" ? k.so_tk : pl.loai === "lai" ? "635" : "";
     const daGan = r.confirmed === "yes" ? String(r.confirmedHach || "") : "";
     const canGan = !!hach && (!r.confirmed || (daGan === "3411" && hach === k.so_tk));
@@ -1408,7 +1409,7 @@ function claudePrompt() {
     "- KET_QUA: mẫu cột của file trả lời.",
     "",
     "3. VIỆC 1 — XỬ LÝ GIAO DỊCH \"Chờ\" (chỉ điền dòng bạn CHẮC CHẮN)",
-    "KHOẢN VAY (khi có sheet KHOAN_VAY: các TK vay 3411-<số khế ước> trong MISA kèm dư nợ còn lại): giải ngân và trả gốc vay PHẢI hạch toán đúng TK_MISA của khoản vay đó, nhận ra theo số khế ước / số tài khoản vay trong nội dung (vd \"GNOL ... 520903319\", \"ACCT VAY 507076899\", \"TK VAY 516219149\", \"LD2311400495\") — KHÔNG hạch toán chung 3411. Lãi vay → 635. Thanh lý/tất toán gộp cả gốc và lãi: HACH_TOAN = TK khoản vay, GHI_CHU nêu số tiền lãi cần tách sang 635. Khoản vay MỚI chưa có trong KHOAN_VAY: HACH_TOAN = 3411-<số khế ước>, GHI_CHU = \"khoản vay mới, cần tạo TK\". Giao dịch vay đã gắn nhầm TK vay (hoặc chỉ ghi 3411 chung) thì sửa lại với GHI_DE = x.",
+    "KHOẢN VAY (khi có sheet KHOAN_VAY: các TK vay 3411-<số khế ước> trong MISA kèm dư nợ còn lại): giải ngân và trả gốc vay PHẢI hạch toán đúng TK_MISA của khoản vay đó, nhận ra theo số khế ước / số tài khoản vay trong nội dung (vd \"GNOL ... 520903319\", \"ACCT VAY 507076899\", \"TK VAY 516219149\", \"LD2311400495\") — KHÔNG hạch toán chung 3411. Lãi vay → 635. Giao dịch GỘP cả gốc và lãi (thanh lý, tất toán, trích thu một phần...): TỰ TÁCH, không để người dùng làm: HACH_TOAN = TK khoản vay (3411-<số khế ước>), TIEN_LAI = phần lãi (số VND); phần mềm tự ghi gốc = số tiền − TIEN_LAI vào TK vay và lãi vào 635. Cách tính: gốc còn lại = số giải ngân (hoặc dư nợ MISA) − các lần trả gốc trước đó; tất toán thì lãi = số tiền − gốc còn lại; \"VON x\" trong sao kê là DƯ GỐC trước khi trả, \"LAI y\" là lãi kỳ nhưng phải kiểm tra lại bằng dư nợ (có thể được giảm lãi). Toàn bộ là gốc mà nội dung dễ hiểu nhầm là gộp: TIEN_LAI = 0. GHI_CHU ghi phép tính. Không đủ dữ liệu để tính chắc → DE_LAI. Khoản vay MỚI chưa có trong KHOAN_VAY: HACH_TOAN = 3411-<số khế ước>, GHI_CHU = \"khoản vay mới, cần tạo TK\". Giao dịch vay đã gắn nhầm TK vay (hoặc chỉ ghi 3411 chung) thì sửa lại với GHI_DE = x.",
     "0) CHUYỂN TIỀN NỘI BỘ (làm TRƯỚC TIÊN khi GIAO_DICH có nhiều TAI_KHOAN_NH; xem sheet TAI_KHOAN): tiền RA ở tài khoản này và tiền VÀO ở tài khoản khác của cùng công ty, cùng số tiền (cùng LOAI_TIEN), cùng ngày hoặc lệch vài ngày, nội dung hợp lý (tên chính công ty, số tài khoản kia, \"chuyển tiền\", \"CK nội bộ\", trả nợ vay/lãi qua ngân hàng kia...). Khi đó điền 2 dòng KET_QUA, mỗi vế 1 dòng, cột ID_DOI_UNG = ID_GIAO_DICH của vế kia; để trống ID_HOA_DON, MST, HACH_TOAN (phần mềm tự hạch toán). Khác loại tiền (mua/bán ngoại tệ) cũng ghép được nếu nội dung nêu rõ. Nếu rõ là chuyển sang/nhận từ tài khoản khác của công ty nhưng KHÔNG thấy vế kia trong sao kê: HACH_TOAN = đúng tên TAI_KHOAN_NH của tài khoản kia, để trống ID_DOI_UNG. Giao dịch đã gắn có HACH_TOAN_DA_GAN = X là vế còn lại của chuyển tiền nội bộ đã hạch toán ở vế kia — không sửa.",
     "a) Giao dịch là thanh toán hoá đơn: chọn hoá đơn có TONG_TIEN khớp đúng số tiền (hoặc TỔNG của nhiều hoá đơn cùng công ty khi nội dung ghi nhiều số HĐ — khi đó điền TẤT CẢ ID_HOA_DON cách nhau dấu ; vd id1;id2;id3; ngược lại nếu 1 hoá đơn được trả bằng NHIỀU giao dịch (cọc + phần còn lại) thì giao dịch lớn nhất mang ID_HOA_DON, các giao dịch còn lại chỉ điền MST + TEN_CTY + HACH_TOAN, ghi chú \"thanh toán 1 phần HĐ …\"). Hãy thử cộng các số HĐ trong nội dung và các tổ hợp hoá đơn của đúng công ty đó để tìm tổ hợp bằng đúng số tiền, đồng thời hợp lý về nội dung (số hoá đơn, tên công ty viết tắt/không dấu, ngày hoá đơn gần ngày giao dịch). Nếu nhiều hoá đơn cùng số tiền, chọn hoá đơn có tên công ty khớp nội dung, rồi hoá đơn gần ngày giao dịch nhất; chưa phân biệt được thì BỎ QUA. Không gắn hoá đơn đã có DA_GAN_CHO_GIAO_DICH trừ khi nội dung nêu rõ đúng số HĐ đó. Một hoá đơn chỉ gắn cho 1 giao dịch.",
     "   Hạch toán mặc định: tiền vào 131, tiền ra 331 (xem TU_DIEN trước).",
@@ -1427,6 +1428,7 @@ function claudePrompt() {
     "Tạo file Excel .xlsx gồm:",
     "- Sheet tên đúng KET_QUA, dòng 1 là tiêu đề: " + CLAUDE_COT_KETQUA.join(" | ") + ". Mỗi dòng = 1 giao dịch đã xử lý.",
     "  ID_DOI_UNG: chỉ dùng cho chuyển tiền nội bộ (mục 0), còn lại để trống.",
+    "  TIEN_LAI: chỉ dùng cho trả nợ vay (mục KHOẢN VAY), còn lại để trống.",
     "  ID_GIAO_DICH: copy y nguyên từ GIAO_DICH (bắt buộc). ID_HOA_DON: copy từ HD_DAU_RA/HD_DAU_VAO (nếu không có hoá đơn thì để trống). SO_HD, MST, TEN_CTY: copy từ hoá đơn đã chọn. HACH_TOAN: chỉ số tài khoản (131, 331, 6427...). GHI_CHU: căn cứ gắn (mục 3e). GHI_DE: trống, hoặc x khi sửa giao dịch đã gắn.",
     "- Sheet DE_LAI: các giao dịch Chờ bạn chưa chắc (ID_GIAO_DICH, NGAY, SỐ TIỀN, NỘI DUNG, lý do/ứng viên).",
     "- Sheet KIEM_TRA_DA_GAN: kết luận kiểm tra giao dịch đã gắn (ID_GIAO_DICH, đúng/sai/nghi ngờ, lý do).",
@@ -1458,7 +1460,7 @@ function claudeTaoGoi(rows, invDV, invDR, dict, tenCty, taiKhoan, khoanVay) {
     ["CÁC SHEET"], ["GIAO_DICH: sao kê ngân hàng + trạng thái hiện tại. THU_TIEN_VAO khớp với HD_DAU_RA; CHI_TIEN_RA khớp với HD_DAU_VAO."], ["HD_DAU_RA / HD_DAU_VAO: hoá đơn (cột DA_GAN_CHO_GIAO_DICH = hoá đơn đã gắn cho giao dịch nào)."], ["TU_DIEN: từ khoá -> công ty/hạch toán phần mềm đã học."], ["TAI_KHOAN (khi công ty có nhiều tài khoản): các tài khoản ngân hàng của CHÍNH công ty — dùng để nhận ra chuyển tiền nội bộ."], ["KET_QUA: sheet TRẢ LỜI — Claude điền vào đây (đang để trống)."], [""],
     ["CÁCH LÀM"], ["1) Tải file này lên Claude (claude.ai) cùng câu lệnh mẫu bên dưới."], ["2) Claude trả về 1 file Excel có sheet KET_QUA."], ["3) Trong phần mềm bấm \"📥 Nhập kết quả Claude\", chọn file đó, kiểm tra tóm tắt rồi đồng ý. Các dòng Claude xử lý hiện ở mục \"AI xử lý\" (hoàn tác được)."], [""],
     ["ĐỊNH DẠNG SHEET KET_QUA (mỗi dòng = 1 giao dịch Claude đã xử lý)"], [CLAUDE_COT_KETQUA.join(" | ")],
-    ["ID_GIAO_DICH: bắt buộc, copy đúng từ sheet GIAO_DICH. ID_HOA_DON: nên có, copy từ HD_DAU_RA/HD_DAU_VAO (hoặc dùng SO_HD + MST). HACH_TOAN: số tài khoản, vd 131, 331, 6427. GHI_CHU: căn cứ gắn (nhận ra công ty nhờ đâu, số HĐ liên quan). GHI_DE: để trống (chỉ ghi \"x\" khi muốn ghi đè giao dịch đã xử lý). ID_DOI_UNG: ID_GIAO_DICH của vế bên kia khi là chuyển tiền nội bộ."], [""],
+    ["ID_GIAO_DICH: bắt buộc, copy đúng từ sheet GIAO_DICH. ID_HOA_DON: nên có, copy từ HD_DAU_RA/HD_DAU_VAO (hoặc dùng SO_HD + MST). HACH_TOAN: số tài khoản, vd 131, 331, 6427. GHI_CHU: căn cứ gắn (nhận ra công ty nhờ đâu, số HĐ liên quan). GHI_DE: để trống (chỉ ghi \"x\" khi muốn ghi đè giao dịch đã xử lý). ID_DOI_UNG: ID_GIAO_DICH của vế bên kia khi là chuyển tiền nội bộ. TIEN_LAI: phần lãi (VND) trong giao dịch trả nợ vay gộp gốc + lãi, HACH_TOAN = 3411-<số khế ước>."], [""],
     ["CÂU LỆNH ĐÃ NẰM SẴN Ở SHEET PROMPT (đầu file) — chỉ cần tải file lên chatbot và gửi: \"Hãy làm theo hướng dẫn trong sheet PROMPT\""]];
   const tuDien = [["TU_KHOA", "MST", "TEN_CTY", "HACH_TOAN"]].concat((dict || []).map(d => [d.keyword || "", d.mst || "", d.ten_cty || "", d.hach_toan || ""]));
   const nhieuTk = (taiKhoan || []).length > 1;
@@ -1486,6 +1488,26 @@ function claudeDocKetQua(aoa) {
 function claudeCoTheBoSung(r) {
   return r.confirmed === "yes" && !!r.ai && r.ai.nguon === "claude" && !r.manualConfirm && !r.confirmedInvId &&
     !r.isInternal && !r.isCash && !r.tachVay && !String((r.ai.lyDo || [])[0] || "").startsWith("Đã sửa tay");
+}
+
+// Trả nợ vay gộp gốc + lãi: file ghi HACH_TOAN = 3411-<khế ước> và TIEN_LAI -> tự tách gốc (TK vay) + lãi (635). TIEN_LAI = 0: toàn bộ là gốc.
+// Trả về null = không phải dòng loại này; {loi} = sai số liệu; {boQua} = không được đụng vào; {capNhat}
+function claudeTachVay(r, rec, ghiDe, luc) {
+  const txt = String(rec.TIEN_LAI == null ? "" : rec.TIEN_LAI).trim(), tk = String(rec.HACH_TOAN || "").trim().toUpperCase();
+  if (!txt || !/^3411-[A-Z0-9]+$/.test(tk)) return null;
+  const lai = Number(txt.replace(/\.0+$/, "").replace(/[.,\s]/g, "")), tien = r.tx.debit || 0;
+  if (!(tien > 0 && lai >= 0 && lai < tien)) return { loi: "TIEN_LAI " + txt + " không hợp lệ với số tiền chi " + Number(tien).toLocaleString("vi-VN") };
+  // Được tách cả dòng đã gắn đúng TK vay (hoặc 3411 chung) nhưng chưa tách — không cần GHI_DE
+  const chuaTach = r.confirmed === "yes" && !r.tachVay && !r.isInternal && !r.isCash && !r.isBhxh && !r.confirmedInvId &&
+    ["", "3411", tk].includes(String(r.confirmedHach || "").toUpperCase());
+  if (r.confirmed && !ghiDe && !chuaTach) return { boQua: true };
+  if (!lai && !ghiDe && r.khongCoLai && r.confirmedHach === tk) return { boQua: true };
+  return { capNhat: {
+    confirmed: "yes", confirmedMST: "", confirmedName: "", confirmedLoai: "DAUVAO", confirmedInvId: "", confirmedHach: tk,
+    manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false, isBhxh: false,
+    tachVay: lai ? { tk, goc: tien - lai, lai } : undefined, khongCoLai: !lai,
+    ai: { tin: null, lyDo: [rec.GHI_CHU || (lai ? "Tách gốc và lãi" : "Trả gốc vay")], soHd: "", ngayHd: "", hach: tk, luc, nguon: "claude" }
+  } };
 }
 
 function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
@@ -1527,6 +1549,11 @@ function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
     const r = theoId[String(rec.ID_GIAO_DICH)];
     if (!r) { loi.push("dòng " + rec._dong + ": không thấy giao dịch " + rec.ID_GIAO_DICH); continue; }
     if (capNhat[r.id] && capNhat[r.id].isInternal) continue;
+    const vay = claudeTachVay(r, rec, ghiDe(rec), luc);
+    if (vay) {
+      if (vay.loi) loi.push("dòng " + rec._dong + ": " + vay.loi); else if (vay.boQua) boQua++; else capNhat[r.id] = vay.capNhat;
+      continue;
+    }
     // Giao dịch AI đã gắn đối tượng nhưng CHƯA gắn HĐ: file mới được bổ sung căn cứ / số HĐ mà không cần GHI_DE
     const chiBoSung = !!r.confirmed && !ghiDe(rec);
     if (chiBoSung && !claudeCoTheBoSung(r)) { boQua++; continue; }
@@ -1577,7 +1604,7 @@ function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
     if (lech) canhBao++;
     capNhat[r.id] = {
       confirmed: "yes", confirmedMST: mst, confirmedName: ten || "", confirmedLoai: inv ? inv.loai : (credit ? "DAURA" : "DAUVAO"), confirmedInvId: invs.map(claudeKhoaHoaDon).join(","), confirmedHach: hach,
-      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false, tachVay: undefined,
+      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false, tachVay: undefined, khongCoLai: undefined,
       ai: { tin: null, lyDo: ly, soHd: inv ? invs.map(i => i.so_hd || "").join("+") : rec.SO_HD, ngayHd: inv ? (inv.ngay || "") : "", hach, luc, nguon: "claude" }
     };
   }
@@ -7172,6 +7199,7 @@ function ConfirmScreen({
       internalSkip: false,
       isCash: false,
       tachVay: undefined,
+      khongCoLai: undefined,
       t1_dict: undefined,
       fxSplit: undefined,
       ai: undefined,
@@ -8813,7 +8841,7 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTach, onC
   const dongGd = g => g.goiY ? dongTach(g) : e("div", { key: g.id, style: { fontSize: 12, color: "var(--text2)", display: "flex", gap: 10, padding: "1px 0" } },
     e("span", { style: { width: 76 } }, g.ngay),
     e("span", { style: { width: 120, textAlign: "right", color: g.vao ? "#15803d" : "#b91c1c" } }, (g.vao ? "+" : "−") + tien(g.soTien)),
-    e("span", { style: { width: 190 } }, TEN_LOAI_VAY[g.loai]),
+    e("span", { style: { width: 190 } }, g.tach ? "gốc + lãi (đã tách)" : TEN_LOAI_VAY[g.loai]),
     e("span", { style: { fontWeight: 600 } }, g.tach ? "✂ gốc " + tien(g.tach[0].amt) + " · lãi " + tien(g.tach[1].amt) : g.daGan ? "đã gắn " + g.daGan : g.canGan ? "→ sẽ gắn " + g.hach : g.daVaoMisa ? "" : "để bạn hoặc AI xử lý"),
     g.daVaoMisa && e("span", { style: { color: "#15803d" } }, "MISA đã có bút toán"));
   const nut = (nhan, onClick, chinh, tat) => e("button", { className: chinh ? "btn btn-primary" : "btn btn-outline", onClick, disabled: tat, style: { fontSize: 12, padding: "4px 10px" } }, nhan);
@@ -9670,7 +9698,7 @@ function AiXuLyPanel({ rows, onClose, onShow, onPick, onHach }) {
             React.createElement("td", { style: { ...c, textAlign: "right", whiteSpace: "nowrap", fontWeight: 700, color: vao ? "#166534" : "#854d0e" } }, f(amt)),
             React.createElement("td", { style: { ...c, whiteSpace: "nowrap", fontWeight: 600 } }, r.confirmedMST || ""),
             React.createElement("td", { style: { ...c, minWidth: 180 } }, r.confirmedName || ""),
-            React.createElement("td", { style: { ...c, whiteSpace: "nowrap" } }, r.ai.soHd ? "#" + r.ai.soHd : "chưa gắn HĐ", React.createElement("div", { style: { fontSize: 13, color: "#64748b" } }, r.ai.ngayHd || ""), React.createElement("button", { className: "btn btn-outline", style: { fontSize: 14, marginTop: 4, padding: "4px 10px" }, onClick: () => onPick(r.id) }, "🔁 Đổi HĐ")),
+            React.createElement("td", { style: { ...c, whiteSpace: "nowrap" } }, r.ai.soHd ? "#" + r.ai.soHd : /^(131|331)/.test(r.confirmedHach || r.ai.hach || "") ? "chưa gắn HĐ" : "—", React.createElement("div", { style: { fontSize: 13, color: "#64748b" } }, r.ai.ngayHd || ""), React.createElement("button", { className: "btn btn-outline", style: { fontSize: 14, marginTop: 4, padding: "4px 10px" }, onClick: () => onPick(r.id) }, "🔁 Đổi HĐ")),
             React.createElement("td", { style: c }, React.createElement("input", { key: r.id + "h" + (r.confirmedHach || r.ai.hach), defaultValue: r.confirmedHach || r.ai.hach || "", style: { ...inp, width: 84, fontWeight: 700 }, onBlur: e => { const v = e.target.value.trim().replace(/\.0+$/, ""); if (v !== (r.confirmedHach || r.ai.hach || "")) onHach(r.id, v); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); } })),
             React.createElement("td", { style: { ...c, fontSize: 14, color: "#475569", minWidth: 200 } }, (r.ai.lyDo || []).join("; ")));
           const vaoR = r.tx.credit > 0, dauNhom = idx === 0 || (dsXep[idx - 1].tx.credit > 0) !== vaoR;
@@ -9944,7 +9972,7 @@ function ConfirmRow({
       position: "absolute", top: -11, left: 34, zIndex: 2, background: "#6d28d9", color: "#fff", fontSize: 11, fontWeight: 700,
       padding: "2px 9px", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.25)", cursor: "help"
     }
-  }, "🤝 Claude · " + (r.ai.soHd ? "HĐ #" + r.ai.soHd : "chưa gắn HĐ") + " · HT " + (r.confirmedHach || r.ai.hach) + (r.ai.tin == null ? "" : " · " + r.ai.tin + "%")), onToggleSelect && /*#__PURE__*/React.createElement("input", {
+  }, "🤝 Claude · " + (r.ai.soHd ? "HĐ #" + r.ai.soHd + " · " : /^(131|331)/.test(r.confirmedHach || r.ai.hach || "") ? "chưa gắn HĐ · " : "") + "HT " + (r.confirmedHach || r.ai.hach) + (r.ai.tin == null ? "" : " · " + r.ai.tin + "%")), onToggleSelect && /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
     checked: !!isSelected,
     onClick: e => e.stopPropagation(),

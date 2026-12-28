@@ -9,9 +9,9 @@ function extractFn(name) {
 }
 const assert = (c, m) => { if (!c) throw new Error('THẤT BẠI: ' + m) };
 eval(extractFn('normVN'));
-var CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];
-assert(html.includes('const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];'), 'danh sách cột đồng bộ với bản test');
-eval(extractFn('claudeGopTaiKhoan')); eval(extractFn('claudeHachTaiKhoan')); eval(extractFn('claudeNoiBo')); eval(extractFn('phanTachVay')); eval(extractFn('mstThat')); eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudeCoTheBoSung')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
+var CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG", "TIEN_LAI"];
+assert(html.includes('const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG", "TIEN_LAI"];'), 'danh sách cột đồng bộ với bản test');
+eval(extractFn('claudeGopTaiKhoan')); eval(extractFn('claudeHachTaiKhoan')); eval(extractFn('claudeNoiBo')); eval(extractFn('phanTachVay')); eval(extractFn('mstThat')); eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudeCoTheBoSung')); eval(extractFn('claudeTachVay')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
 const hd = (so, ngay, mst, ten, tong) => ({ id: 'i' + so, so_hd: so, ngay, mst, ten_cty: ten, tong });
 const invDR = [hd('71', '15/04/2026', '3702753151', 'CÔNG TY TNHH CHẾ TẠO BƠM TS', 18360000), hd('5', '08/01/2026', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000), hd('112', '09/07/2025', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000)];
 const invDV = [hd('88', '02/02/2026', '0300000009', 'CÔNG TY ABC', 5000000)];
@@ -113,5 +113,26 @@ assert(kq2.capNhat.g5 && kq2.capNhat.g5.confirmedInvId === 'i5', 'GHI_DE = x th�
   assert(file([dong('c1', '', '0313605878', '', 'cũ')]).soXuLy === 0, 'không có gì mới thì bỏ qua');
   const n = file([dong('c7', '', '', 'CTY PHI LAO', 'tên trong nội dung')]);
   assert(n.soXuLy === 1 && n.capNhat.c7.ai.lyDo[0] === 'tên trong nội dung' && !('confirmedInvId' in n.capNhat.c7), 'chỉ có tên (chưa MST): bổ sung căn cứ');
+}
+// Trả nợ vay gộp gốc + lãi: TIEN_LAI -> tự tách, kể cả dòng đã gắn nguyên vào TK vay mà chưa tách
+{
+  const d = (id, them) => Object.assign({ id, tx: { date: '06/07/2026', desc: 'TRICH THU', debit: 77959327, credit: 0 }, confirmed: '' }, them);
+  const da = (hach, them) => Object.assign({ confirmed: 'yes', confirmedHach: hach, manualConfirm: false }, them);
+  const rows = [d('v1'), d('v2', da('3411-520903319')), d('v3', da('3411')), d('v4', da('6427')), d('v5', da('3411-520903319', { tachVay: { tk: '3411-520903319', goc: 1, lai: 2 } })), d('v6', da('3411-999')), d('v7'), d('v8')];
+  const file = (ds) => claudeApDungKetQua(rows, [], [], claudeDocKetQua([CLAUDE_COT_KETQUA].concat(ds)).ds);
+  const dong = (id, lai, hach, ghiDe) => [id, '', '', '', '', hach || '3411-520903319', 'gốc = dư nợ', ghiDe || '', '', lai];
+  const k = file([dong('v1', 3269860), dong('v2', '3.269.860'), dong('v3', '3269860.0')]);
+  assert(k.soXuLy === 3 && !k.loi.length, 'tách 3 dòng: ' + k.soXuLy + ' ' + k.loi);
+  for (const id of ['v1', 'v2', 'v3']) {
+    const c = Object.assign({}, rows.find(r => r.id === id), k.capNhat[id]);
+    const p = phanTachVay(c);
+    assert(p && p[0].hach === '3411-520903319' && p[0].amt === 74689467 && p[1].hach === '635' && p[1].amt === 3269860, id + ' gốc + lãi');
+  }
+  const l = file(['v4', 'v5', 'v6'].map(id => dong(id, 3269860)));
+  assert(l.soXuLy === 0 && l.boQua === 3, 'đã hạch toán khác / đã tách: không đụng');
+  assert(file([dong('v4', 3269860, '', 'x')]).soXuLy === 1, 'GHI_DE = x thì tách lại');
+  assert(file([dong('v7', 99999999)]).loi.length === 1 && file([dong('v7', -1)]).loi.length === 1, 'lãi sai thì báo lỗi');
+  const z = file([dong('v8', 0)]).capNhat.v8;
+  assert(z.confirmedHach === '3411-520903319' && !z.tachVay && z.khongCoLai === true, 'TIEN_LAI = 0: toàn bộ gốc');
 }
 console.log('PASS: gói dữ liệu cho Claude — xuất 6 sheet có ID + hướng dẫn/câu lệnh mẫu; nhập KET_QUA (tiêu đề lệch, HĐ theo ID/số HĐ+MST, chỉ MST, chỉ hạch toán), bỏ qua dòng đã xử lý, báo lỗi');

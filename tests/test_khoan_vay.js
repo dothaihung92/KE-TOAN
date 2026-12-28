@@ -9,7 +9,7 @@ function extractFn(name) {
 }
 const assert = (c, m) => { if (!c) throw new Error('THẤT BẠI: ' + m) };
 var TEN_LOAI_VAY = { giai_ngan: "giải ngân", goc: "trả gốc", lai: "trả lãi", goc_lai: "gốc + lãi (cần tách)", chua_ro: "chưa rõ gốc/lãi" };
-for (const f of ['normVN', 'khoaKhoanVay', 'timSoKhoanVay', 'phanLoaiGdVay', 'phanTachVay', 'chiaTheoSoSach', 'ngayChuanVay', 'goiYTachVay', 'capNhatTachVay', 'tongHopKhoanVay', 'capNhatKhoanVay', 'mstThat', 'claudeKhoaHoaDon', 'claudeApDungKetQua']) eval(extractFn(f));
+for (const f of ['normVN', 'khoaKhoanVay', 'timSoKhoanVay', 'phanLoaiGdVay', 'phanTachVay', 'chiaTheoSoSach', 'ngayChuanVay', 'goiYTachVay', 'capNhatTachVay', 'tongHopKhoanVay', 'capNhatKhoanVay', 'mstThat', 'claudeKhoaHoaDon', 'claudeCoTheBoSung', 'claudeTachVay', 'claudeApDungKetQua']) eval(extractFn(f));
 assert(khoaKhoanVay('3411-515446899') === '515446899' && khoaKhoanVay('3411-LD2311400495') === 'LD2311400495', 'khoá khoản vay');
 assert(timSoKhoanVay('GNOL 151.06012026 520903319') === '520903319', 'GNOL');
 assert(timSoKhoanVay('TRICH THU TIEN VAY - LAI 4148842 - ACCT VAY 507076899') === '507076899', 'ACCT VAY');
