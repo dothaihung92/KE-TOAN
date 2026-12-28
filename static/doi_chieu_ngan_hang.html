@@ -6496,6 +6496,41 @@ function ConfirmScreen({
     } catch (e) { showToast("Lỗi tạo TK khoản vay: " + e.message, "err"); }
     finally { setVayBusy(false); }
   };
+  // Tạo MỘT LƯỢT mọi TK khoản vay chưa có trong MISA (hỏi 1 lần), rồi gắn giao dịch của các khoản đã có TK
+  const taoTkVayHangLoat = async ds => {
+    setVayBusy(true);
+    try {
+      const xem = [], loi = [];
+      for (const { khoan, ten } of ds) {
+        try { xem.push({ khoan, ten, kq: await goiMisaVay("tao-tk-vay", { so_tk: khoan.so_tk, ten, preview: true }) }); }
+        catch (e) { loi.push(khoan.so_tk + ": " + e.message); }
+      }
+      if (!xem.length) throw new Error(loi[0] || "không có tài khoản nào để tạo");
+      const can = xem.filter(x => !x.kq.da_co), xong = xem.filter(x => x.kq.da_co);
+      const soGd = xem.reduce((s, x) => s + x.khoan.gd.filter(g => g.canGan).length, 0);
+      if (can.length && !window.confirm("Tạo " + can.length + " tài khoản trong MISA (chép cấu hình từ TK " + can[0].kq.chep_tu + "):\n\n" +
+        can.map(x => "  " + x.kq.so_tk + " — " + x.kq.ten).join("\n") + (loi.length ? "\n\n⚠ Không kiểm tra được " + loi.length + " TK (sẽ bỏ qua)" : "") +
+        "\n\nSau đó gắn " + soGd + " giao dịch của các khoản này. Tiếp tục?")) return;
+      let daTao = 0;
+      for (const x of can) {
+        showToast("Đang tạo TK " + (daTao + 1) + "/" + can.length + ": " + x.khoan.so_tk);
+        try { await goiMisaVay("tao-tk-vay", { so_tk: x.khoan.so_tk, ten: x.ten, preview: false }); xong.push(x); daTao++; }
+        catch (e) { loi.push(x.khoan.so_tk + ": " + e.message); }
+      }
+      let n = 0;
+      if (xong.length) {
+        const cu = (dsVay && dsVay.ds) || [];
+        const them = xong.filter(x => !cu.some(k => k.so_tk === x.khoan.so_tk)).map(x => ({ so_tk: x.khoan.so_tk, ten: x.kq.ten || x.ten || "", du_no: 0 }));
+        const tam = { ds: cu.concat(them), luc: new Date().toLocaleString("vi-VN") };
+        LS.set("khoanvay_" + co.id, tam); setDsVay(tam);
+        n = ganKhoanVay(xong.map(x => x.khoan), true);
+      }
+      showToast("✓ Đã tạo " + daTao + " TK trong MISA" + (n ? ", gắn " + n + " giao dịch" : "") + ". Nếu MISA đang mở, bấm Nạp lại danh mục tài khoản để thấy.");
+      if (loi.length) window.alert("Chưa tạo được " + loi.length + " tài khoản:\n\n" + loi.join("\n"));
+      await taiDsVay(true);
+    } catch (e) { showToast("Lỗi tạo TK khoản vay: " + e.message, "err"); }
+    finally { setVayBusy(false); }
+  };
   // Tự "gỡ" xác nhận tự động (Tầng 1 — khớp từ khoá từ điển) khi phát hiện giao dịch đó CŨNG khớp
   // gợi ý chuyển tiền nội bộ (internalSuggestions, tính ở trên) — từ khoá từ điển có thể khớp NHẦM
   // (VD tên/mã trong diễn giải chuyển khoản nội bộ trùng 1 phần với từ khoá đã gắn cho 1 NCC/KH),
@@ -8808,7 +8843,7 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
     }
   }), moKhoanVay && /*#__PURE__*/React.createElement(KhoanVayModal, {
     vay, luc: dsVay && dsVay.luc, daDoc: !!dsVay, busy: vayBusy,
-    onTai: () => taiDsVay(false), onGan: ganKhoanVay, onTach: tachVay, onTao: taoTkVay, onClose: () => setMoKhoanVay(false)
+    onTai: () => taiDsVay(false), onGan: ganKhoanVay, onTach: tachVay, onTao: taoTkVay, onTaoHet: taoTkVayHangLoat, onClose: () => setMoKhoanVay(false)
   }), misaBalanceResult && /*#__PURE__*/React.createElement(SoDuMisaModal, {
     d: misaBalanceResult,
     onLoc: locTuModalVaoBang,
@@ -8817,7 +8852,7 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
 }
 
 // ── 💰 Khoản vay: dư nợ theo MISA + giao dịch vay trong sao kê + tạo TK cho khoản mới ──
-function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTach, onClose }) {
+function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTaoHet, onTach, onClose }) {
   const e = React.createElement;
   const [tenMoi, setTenMoi] = useState({});
   const [hienHet, setHienHet] = useState(false);
@@ -8853,7 +8888,10 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTach, onC
         nut(busy ? "⏳ Đang đọc..." : "🔄 Đọc lại từ MISA", onTai, false, busy), nut("Đóng", onClose)),
       !daDoc && e("div", { style: { padding: 16, color: "var(--text2)" } }, "Chưa đọc được dữ liệu. Kiểm tra kết nối CSDL MISA của công ty rồi bấm \"Đọc lại từ MISA\"."),
       vay.moi.length > 0 && e("div", { style: { border: "1px solid #fca5a5", background: "#fef2f2", borderRadius: 8, padding: 10, marginBottom: 12 } },
-        e("div", { style: { fontWeight: 700, color: "#b91c1c", marginBottom: 6 } }, "🆕 Khoản vay mới — có trong sao kê nhưng chưa có tài khoản trong MISA"),
+        e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 } },
+          e("div", { style: { fontWeight: 700, color: "#b91c1c", flex: 1 } }, "🆕 Khoản vay mới — có trong sao kê nhưng chưa có tài khoản trong MISA"),
+          vay.moi.length > 1 && nut(busy ? "⏳ Đang tạo..." : "➕ Tạo tất cả " + vay.moi.length + " TK trong MISA & gắn",
+            () => onTaoHet(vay.moi.map(k => ({ khoan: k, ten: tenMoi[k.khoa] !== undefined ? tenMoi[k.khoa] : tenMau }))), true, busy)),
         vay.moi.map(k => e("div", { key: k.khoa, style: { marginBottom: 8 } },
           e("div", { style: { display: "flex", gap: 8, alignItems: "center", marginBottom: 3 } },
             e("strong", null, k.so_tk),
