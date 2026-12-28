@@ -4826,7 +4826,9 @@ let ssCn={dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]};       // CẬP NHẬT th�
 const SS_CN_COT=[['ho_ten','Họ và tên'],['gioi_tinh','Giới tính (Nam/Nữ)'],['ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['dan_toc','Dân tộc'],['noi_cap','Nơi cấp'],['cccd','Số giấy tờ pháp lý (CCCD)'],['ngay_cap','Ngày cấp (dd/mm/yyyy)'],['quoc_tich','Quốc tịch'],['dia_chi','Địa chỉ thường trú']];      // lưới 4 cột: 2 hàng x 4 ô thẳng hàng + địa chỉ cả hàng
 function ssCnDcSet(k,v){ssCn.dia_chi[k]=v;ssLuuTam()}
 function ssCnDtSet(v){ssCn.dien_thoai=v;ssLuuTam()}
-function ssCnLayDtHt(){ssCn.dien_thoai=((ssHienTrang||{}).dien_thoai||'');ssVeCapNhat();ssLuuTam()}
+function ssCnLayDtHt(){ssCn.dien_thoai=(((ssHienTrang||{}).dia_chi||{}).dien_thoai||'');ssVeCapNhat();ssLuuTam()}
+function ssCnEmailSet(v){ssCn.email=v;ssLuuTam()}
+function ssCnLayEmailHt(){ssCn.email=(((ssHienTrang||{}).dia_chi||{}).email||'');ssVeCapNhat();ssLuuTam()}
 function ssCnNguoiSet(i,k,v){ssCn.nguoi[i][k]=v;ssLuuTam()}
 function ssCnNguoiXoa(i){ssCn.nguoi.splice(i,1);ssVeCapNhat();ssLuuTam()}
 function ssCnNguoiThem(){ssCn.nguoi.push({quoc_tich:'Việt Nam',dan_toc:'Kinh'});ssVeCapNhat();ssLuuTam()}
@@ -4857,6 +4859,10 @@ function ssVeCapNhat(){
     <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px 10px;margin:6px 0 10px;align-items:end">
       ${o('ssCn_dien_thoai','Số điện thoại mới (ghi ở mục B; để trống = không cập nhật)',ssCn.dien_thoai,"ssCnDtSet(this.value)")}
     </div>
+    <b style="font-size:13px">Cập nhật thư điện tử (E-mail)</b> <button class="btn ghost sm" onclick="ssCnLayEmailHt()">↧ Lấy E-mail hiện tại</button>
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px 10px;margin:6px 0 10px;align-items:end">
+      ${o('ssCn_email','E-mail mới (ghi ở mục B; để trống = không cập nhật)',ssCn.email,"ssCnEmailSet(this.value)")}
+    </div>
     <b style="font-size:13px">Cập nhật thông tin người đại diện pháp luật và thành viên</b>
     <button class="btn ghost sm" onclick="ssCnLayNguoiHt()">↧ Lấy người đại diện + thành viên hiện tại</button>
     ${ssCn.nguoi.map((x,i)=>`<div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;background:#fafbfa">
@@ -4879,6 +4885,10 @@ function ssCnHtml(o){      // màn CN (Mẫu 19, mục B): 2 phần tùy chọn 
     <b style="font-size:13px">Cập nhật số điện thoại</b> <button class="btn ghost sm" onclick="ssCnLayDtHt()">↧ Lấy số hiện tại</button>
     <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px 10px;margin:6px 0 10px;align-items:end">
       ${o('ssCn_dien_thoai','Số điện thoại mới (ghi ở mục B; để trống = không cập nhật)',ssCn.dien_thoai,"ssCnDtSet(this.value)")}
+    </div>
+    <b style="font-size:13px">Cập nhật thư điện tử (E-mail)</b> <button class="btn ghost sm" onclick="ssCnLayEmailHt()">↧ Lấy E-mail hiện tại</button>
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:6px 10px;margin:6px 0 10px;align-items:end">
+      ${o('ssCn_email','E-mail mới (ghi ở mục B; để trống = không cập nhật)',ssCn.email,"ssCnEmailSet(this.value)")}
     </div>
     <b style="font-size:13px">Cập nhật thông tin người đại diện pháp luật</b> <button class="btn ghost sm" onclick="ssCnLayNguoiHt()">↧ Lấy người đại diện hiện tại</button>
     ${ssCn.nguoi.map((x,i)=>`<div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0;background:#fafbfa">
@@ -5152,10 +5162,10 @@ function ssTruongNguoi(x,khoi){     // các ô thông tin cá nhân trên trang 
 }
 function ssNhomCapNhat(du,nhom,nhac){
   // CẬP NHẬT (không đổi nội dung đăng ký): địa chỉ mới; người đại diện pháp luật và thành viên -> bấm "Tạo mới" và nhập lại đầy đủ (kèm vốn góp của thành viên); dòng cũ bạn tự Xóa sau khi Lưu
-  const cn=du.cap_nhat||ssCn,a=cn.dia_chi||{},ds=(cn.nguoi||[]).filter(x=>(x.ho_ten||'').trim()),dt=String(cn.dien_thoai||'').trim();
-  if(a.so_nha||a.xa||a.tinh||dt){
+  const cn=du.cap_nhat||ssCn,a=cn.dia_chi||{},ds=(cn.nguoi||[]).filter(x=>(x.ho_ten||'').trim()),dt=String(cn.dien_thoai||'').trim(),em=String(cn.email||'').trim();
+  if(a.so_nha||a.xa||a.tinh||dt||em){
     const tr=[],khoi=SS_KHOI_DIEN.dia_chi,them=(ten,nhan,v,chuoi)=>{v=String(v||'').trim();if(v)tr.push({ten,nhan,gia_tri:v,tien_to:false,khoi,chuoi:!!chuoi})};
-    them('Số nhà/đường','^số nhà',a.so_nha);them('Tỉnh/Thành phố','^tỉnh\\/thành',a.tinh,true);them('Xã/Phường','^xã\\/phường',a.xa,true);them('Điện thoại','^điện thoại',dt);
+    them('Số nhà/đường','^số nhà',a.so_nha);them('Tỉnh/Thành phố','^tỉnh\\/thành',a.tinh,true);them('Xã/Phường','^xã\\/phường',a.xa,true);them('Điện thoại','^điện thoại',dt);them('Thư điện tử','^(e-?mail|thư điện tử)',em);
     if(tr.length)nhom.push({ten:'Cập nhật địa chỉ trụ sở chính',vao_khoi:khoi,tao_moi:false,truong:tr});
   }
   const khoiTv=/một thành viên/i.test((du.dn||{}).loai_hinh||'')?'Thông tin về chủ sở hữu':'Thông tin về thành viên';

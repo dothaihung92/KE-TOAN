@@ -50,6 +50,12 @@ du6 = json.loads(json.dumps(DU)); du6["cap_nhat"] = {"dien_thoai": "0909123456"}
 t6 = [p.text for p in g.soan_mau12(du6, {}).paragraphs if p.text.strip()]
 assert "1. Cập nhật số điện thoại:" in t6 and "Số điện thoại: 0909123456" in t6 and not any("Cập nhật địa chỉ" in x or "đại diện pháp luật và thành viên:" in x for x in t6)
 assert not any("điện thoại" in x.lower() and "Cập nhật" in x for x in [p.text for p in g.soan_mau12(DU, {}).paragraphs])      # không nhập thì không ghi
+# cập nhật E-MAIL: đứng sau số điện thoại, trước phần người; không nhập thì không ghi
+du7 = json.loads(json.dumps(du5)); du7["cap_nhat"]["email"] = " ketoan@vidu.vn "
+t7 = [p.text for p in g.soan_mau12(du7, {}).paragraphs if p.text.strip()]
+k = t7.index("3. Cập nhật thư điện tử (E-mail):")
+assert t7[k + 1] == "Thư điện tử: ketoan@vidu.vn" and t7[k + 2] == "4. Cập nhật thông tin đại diện pháp luật và thành viên:" and t7.index("2. Cập nhật số điện thoại:") < k, t7[k - 3:k + 3]
+assert not any("Cập nhật thư điện tử" in x for x in t5)
 print("PASS 2b: cập nhật số điện thoại ghi ở mục B (đánh số kế tiếp), chỉ ghi khi có nhập.")
 
 # cùng 'Bổ sung' tự do: vẫn điền các dòng chấm còn lại
@@ -89,6 +95,10 @@ const { chromium } = require('playwright');
   await pg.evaluate("(()=>{let e=document.getElementById('ssCapNhatBox');while(e&&e!==document.body){if(getComputedStyle(e).display==='none')e.style.display='block';e=e.parentElement}})()");
   await pg.fill('#ssCnDc_xa', 'Phường Mới');
   r.sau = await pg.evaluate(() => ssThuThap().cap_nhat.dia_chi.xa);
+  await pg.evaluate(() => { ssHienTrang.dia_chi.dien_thoai = '0914000000'; ssHienTrang.dia_chi.email = 'cu@vidu.vn'; ssCnLayDtHt(); ssCnLayEmailHt(); });
+  r.lay = await pg.evaluate(() => [document.getElementById('ssCn_dien_thoai').value, document.getElementById('ssCn_email').value]);
+  await pg.fill('#ssCn_email', 'moi@vidu.vn');
+  r.dien = await pg.evaluate(() => ssTaoDuLieuDien().nhom.filter(n => n.ten === 'Cập nhật địa chỉ trụ sở chính').flatMap(n => n.truong).filter(t => t.ten === 'Thư điện tử').map(t => t.gia_tri));
   r.loi = loi;
   console.log('@@' + JSON.stringify(r));
   await b.close();
@@ -105,6 +115,7 @@ r = json.loads(dd[0][2:])
 assert r["loai"] == ["cap_nhat"] and r["dc"] == "Phường Tân Thới Hiệp" and r["n"] == 18, r          # 2 người x 9 ô (người đại diện trùng thành viên đã gộp)
 assert [x["ho_ten"] for x in r["cn"]["nguoi"]] == ["NGUYỄN QUỐC ĐẠT", "VÕ THỊ HUỲNH NHƯ"] and r["cn"]["nguoi"][0]["ngay_sinh"] == "12/04/1986" and r["sau"] == "Phường Mới", r
 assert not [e for e in r["loi"] if "Failed to fetch" not in e], r["loi"]
+assert r["lay"] == ["0914000000", "cu@vidu.vn"] and r["dien"] == ["moi@vidu.vn"], r
 print("PASS 5: giao diện: tick 'Chỉ CẬP NHẬT thông tin' -> tự điền địa chỉ + người đại diện/thành viên hiện tại (gộp trùng), sửa được từng ô, dữ liệu đi vào hồ sơ.")
 
 # Mục CSHHL của Mẫu 12: CẬP NHẬT/BỔ SUNG (DN thành lập trước 01/7/2025) -> mục b); THAY ĐỔI -> mục a)

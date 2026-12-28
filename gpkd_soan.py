@@ -690,6 +690,11 @@ def _dong_cap_nhat(du, chi_dai_dien=False):
         so += 1
         dong.append((f"{so}. Cập nhật số điện thoại:", True, True, None))
         dong.append((f"Số điện thoại: {dt}", False, False, None))
+    em = str(cn.get("email") or "").strip()
+    if em:      # cập nhật thư điện tử (E-mail) của doanh nghiệp, đứng sau số điện thoại
+        so += 1
+        dong.append((f"{so}. Cập nhật thư điện tử (E-mail):", True, True, None))
+        dong.append((f"Thư điện tử: {em}", False, False, None))
     ng = [x for x in (cn.get("nguoi") or []) if (x.get("ho_ten") or "").strip()]
     if ng:
         so += 1
