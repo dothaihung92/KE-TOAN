@@ -1257,9 +1257,24 @@ function xepHoaDonTheoTienVaNgay(ds, amt, txDate) {
 }
 
 // ===== 🤝 GÓI DỮ LIỆU CHO CLAUDE: xuất Excel -> tải lên Claude -> Claude trả file KET_QUA -> nhập lại ===== (hàm thuần, kiểm thử bằng Node)
-const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE"];
+const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];
 function claudeTrangThai(r) { return r.confirmed === "yes" ? (r.ai ? "AI xử lý" : (r.manualConfirm ? "Thủ công" : "Tự động")) : r.confirmed === "no" ? "Sai" : "Chờ"; }
 function claudeKhoaHoaDon(i) { return i.id || (i.so_hd + "_" + i.ngay); }
+// Gộp sao kê của TẤT CẢ tài khoản công ty thành 1 danh sách, mỗi dòng nhớ mình thuộc tài khoản nào.
+function claudeGopTaiKhoan(dsTk) {
+  return (dsTk || []).reduce((a, t) => a.concat((t.rows || []).filter(r => r && r.tx).map(r => ({ ...r, _tkId: t.id, _tk: t.label, _loaiTien: t.currency || "VND" }))), []);
+}
+// Mã hạch toán khi chuyển nội bộ sang/từ tài khoản tk — giống nút "⇔ Nội bộ" trên màn hình (lấy nguyên tên tài khoản).
+function claudeHachTaiKhoan(tk) { return String((tk && tk.label) || "").trim() || (tk && tk.currency === "USD" ? "1122" : "1121"); }
+function claudeNoiBo(r, tkKia, hach, rec, luc) {
+  const ra = (r.tx.debit || 0) > 0;
+  return {
+    confirmed: "yes", confirmedMST: "", confirmedName: "⇔ Nội bộ – " + (ra ? "Chuyển sang " : "Nhận từ ") + tkKia.label + " (" + (tkKia.currency || "VND") + ")",
+    confirmedLoai: ra ? "DAUVAO" : "DAURA", confirmedInvId: "", confirmedHach: hach, manualConfirm: false, manualKw: "", _internalChecked: true,
+    isInternal: true, internalAccId: tkKia.id, internalAccLabel: tkKia.label, internalSkip: ra, isCash: false,
+    ai: { tin: null, lyDo: [rec.GHI_CHU || "Chuyển tiền nội bộ"], soHd: "", ngayHd: "", hach, luc, nguon: "claude" }
+  };
+}
 function claudePrompt() {
   const L = [
     "BẠN LÀ KẾ TOÁN VIÊN VIỆT NAM RẤT CẨN THẬN. HÃY ĐỌC TOÀN BỘ FILE EXCEL NÀY VÀ LÀM THEO HƯỚNG DẪN SAU, KHÔNG HỎI LẠI.",
@@ -1274,6 +1289,7 @@ function claudePrompt() {
     "- KET_QUA: mẫu cột của file trả lời.",
     "",
     "3. VIỆC 1 — XỬ LÝ GIAO DỊCH \"Chờ\" (chỉ điền dòng bạn CHẮC CHẮN)",
+    "0) CHUYỂN TIỀN NỘI BỘ (làm TRƯỚC TIÊN khi GIAO_DICH có nhiều TAI_KHOAN_NH; xem sheet TAI_KHOAN): tiền RA ở tài khoản này và tiền VÀO ở tài khoản khác của cùng công ty, cùng số tiền (cùng LOAI_TIEN), cùng ngày hoặc lệch vài ngày, nội dung hợp lý (tên chính công ty, số tài khoản kia, \"chuyển tiền\", \"CK nội bộ\", trả nợ vay/lãi qua ngân hàng kia...). Khi đó điền 2 dòng KET_QUA, mỗi vế 1 dòng, cột ID_DOI_UNG = ID_GIAO_DICH của vế kia; để trống ID_HOA_DON, MST, HACH_TOAN (phần mềm tự hạch toán). Khác loại tiền (mua/bán ngoại tệ) cũng ghép được nếu nội dung nêu rõ. Nếu rõ là chuyển sang/nhận từ tài khoản khác của công ty nhưng KHÔNG thấy vế kia trong sao kê: HACH_TOAN = đúng tên TAI_KHOAN_NH của tài khoản kia, để trống ID_DOI_UNG. Giao dịch đã gắn có HACH_TOAN_DA_GAN = X là vế còn lại của chuyển tiền nội bộ đã hạch toán ở vế kia — không sửa.",
     "a) Giao dịch là thanh toán hoá đơn: chọn hoá đơn có TONG_TIEN khớp đúng số tiền (hoặc TỔNG của nhiều hoá đơn cùng công ty khi nội dung ghi nhiều số HĐ — khi đó điền TẤT CẢ ID_HOA_DON cách nhau dấu ; vd id1;id2;id3; ngược lại nếu 1 hoá đơn được trả bằng NHIỀU giao dịch (cọc + phần còn lại) thì giao dịch lớn nhất mang ID_HOA_DON, các giao dịch còn lại chỉ điền MST + TEN_CTY + HACH_TOAN, ghi chú \"thanh toán 1 phần HĐ …\"). Hãy thử cộng các số HĐ trong nội dung và các tổ hợp hoá đơn của đúng công ty đó để tìm tổ hợp bằng đúng số tiền, đồng thời hợp lý về nội dung (số hoá đơn, tên công ty viết tắt/không dấu, ngày hoá đơn gần ngày giao dịch). Nếu nhiều hoá đơn cùng số tiền, chọn hoá đơn có tên công ty khớp nội dung, rồi hoá đơn gần ngày giao dịch nhất; chưa phân biệt được thì BỎ QUA. Không gắn hoá đơn đã có DA_GAN_CHO_GIAO_DICH trừ khi nội dung nêu rõ đúng số HĐ đó. Một hoá đơn chỉ gắn cho 1 giao dịch.",
     "   Hạch toán mặc định: tiền vào 131, tiền ra 331 (xem TU_DIEN trước).",
     "b) Giao dịch KHÔNG có hoá đơn thì chỉ điền HACH_TOAN: phí ngân hàng (PHI IB, PHI CK, THU PHI...) → 6427 (hoặc theo TU_DIEN); chi lãi tiền gửi nhận về → 515; lãi vay/phạt trả ngân hàng → 635; trả gốc vay → 3411; chi lương → 334; rút tiền mặt / nộp tiền mặt → 1111; hoàn tiền/chuyển nhầm → để người dùng xem (bỏ qua) nếu không chắc.",
@@ -1288,6 +1304,7 @@ function claudePrompt() {
     "5. FILE KẾT QUẢ (BẮT BUỘC)",
     "Tạo file Excel .xlsx gồm:",
     "- Sheet tên đúng KET_QUA, dòng 1 là tiêu đề: " + CLAUDE_COT_KETQUA.join(" | ") + ". Mỗi dòng = 1 giao dịch đã xử lý.",
+    "  ID_DOI_UNG: chỉ dùng cho chuyển tiền nội bộ (mục 0), còn lại để trống.",
     "  ID_GIAO_DICH: copy y nguyên từ GIAO_DICH (bắt buộc). ID_HOA_DON: copy từ HD_DAU_RA/HD_DAU_VAO (nếu không có hoá đơn thì để trống). SO_HD, MST, TEN_CTY: copy từ hoá đơn đã chọn. HACH_TOAN: chỉ số tài khoản (131, 331, 6427...). GHI_CHU: lý do ngắn. GHI_DE: trống, hoặc x khi sửa giao dịch đã gắn.",
     "- Sheet DE_LAI: các giao dịch Chờ bạn chưa chắc (ID_GIAO_DICH, NGAY, SỐ TIỀN, NỘI DUNG, lý do/ứng viên).",
     "- Sheet KIEM_TRA_DA_GAN: kết luận kiểm tra giao dịch đã gắn (ID_GIAO_DICH, đúng/sai/nghi ngờ, lý do).",
@@ -1306,23 +1323,25 @@ function mstThat(v) {
   const d = t.replace(/[\s.]/g, "");
   return /^\d{9,13}(-\d{3})?$/.test(d) ? d : "";
 }
-function claudeTaoGoi(rows, invDV, invDR, dict, tenCty) {
+function claudeTaoGoi(rows, invDV, invDR, dict, tenCty, taiKhoan) {
   const daGan = {};
   (rows || []).forEach(r => { if (r.confirmed === "yes" && r.confirmedInvId) String(r.confirmedInvId).split(",").forEach(k => { if (k) daGan[k] = r.id; }); });
   const hd = ds => [["ID_HOA_DON", "SO_HD", "NGAY", "MST", "TEN_CTY", "TONG_TIEN", "DA_GAN_CHO_GIAO_DICH"]].concat((ds || []).map(i => [claudeKhoaHoaDon(i), i.so_hd || "", i.ngay || "", mstThat(i.mst), i.ten_cty || "", i.tong || 0, daGan[claudeKhoaHoaDon(i)] || ""]));
-  const gd = [["ID_GIAO_DICH", "NGAY", "NOI_DUNG", "THU_TIEN_VAO", "CHI_TIEN_RA", "TRANG_THAI", "MST_DA_GAN", "TEN_DA_GAN", "HACH_TOAN_DA_GAN", "ID_HOA_DON_DA_GAN", "GOI_Y_CUA_PHAN_MEM"]].concat((rows || []).filter(r => r.tx).map(r => [
+  const gd = [["ID_GIAO_DICH", "NGAY", "NOI_DUNG", "THU_TIEN_VAO", "CHI_TIEN_RA", "TRANG_THAI", "MST_DA_GAN", "TEN_DA_GAN", "HACH_TOAN_DA_GAN", "ID_HOA_DON_DA_GAN", "GOI_Y_CUA_PHAN_MEM", "TAI_KHOAN_NH", "LOAI_TIEN"]].concat((rows || []).filter(r => r.tx).map(r => [
     r.id, r.tx.date || "", r.tx.desc || "", r.tx.credit || 0, r.tx.debit || 0, claudeTrangThai(r), mstThat(r.confirmedMST), r.confirmedName || "", r.confirmedHach || "", r.confirmedInvId || "",
-    (r.invMatches || []).slice(0, 2).map(x => "HĐ " + x.so_hd + " " + (x.ten_cty || "")).join(" | ")]));
+    (r.invMatches || []).slice(0, 2).map(x => "HĐ " + x.so_hd + " " + (x.ten_cty || "")).join(" | "), r._tk || "", r._loaiTien || r.tx.currency || "VND"]));
   const cho = (rows || []).filter(r => !r.confirmed).length;
   const huongDan = [
     ["GÓI DỮ LIỆU ĐỐI CHIẾU NGÂN HÀNG" + (tenCty ? " — " + tenCty : "")], ["Xuất lúc " + new Date().toLocaleString("vi-VN") + " · " + (rows || []).length + " giao dịch (" + cho + " đang Chờ) · " + (invDR || []).length + " hoá đơn đầu ra · " + (invDV || []).length + " hoá đơn đầu vào"], [""],
-    ["CÁC SHEET"], ["GIAO_DICH: sao kê ngân hàng + trạng thái hiện tại. THU_TIEN_VAO khớp với HD_DAU_RA; CHI_TIEN_RA khớp với HD_DAU_VAO."], ["HD_DAU_RA / HD_DAU_VAO: hoá đơn (cột DA_GAN_CHO_GIAO_DICH = hoá đơn đã gắn cho giao dịch nào)."], ["TU_DIEN: từ khoá -> công ty/hạch toán phần mềm đã học."], ["KET_QUA: sheet TRẢ LỜI — Claude điền vào đây (đang để trống)."], [""],
+    ["CÁC SHEET"], ["GIAO_DICH: sao kê ngân hàng + trạng thái hiện tại. THU_TIEN_VAO khớp với HD_DAU_RA; CHI_TIEN_RA khớp với HD_DAU_VAO."], ["HD_DAU_RA / HD_DAU_VAO: hoá đơn (cột DA_GAN_CHO_GIAO_DICH = hoá đơn đã gắn cho giao dịch nào)."], ["TU_DIEN: từ khoá -> công ty/hạch toán phần mềm đã học."], ["TAI_KHOAN (khi công ty có nhiều tài khoản): các tài khoản ngân hàng của CHÍNH công ty — dùng để nhận ra chuyển tiền nội bộ."], ["KET_QUA: sheet TRẢ LỜI — Claude điền vào đây (đang để trống)."], [""],
     ["CÁCH LÀM"], ["1) Tải file này lên Claude (claude.ai) cùng câu lệnh mẫu bên dưới."], ["2) Claude trả về 1 file Excel có sheet KET_QUA."], ["3) Trong phần mềm bấm \"📥 Nhập kết quả Claude\", chọn file đó, kiểm tra tóm tắt rồi đồng ý. Các dòng Claude xử lý hiện ở mục \"AI xử lý\" (hoàn tác được)."], [""],
     ["ĐỊNH DẠNG SHEET KET_QUA (mỗi dòng = 1 giao dịch Claude đã xử lý)"], [CLAUDE_COT_KETQUA.join(" | ")],
-    ["ID_GIAO_DICH: bắt buộc, copy đúng từ sheet GIAO_DICH. ID_HOA_DON: nên có, copy từ HD_DAU_RA/HD_DAU_VAO (hoặc dùng SO_HD + MST). HACH_TOAN: số tài khoản, vd 131, 331, 6427. GHI_CHU: lý do ngắn. GHI_DE: để trống (chỉ ghi \"x\" khi muốn ghi đè giao dịch đã xử lý)."], [""],
+    ["ID_GIAO_DICH: bắt buộc, copy đúng từ sheet GIAO_DICH. ID_HOA_DON: nên có, copy từ HD_DAU_RA/HD_DAU_VAO (hoặc dùng SO_HD + MST). HACH_TOAN: số tài khoản, vd 131, 331, 6427. GHI_CHU: lý do ngắn. GHI_DE: để trống (chỉ ghi \"x\" khi muốn ghi đè giao dịch đã xử lý). ID_DOI_UNG: ID_GIAO_DICH của vế bên kia khi là chuyển tiền nội bộ."], [""],
     ["CÂU LỆNH ĐÃ NẰM SẴN Ở SHEET PROMPT (đầu file) — chỉ cần tải file lên chatbot và gửi: \"Hãy làm theo hướng dẫn trong sheet PROMPT\""]];
   const tuDien = [["TU_KHOA", "MST", "TEN_CTY", "HACH_TOAN"]].concat((dict || []).map(d => [d.keyword || "", d.mst || "", d.ten_cty || "", d.hach_toan || ""]));
-  return { PROMPT: claudePrompt(), HUONG_DAN: huongDan, GIAO_DICH: gd, HD_DAU_RA: hd(invDR), HD_DAU_VAO: hd(invDV), TU_DIEN: tuDien, KET_QUA: [CLAUDE_COT_KETQUA.slice()] };
+  const nhieuTk = (taiKhoan || []).length > 1;
+  const sheetTk = !nhieuTk ? {} : { TAI_KHOAN: [["TAI_KHOAN_NH", "LOAI_TIEN", "NGAN_HANG", "SO_TAI_KHOAN", "SO_GIAO_DICH"]].concat(taiKhoan.map(t => [t.label, t.currency || "VND", t.bankName || "", t.accountNo || "", (t.rows || []).length])) };
+  return { PROMPT: claudePrompt(), HUONG_DAN: huongDan, ...sheetTk, GIAO_DICH: gd, HD_DAU_RA: hd(invDR), HD_DAU_VAO: hd(invDV), TU_DIEN: tuDien, KET_QUA: [CLAUDE_COT_KETQUA.slice()] };
 }
 function claudeDocKetQua(aoa) {
   const chuan = v => normVN(String(v == null ? "" : v)).replace(/[^A-Z0-9]/g, "");
@@ -1340,15 +1359,50 @@ function claudeDocKetQua(aoa) {
   }
   return { ds, thieuCot: [] };
 }
-function claudeApDungKetQua(rows, invDV, invDR, ds) {
+function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
   const capNhat = {}, loi = []; let boQua = 0, canhBao = 0; const luc = new Date().toISOString();
   const theoId = {}; (rows || []).forEach(r => { theoId[String(r.id)] = r; });
   const soDigits = v => String(v || "").replace(/\D/g, "");
   const chuanMst = v => { const d = soDigits(v); return d.length === 9 ? "0" + d : d; };
+  const dsTk = taiKhoan || [];
+  const tkCua = r => dsTk.find(t => t.id === r._tkId);
+  const ghiDe = rec => /^(x|1|co|có|yes)$/i.test((rec && rec.GHI_DE) || "");
+  // Chuyển tiền nội bộ (có ID_DOI_UNG): xử lý CẢ CẶP trước — vế tiền ra mang mã tài khoản nhận, vế tiền vào "X".
+  const daLam = new Set();
+  const recTheoId = {}; (ds || []).forEach(rec => { recTheoId[String(rec.ID_GIAO_DICH)] = rec; });
   for (const rec of ds) {
+    const id = String(rec.ID_GIAO_DICH), id2 = String(rec.ID_DOI_UNG || "");
+    if (!id2 || daLam.has(id)) continue;
+    daLam.add(id);
+    const recKia = recTheoId[id2];
+    if (recKia && (!recKia.ID_DOI_UNG || String(recKia.ID_DOI_UNG) === id)) daLam.add(id2);
+    const a = theoId[id], b = theoId[id2], dau = "dòng " + rec._dong + ": ";
+    if (!a || !b) { loi.push(dau + "không thấy giao dịch " + (a ? id2 : id)); continue; }
+    const ta = tkCua(a), tb = tkCua(b);
+    if (!ta || !tb || ta.id === tb.id) { loi.push(dau + "cặp nội bộ phải thuộc 2 tài khoản khác nhau"); continue; }
+    if (((a.tx.debit || 0) > 0) === ((b.tx.debit || 0) > 0)) { loi.push(dau + "cặp nội bộ phải gồm 1 tiền ra và 1 tiền vào"); continue; }
+    const soTien = x => Math.max(x.tx.debit || 0, x.tx.credit || 0);
+    if ((ta.currency || "VND") === (tb.currency || "VND") && Math.abs(soTien(a) - soTien(b)) >= 1) { loi.push(dau + "cặp nội bộ lệch số tiền"); continue; }
+    if (capNhat[a.id] || capNhat[b.id]) { loi.push(dau + "giao dịch đã nằm trong 1 cặp nội bộ khác"); continue; }
+    if ((a.confirmed || b.confirmed) && !ghiDe(rec) && !ghiDe(recKia)) {
+      boQua++;
+      if (!a.confirmed || !b.confirmed) loi.push(dau + "1 vế của cặp nội bộ đã xử lý sẵn (cần GHI_DE = x)");
+      continue;
+    }
+    const ra = (a.tx.debit || 0) > 0 ? a : b, vao = ra === a ? b : a;
+    capNhat[ra.id] = claudeNoiBo(ra, tkCua(vao), claudeHachTaiKhoan(tkCua(vao)), rec, luc);
+    capNhat[vao.id] = claudeNoiBo(vao, tkCua(ra), "X", rec, luc);
+  }
+  for (const rec of ds) {
+    if (daLam.has(String(rec.ID_GIAO_DICH))) continue;
     const r = theoId[String(rec.ID_GIAO_DICH)];
     if (!r) { loi.push("dòng " + rec._dong + ": không thấy giao dịch " + rec.ID_GIAO_DICH); continue; }
-    if (r.confirmed && !/^(x|1|co|có|yes)$/i.test(rec.GHI_DE) ) { boQua++; continue; }
+    if (capNhat[r.id] && capNhat[r.id].isInternal) continue;
+    if (r.confirmed && !ghiDe(rec)) { boQua++; continue; }
+    // HACH_TOAN là tên 1 tài khoản NH khác của công ty -> chuyển nội bộ không có vế đối ứng trong sao kê
+    const hachTk = String(rec.HACH_TOAN || "").trim().toLowerCase();
+    const tkNb = dsTk.length > 1 && hachTk ? dsTk.find(t => t.id !== r._tkId && [t.label, t.misaAcct].some(x => x && String(x).trim().toLowerCase() === hachTk)) : null;
+    if (tkNb) { capNhat[r.id] = claudeNoiBo(r, tkNb, claudeHachTaiKhoan(tkNb), rec, luc); continue; }
     const credit = r.tx.credit > 0, amt = Math.max(r.tx.debit || 0, r.tx.credit || 0);
     const pool = ((credit ? invDR : invDV) || []).map(i => ({ ...i, loai: credit ? "DAURA" : "DAUVAO" }));
     // Một giao dịch có thể trả NHIỀU hoá đơn: ID_HOA_DON / SO_HD ngăn cách bằng ; hoặc , hoặc | hoặc khoảng trắng
@@ -1375,7 +1429,7 @@ function claudeApDungKetQua(rows, invDV, invDR, ds) {
     if (inv && amt && Math.abs(tongHd - amt) / amt > 0.02) { ly.push("⚠ số tiền HĐ " + Number(tongHd).toLocaleString("vi-VN") + " lệch giao dịch"); canhBao++; }
     capNhat[r.id] = {
       confirmed: "yes", confirmedMST: mst, confirmedName: ten || "", confirmedLoai: inv ? inv.loai : (credit ? "DAURA" : "DAUVAO"), confirmedInvId: invs.map(claudeKhoaHoaDon).join(","), confirmedHach: hach,
-      manualConfirm: false, manualKw: "",
+      manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, internalAccId: null, internalAccLabel: "", internalSkip: false, isCash: false,
       ai: { tin: null, lyDo: ly, soHd: inv ? invs.map(i => i.so_hd || "").join("+") : rec.SO_HD, ngayHd: inv ? (inv.ngay || "") : "", hach, luc, nguon: "claude" }
     };
   }
@@ -5935,17 +5989,26 @@ function ConfirmScreen({
     showToast(`Đã gắn ${selectedInvs.length} hoá đơn (tổng ${fmt(selectedSum)})`);
   };
   // ── 🤝 Gói dữ liệu cho Claude ──
+  // Sao kê của MỌI tài khoản (không chỉ tab đang mở) — để Claude nhận ra chuyển tiền nội bộ giữa các tài khoản.
+  const taiKhoanChoClaude = () => allAccounts.map(a => ({
+    id: a.id, label: a.label || "TK chính", currency: a.currency || "VND", misaAcct: a.misaAcct || "",
+    bankName: a.bankName || suggestBankName(a.label), accountNo: a.accountNo || suggestAccountNo(a.label),
+    rows: (allAccounts.length === 1 || a.id === activeTabAccId) ? rows : getOtherRows(a.id)
+  }));
   const xuatGoiClaude = () => {
     try {
-      const goi = claudeTaoGoi(rows, invDV, invDR, [...coDict, ...globalDict], co && co.name);
+      const tks = taiKhoanChoClaude();
+      const tatCa = claudeGopTaiKhoan(tks);
+      const goi = claudeTaoGoi(tatCa, invDV, invDR, [...coDict, ...globalDict], co && co.name, tks);
       const wb = XLSX.utils.book_new();
       Object.keys(goi).forEach(ten => {
         const ws = XLSX.utils.aoa_to_sheet(goi[ten]);
-        ws["!cols"] = ten === "GIAO_DICH" ? [{ wch: 14 }, { wch: 11 }, { wch: 70 }, { wch: 14 }, { wch: 14 }, { wch: 11 }, { wch: 14 }, { wch: 30 }, { wch: 10 }, { wch: 18 }, { wch: 40 }] : (ten === "HUONG_DAN" || ten === "PROMPT") ? [{ wch: 160 }] : undefined;
+        ws["!cols"] = ten === "GIAO_DICH" ? [{ wch: 14 }, { wch: 11 }, { wch: 70 }, { wch: 14 }, { wch: 14 }, { wch: 11 }, { wch: 14 }, { wch: 30 }, { wch: 10 }, { wch: 18 }, { wch: 40 }, { wch: 16 }, { wch: 8 }] : ten === "TAI_KHOAN" ? [{ wch: 20 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 14 }] : (ten === "HUONG_DAN" || ten === "PROMPT") ? [{ wch: 160 }] : undefined;
         XLSX.utils.book_append_sheet(wb, ws, ten);
       });
       XLSX.writeFile(wb, "ClaudeGoi_" + String((co && co.name) || "export").replace(/[\\/:*?"<>|]/g, " ").trim() + "_" + new Date().toLocaleDateString("vi-VN").replace(/\//g, "-") + ".xlsx");
-      showToast("🤝 Đã xuất gói dữ liệu cho Claude (" + rows.length + " giao dịch). Chỉ cần tải file lên Claude (hoặc chatbot khác) — câu lệnh đã nằm sẵn ở sheet PROMPT.");
+      const trong = tks.filter(t => !t.rows.length).map(t => t.label);
+      showToast("🤝 Đã xuất gói dữ liệu cho Claude: " + tatCa.length + " giao dịch" + (tks.length > 1 ? " (" + tks.map(t => t.label + " " + t.rows.length).join(", ") + ")" : "") + (trong.length ? " — ⚠ chưa có sao kê đã xử lý: " + trong.join(", ") : "") + ". Chỉ cần tải file lên Claude — câu lệnh đã nằm sẵn ở sheet PROMPT.", trong.length ? "warn" : "ok");
     } catch (e) { showToast("Lỗi xuất gói Claude: " + e.message, "err"); }
   };
   const nhapKetQuaClaude = file => {
@@ -5958,13 +6021,30 @@ function ConfirmScreen({
         const aoa = XLSX.utils.sheet_to_json(wb.Sheets[ten], { header: 1, defval: "", raw: false });
         const dk = claudeDocKetQua(aoa);
         if (dk.thieuCot.length) { showToast("File không có cột ID_GIAO_DICH — kiểm tra sheet KET_QUA của Claude trả về", "err"); return; }
-        const kq = claudeApDungKetQua(rows, invDV, invDR, dk.ds);
-        const tt = "Claude trả về " + dk.ds.length + " dòng:\n• Sẽ áp dụng: " + kq.soXuLy + " giao dịch\n• Bỏ qua (đã xử lý sẵn): " + kq.boQua + (kq.canhBao ? "\n• ⚠ " + kq.canhBao + " dòng số tiền hoá đơn lệch giao dịch" : "") + (kq.loi.length ? "\n• Lỗi: " + kq.loi.length + " dòng (vd " + kq.loi.slice(0, 3).join("; ") + ")" : "") + "\n\nÁp dụng? (hoàn tác được ở mục AI xử lý)";
-        if (!kq.soXuLy) { window.alert(tt.replace("\n\nÁp dụng? (hoàn tác được ở mục AI xử lý)", "")); return; }
-        if (!window.confirm(tt)) return;
-        setRowsH(prev => prev.map(r => kq.capNhat[r.id] ? { ...r, ...kq.capNhat[r.id] } : r));
-        setFilter("ai");
-        showToast("🤝 Đã nhập kết quả Claude: " + kq.soXuLy + " giao dịch — xem mục \"AI xử lý\"");
+        const tks = taiKhoanChoClaude();
+        const kq = claudeApDungKetQua(claudeGopTaiKhoan(tks), invDV, invDR, dk.ds, tks);
+        const theoTk = tks.map(t => ({ t, n: t.rows.filter(r => kq.capNhat[r.id]).length })).filter(x => x.n);
+        const tt = "Claude trả về " + dk.ds.length + " dòng:\n• Sẽ áp dụng: " + kq.soXuLy + " giao dịch" + (tks.length > 1 && theoTk.length ? " (" + theoTk.map(x => x.t.label + ": " + x.n).join(", ") + ")" : "") + "\n• Bỏ qua (đã xử lý sẵn): " + kq.boQua + (kq.canhBao ? "\n• ⚠ " + kq.canhBao + " dòng số tiền hoá đơn lệch giao dịch" : "") + (kq.loi.length ? "\n• Lỗi: " + kq.loi.length + " dòng (vd " + kq.loi.slice(0, 3).join("; ") + ")" : "");
+        if (!kq.soXuLy) { window.alert(tt); return; }
+        if (!window.confirm(tt + "\n\nÁp dụng? (hoàn tác được ở mục AI xử lý của từng tài khoản)")) return;
+        const apDung = r => kq.capNhat[r.id] ? { ...r, ...kq.capNhat[r.id] } : r;
+        const khongLuuDuoc = [];
+        theoTk.forEach(({ t }) => {
+          if (allAccounts.length === 1 || t.id === activeTabAccId) return;
+          // Tài khoản không mở: ghi thẳng vào phiên đã lưu + bộ nhớ đệm của tab đó
+          const key = resolveSessionKeyFor(t.id), s = LS.get("session_" + key) || { accountId: t.id };
+          const moi = t.rows.map(apDung);
+          let ok = LS.set("session_" + key, { ...s, results: slimRows(moi) });
+          if (ok === false) ok = LS.set("session_" + key, { ...s, results: slimRowsHard(moi) });
+          if (ok === false) khongLuuDuoc.push(t.label);
+          addToSessionIndex(co.id, key);
+          rowsCache.current[String(t.id)] = moi;
+          const cho = crossTabPending.current[String(t.id)];
+          if (cho) Object.keys(kq.capNhat).forEach(id => { delete cho[id]; });
+        });
+        if (rows.some(r => kq.capNhat[r.id])) { setRowsH(prev => prev.map(apDung)); setFilter("ai"); }
+        if (khongLuuDuoc.length) showToast("⚠ Bộ nhớ trình duyệt đầy — chưa lưu được " + khongLuuDuoc.join(", "), "err");
+        else showToast("🤝 Đã nhập kết quả Claude: " + kq.soXuLy + " giao dịch — xem mục \"AI xử lý\"");
       } catch (e2) { showToast("Lỗi đọc file kết quả Claude: " + e2.message, "err"); }
     };
     reader.readAsArrayBuffer(file);
@@ -7749,7 +7829,7 @@ function ConfirmScreen({
   }, "\uD83D\uDCE5 Xu\u1EA5t Excel"),/*#__PURE__*/React.createElement("button",{
     className:"btn btn-outline",
     style:{color:"#b45309",borderColor:"#fdba74",background:"#fff7ed",fontWeight:700},
-    title:"Xuất TOÀN BỘ giao dịch + hoá đơn + từ điển ra 1 file Excel để tải lên Claude (claude.ai) xử lý, rồi nhập file kết quả Claude trả về.",
+    title:"Xuất TOÀN BỘ giao dịch của TẤT CẢ tài khoản ngân hàng + hoá đơn + từ điển ra 1 file Excel để tải lên Claude (claude.ai) xử lý, rồi nhập file kết quả Claude trả về.",
     onClick:xuatGoiClaude
   }, "🤝 Xuất cho Claude"),/*#__PURE__*/React.createElement("button",{
     className:"btn btn-outline",

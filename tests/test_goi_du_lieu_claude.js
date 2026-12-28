@@ -9,9 +9,9 @@ function extractFn(name) {
 }
 const assert = (c, m) => { if (!c) throw new Error('THẤT BẠI: ' + m) };
 eval(extractFn('normVN'));
-var CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE"];
-assert(html.includes('const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE"];'), 'danh sách cột đồng bộ với bản test');
-eval(extractFn('mstThat')); eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
+var CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];
+assert(html.includes('const CLAUDE_COT_KETQUA = ["ID_GIAO_DICH", "ID_HOA_DON", "SO_HD", "MST", "TEN_CTY", "HACH_TOAN", "GHI_CHU", "GHI_DE", "ID_DOI_UNG"];'), 'danh sách cột đồng bộ với bản test');
+eval(extractFn('claudeGopTaiKhoan')); eval(extractFn('claudeHachTaiKhoan')); eval(extractFn('claudeNoiBo')); eval(extractFn('mstThat')); eval(extractFn('claudeTrangThai')); eval(extractFn('claudeKhoaHoaDon')); eval(extractFn('claudePrompt')); eval(extractFn('claudeTaoGoi')); eval(extractFn('claudeDocKetQua')); eval(extractFn('claudeApDungKetQua'));
 const hd = (so, ngay, mst, ten, tong) => ({ id: 'i' + so, so_hd: so, ngay, mst, ten_cty: ten, tong });
 const invDR = [hd('71', '15/04/2026', '3702753151', 'CÔNG TY TNHH CHẾ TẠO BƠM TS', 18360000), hd('5', '08/01/2026', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000), hd('112', '09/07/2025', '0316835171', 'CÔNG TY TÂN TIẾN', 2592000)];
 const invDV = [hd('88', '02/02/2026', '0300000009', 'CÔNG TY ABC', 5000000)];
@@ -68,5 +68,32 @@ assert(kq2.capNhat.g5 && kq2.capNhat.g5.confirmedInvId === 'i5', 'GHI_DE = x th�
   const k3 = claudeApDungKetQua(rows3, [], dr3, claudeDocKetQua([CLAUDE_COT_KETQUA, ['n1', 'i17', '17', 'CÔNG TY TNHH MST MINOXVN', 'CÔNG TY TNHH MST MINOXVN', '131', 'khớp', '']]).ds);
   assert(k3.capNhat.n1.confirmedMST === '' && k3.capNhat.n1.confirmedName === 'CÔNG TY TNHH MST MINOXVN' && k3.capNhat.n1.confirmedHach === '131', 'nhập kết quả: MST không phải số -> để trống, giữ tên công ty');
   assert(mstThat('0312345678-001') === '0312345678-001' && mstThat('KL') === 'KL' && mstThat('079072032292') === '079072032292' && mstThat('CÔNG TY A') === '', 'mstThat');
+}
+// Công ty nhiều tài khoản: gói gồm sao kê của TẤT CẢ tài khoản, nhập lại đúng từng tài khoản + chuyển tiền nội bộ
+{
+  const d = (id, desc, credit, debit, them) => ({ id, tx: { date: '05/03/2026', desc, credit, debit }, confirmed: '', ...them });
+  const tks = [
+    { id: 'a', label: '1121-ACB', currency: 'VND', bankName: 'ACB', accountNo: '139560599', rows: [d('a1', 'CK SACOM', 0, 5000000), d('a2', 'nhan tu SCB', 2000000, 0), d('a3', 'CK SACOM khong thay ve kia', 0, 700000), d('a4', 'da gan', 0, 900000, { confirmed: 'yes', manualConfirm: true }), d('a5', 'x', 0, 10)] },
+    { id: 's', label: '1121-SCB', currency: 'VND', rows: [d('s1', 'CTY CMYK chuyen tien', 5000000, 0), d('s2', 'CK sang ACB', 0, 2000000), d('s3', 'tien vao', 900000, 0), d('s4', 'phi', 0, 22000)] }];
+  const all = claudeGopTaiKhoan(tks);
+  const g = claudeTaoGoi(all, [], [], [], 'CTY', tks);
+  assert(Object.keys(g).join(',') === 'PROMPT,HUONG_DAN,TAI_KHOAN,GIAO_DICH,HD_DAU_RA,HD_DAU_VAO,TU_DIEN,KET_QUA' && g.TAI_KHOAN.length === 3 && g.TAI_KHOAN[1][3] === '139560599' && g.TAI_KHOAN[2][4] === 4, 'có sheet TAI_KHOAN');
+  assert(g.GIAO_DICH.length === 10 && g.GIAO_DICH[0][11] === 'TAI_KHOAN_NH' && g.GIAO_DICH[1][11] === '1121-ACB' && g.GIAO_DICH[9][11] === '1121-SCB', 'GIAO_DICH gồm cả 2 tài khoản');
+  assert(g.PROMPT.flat().join('\n').includes('ID_DOI_UNG'), 'PROMPT hướng dẫn chuyển tiền nội bộ');
+  const dong = (id, hach, doi, ghiDe) => [id, '', '', '', '', hach || '', '', ghiDe || '', doi || ''];
+  const chay = ds => claudeApDungKetQua(all, [], [], claudeDocKetQua([CLAUDE_COT_KETQUA].concat(ds)).ds, tks);
+  const k = chay([dong('a1', '', 's1'), dong('s1', '', 'a1'), dong('a2', '', 's2'), dong('a3', '1121-SCB'), dong('s4', '6427')]);
+  const c = k.capNhat;
+  assert(k.soXuLy === 6 && !k.loi.length && k.boQua === 0, 'áp dụng 6: ' + k.soXuLy + ' ' + k.loi);
+  assert(c.a1.confirmedHach === '1121-SCB' && c.a1.isInternal && c.a1.internalAccId === 's' && c.a1.internalSkip === true && c.a1.confirmedName.includes('Chuyển sang 1121-SCB'), 'vế tiền ra mang TK nhận');
+  assert(c.s1.confirmedHach === 'X' && c.s1.isInternal && c.s1.internalAccId === 'a' && c.s1.internalSkip === false, 'vế tiền vào = X');
+  assert(c.s2.confirmedHach === '1121-ACB' && c.a2.confirmedHach === 'X', 'cặp chỉ ghi 1 dòng vẫn gắn đủ 2 vế, chiều theo tiền ra');
+  assert(c.a3.isInternal && c.a3.confirmedHach === '1121-SCB', 'không có vế đối ứng: hạch toán theo tên TK');
+  assert(c.s4.confirmedHach === '6427' && !c.s4.isInternal && c.s4._internalChecked && c.a1._internalChecked, 'dòng AI không bị tự đưa về Chờ');
+  const l = chay([dong('a5', '', 's4'), dong('a1', '', 'a2'), dong('a1', '', 's3'), dong('s1', '', 'zz')]);
+  assert(l.soXuLy === 0 && l.loi.length >= 3, 'cặp sai (lệch tiền/cùng TK/thiếu ID) bị từ chối: ' + l.loi.join(' | '));
+  const m = chay([dong('a4', '', 's3')]);
+  assert(m.soXuLy === 0 && m.boQua === 1 && m.loi[0].includes('GHI_DE'), 'vế đã xử lý sẵn: không ghi đè khi thiếu x');
+  assert(chay([dong('a4', '', 's3', 'x')]).soXuLy === 2, 'GHI_DE = x thì ghi đè cả cặp');
 }
 console.log('PASS: gói dữ liệu cho Claude — xuất 6 sheet có ID + hướng dẫn/câu lệnh mẫu; nhập KET_QUA (tiêu đề lệch, HĐ theo ID/số HĐ+MST, chỉ MST, chỉ hạch toán), bỏ qua dòng đã xử lý, báo lỗi');
