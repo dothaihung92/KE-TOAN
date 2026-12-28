@@ -878,6 +878,20 @@ function ngayTrongKhoang(vnDate, from, to) {
   if (to && iso > to) return false;
   return true;
 }
+// Hạch toán ngược chiều dòng tiền: tiền VÀO mà hạch toán 331/loại 6, tiền RA mà hạch toán 131/loại 5,7.
+// Bỏ qua chuyển khoản nội bộ ("X") và dòng tách BHXH.
+function laHachNguocChieu(r) {
+  if (r.confirmed !== "yes" || !r.confirmedHach || r.confirmedHach === "X" || r.isBhxh) return false;
+  const hach = String(r.confirmedHach).trim();
+  const isIn = (r.tx.credit || 0) > 0;
+  const isOut = (r.tx.debit || 0) > 0;
+  if (isIn && (hach === "331" || hach.startsWith("6"))) return true;
+  if (isOut && (hach === "131" || hach.startsWith("5") || hach.startsWith("7"))) return true;
+  return false;
+}
+// Người dùng đã xem và chấp nhận (vd hoàn trả tiền) -> không cảnh báo nữa. Nhớ theo ĐÚNG mã đã chấp nhận:
+// đổi sang mã ngược chiều khác thì cảnh báo lại.
+function daChapNhanNguocChieu(r) { return !!r.nguocChieuOk && r.nguocChieuOk === String(r.confirmedHach || "").trim(); }
 // rowId của 1 giao dịch ngân hàng là uid() = Date.now() + hậu tố ngẫu nhiên (xem hàm uid()) nên
 // KHÔNG BAO GIỜ trùng giữa các tài khoản khác nhau của cùng 1 công ty -> với payment CŨ (tạo trước
 // khi có cột "Tài khoản NH", accountId===undefined) vẫn dò lại được tài khoản thật bằng cách quét
@@ -6611,14 +6625,13 @@ function ConfirmScreen({
   // • Dòng TIỀN RA (Nợ = confirmedHach) mà lại hạch toán 131 (phải thu khách hàng) hoặc TK loại 5/7
   //   (doanh thu/thu nhập khác) — tiền ra không thể là thu tiền hay doanh thu.
   // Bỏ qua dòng chuyển khoản nội bộ ("X", đã hạch toán đủ 2 vế ở nơi khác) và dòng tách BHXH (322x/338x).
-  const isWrongDirectionHachRow = r => {
-    if (r.confirmed !== "yes" || !r.confirmedHach || r.confirmedHach === "X" || r.isBhxh) return false;
-    const hach = String(r.confirmedHach).trim();
-    const isIn = (r.tx.credit || 0) > 0;
-    const isOut = (r.tx.debit || 0) > 0;
-    if (isIn && (hach === "331" || hach.startsWith("6"))) return true;
-    if (isOut && (hach === "131" || hach.startsWith("5") || hach.startsWith("7"))) return true;
-    return false;
+  const isWrongDirectionHachRow = r => laHachNguocChieu(r) && !daChapNhanNguocChieu(r);
+  // Chấp nhận (ok=true) / cảnh báo lại (ok=false) các dòng ngược chiều
+  const chapNhanNguocChieu = (ids, ok) => {
+    const chon = new Set(ids);
+    setRowsH(prev => prev.map(r => chon.has(r.id) ? { ...r, nguocChieuOk: ok ? String(r.confirmedHach || "").trim() : undefined } : r));
+    if (ok && filter === "wronghach" && !rows.some(r => !chon.has(r.id) && isWrongDirectionHachRow(r))) { setFilter("all"); setFocusIdx(0); }
+    if (ok) showToast("✓ Đã chấp nhận hạch toán của " + ids.length + " giao dịch — không cảnh báo nữa");
   };
   const wrongHachCount = rows.filter(isWrongDirectionHachRow).length;
   // Danh sách các mã hạch toán đã dùng (để lọc theo đúng 1 mã, VD lọc riêng "331" hoặc "1111")
@@ -7253,6 +7266,7 @@ function ConfirmScreen({
       confirmedHach: "",
       confirmedInvId: "",
       confirmedToKhaiId: undefined,
+      nguocChieuOk: undefined,
       manualConfirm: false,
       manualKw: "",
       isInternal: false,
@@ -8395,8 +8409,16 @@ function ConfirmScreen({
     /*#__PURE__*/React.createElement("span", null,
       wrongHachCount + " giao dịch hạch toán có thể ngược chiều dòng tiền (VD tiền vào lại hạch toán 331/chi phí, hoặc tiền ra lại hạch toán 131/doanh thu)"
     ),
+    filter === "wronghach" && /*#__PURE__*/React.createElement("button", {
+      onClick: e => {
+        e.stopPropagation();
+        const ids = rows.filter(isWrongDirectionHachRow).map(r => r.id);
+        if (window.confirm("Xác nhận hạch toán của cả " + ids.length + " giao dịch này là ĐÚNG và không cảnh báo nữa?")) chapNhanNguocChieu(ids, true);
+      },
+      style: { marginLeft: "auto", height: 30, padding: "0 12px", borderRadius: 7, border: "1px solid #fff", background: "#fff", color: "#b91c1c", fontWeight: 700, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" }
+    }, "✓ Đã đúng, không cảnh báo nữa (" + wrongHachCount + ")"),
     /*#__PURE__*/React.createElement("span", {style:{
-      marginLeft:"auto", fontSize:11, fontWeight:400,
+      marginLeft: filter === "wronghach" ? 0 : "auto", fontSize:11, fontWeight:400,
       opacity: .85
     }}, filter === "wronghach" ? "→ Đang lọc — nhấn để bỏ" : "→ Nhấn để lọc và kiểm tra")
   ),
@@ -8789,6 +8811,7 @@ filtered.slice(0, showCount).map((r, idx) => /*#__PURE__*/React.createElement(Co
     onDatCocChoToKhai: datCocChoToKhai,
     onOpenTokhaiPicker: openTokhaiPicker,
     onResetPending: unlinkRow,
+    onChapNhanNguocChieu: chapNhanNguocChieu,
     searchTerm: search,
     accountCurrency: activeTabAcc ? activeTabAcc.currency : undefined
   })), filtered.length > showCount && /*#__PURE__*/React.createElement("div", {
@@ -9809,6 +9832,7 @@ function ConfirmRow({
   onDatCocChoToKhai,
   onOpenTokhaiPicker,
   onResetPending,
+  onChapNhanNguocChieu,
   searchTerm,
   accountCurrency
 }) {
@@ -10538,7 +10562,13 @@ function ConfirmRow({
       flexDirection: "column",
       gap: 4
     }
-  }, !editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, isAutoConfirmed ? /*#__PURE__*/React.createElement("div", {
+  }, !editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, laHachNguocChieu(r) && onChapNhanNguocChieu && /*#__PURE__*/React.createElement("button", {
+    onClick: () => onChapNhanNguocChieu([r.id], !daChapNhanNguocChieu(r)),
+    title: daChapNhanNguocChieu(r) ? "Bạn đã chấp nhận hạch toán ngược chiều này — bấm để cảnh báo lại" : "Hạch toán này đúng (vd hoàn trả tiền) — bỏ khỏi cảnh báo ngược chiều",
+    style: daChapNhanNguocChieu(r)
+      ? { borderRadius: 7, border: "1px dashed var(--border)", background: "transparent", color: "var(--text3)", fontSize: 11, cursor: "pointer", padding: "4px 0" }
+      : { height: 32, borderRadius: 7, border: "1px solid #dc2626", background: "#dc2626", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }
+  }, daChapNhanNguocChieu(r) ? "Đã chấp nhận · cảnh báo lại" : "✓ Hạch toán đúng"), isAutoConfirmed ? /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 11,
       color: "var(--green-d)",
