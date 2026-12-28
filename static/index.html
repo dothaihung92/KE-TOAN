@@ -4807,7 +4807,10 @@ function ssHienTrangTuGom(){
   if(ng){const m={};(ng.cap||[]).forEach(c=>{const x=c[0].match(/^(.*) #(\d+) - (.*)$/);if(!x)return;(m[x[2]]=m[x[2]]||{})[x[3]]=c[1]});
     Object.values(m).forEach(r=>{const ma=Object.entries(r).find(([k])=>/^mã số/i.test(k)),ten=Object.entries(r).find(([k])=>/^tên/i.test(k)),ch=Object.entries(r).find(([k])=>/ngành chính/i.test(k));
       if(!ma)return;let t=ten?String(ten[1]||'').trim():'',ct='';
-      if(/^(chi tiết\s*:|\()/i.test(t)){ct=t.replace(/^chi tiết\s*:\s*/i,'');t=''}      // cổng để phần 'Chi tiết' vào cột tên (bản nút cũ) -> tách ra, tên lấy theo mã ở danh mục ngành
+      const ctR=Object.entries(r).find(([k])=>/^chi tiết \(/i.test(k)),gop=t.match(/^([\s\S]*?)\s*chi tiết\s*:\s*([\s\S]*)$/i);
+      if(ctR)ct=String(ctR[1]||'').trim().replace(/^chi tiết\s*:\s*/i,'');                  // nút mới: tên và ô 'Chi tiết' lấy riêng
+      else if(gop&&gop[1].trim()){t=gop[1].trim();ct=gop[2].trim()}                          // "tên ngành Chi tiết: …" trong cùng 1 ô
+      else if(/^(chi tiết\s*:|\()/i.test(t)){ct=t.replace(/^chi tiết\s*:\s*/i,'');t=''}      // cổng để phần 'Chi tiết' vào cột tên (bản nút cũ) -> tách ra, tên lấy theo mã ở danh mục ngành
       ht.nganh.push({ma:String(ma[1]).trim(),ten:t,chi_tiet:ct,chinh:!!(ch&&/^có$/i.test(String(ch[1]).trim())),mau:r['Màu dòng']||''})})}
   const v=khoi.find(k=>/^thông tin về vốn$/i.test(k.khoi||''));
   if(v){const c=(v.cap||[]).find(x=>/vốn điều lệ/i.test(x[0])&&/\d/.test(x[1]));if(c)ht.von=c[1]}
@@ -5305,9 +5308,26 @@ function ssBangNganh(k,tieuDe,coChinh){
       <td style="padding:2px"><button class="btn ghost sm" onclick="ssNganh.${k}.splice(${i},1);ssVeNganh()">✖</button></td></tr>
       <tr><td></td><td colspan="3" style="padding:0 2px 6px"><input id="ssn_${k}_${i}_ct" value="${ssEsc(n.chi_tiet||'')}" placeholder="Chi tiết: (nếu có — hiện ở dòng dưới tên ngành, như trên cổng)" oninput="ssNganh.${k}[${i}].chi_tiet=this.value;ssLuuTam()" style="width:100%;padding:4px 6px;border:1px dashed var(--line);border-radius:6px;font-style:italic;font-size:12px"></td></tr>`).join('')}</table>
     <button class="btn ghost sm" onclick="ssNganh.${k}.push({ma:'',ten:'',chinh:false});ssVeNganh()">➕ Thêm ngành</button>
-    ${k==='bo'&&ssHienTrang&&ssHienTrang.nganh.length?`<select onchange="if(this.value!==''){const n=ssHienTrang.nganh[this.value];ssNganh.bo.push({ma:n.ma,ten:n.ten,ghi_chu:''});ssVeNganh()}" style="padding:5px;border-radius:6px;margin-left:6px"><option value="">+ chọn từ ngành đang đăng ký…</option>${ssHienTrang.nganh.map((n,i)=>`<option value="${i}">${ssEsc(n.ma)} — ${ssEsc(n.ten.slice(0,60))}${n.mau?' ['+n.mau+']':''}</option>`).join('')}</select>`:''}</div>`;
+    ${k==='bo'&&ssHienTrang&&ssHienTrang.nganh.length?`<select id="ssChonBo" onchange="if(this.value!=='')ssChonNganhBo(this.value)" style="padding:5px;border-radius:6px;margin-left:6px">${ssTuyChonBo()}</select>`:''}</div>`;
 }
 let ssDmNganh=[],ssDmMa={},ssDmTen={};
+function ssNganhHt(ma){const m=String(ma||'').trim();return m?((ssHienTrang||{}).nganh||[]).find(x=>x.ma===m):undefined}      // ngành đang đăng ký theo mã
+function ssTenNganh(ma,ten){return ten||(ssNganhHt(ma)||{}).ten||ssDmMa[String(ma||'').trim()]||''}
+function ssTuyChonBo(){      // khung chọn ở mục "Bỏ ngành": chỉ còn ngành đang đăng ký CHƯA được chọn bỏ
+  const da=new Set(ssNganh.bo.map(x=>String(x.ma||'').trim()));
+  const ds=((ssHienTrang||{}).nganh||[]).map((n,i)=>[n,i]).filter(([n])=>!da.has(n.ma));
+  return `<option value="">${ds.length?'+ chọn từ ngành đang đăng ký…':'(đã chọn hết ngành đang đăng ký)'}</option>`+
+    ds.map(([n,i])=>`<option value="${i}">${ssEsc(n.ma)} — ${ssEsc(ssTenNganh(n.ma,n.ten).slice(0,60))}${n.mau?' ['+n.mau+']':''}</option>`).join('');
+}
+function ssChonNganhBo(i){
+  const n=((ssHienTrang||{}).nganh||[])[i];if(!n)return;
+  ssNganh.bo.push({ma:n.ma,ten:ssTenNganh(n.ma,n.ten),chi_tiet:n.chi_tiet||'',ghi_chu:''});ssVeNganh();
+}
+function ssBoSungNganhBo(){      // dòng bỏ ngành còn thiếu tên/chi tiết (bản nháp lưu từ trước, chọn lúc chưa nạp danh mục) -> điền lại
+  let doi=false;
+  ssNganh.bo.forEach(n=>{const h=ssNganhHt(n.ma),ten=ssTenNganh(n.ma,n.ten);if(!n.ten&&ten){n.ten=ten;doi=true}if(n.chi_tiet===undefined&&h){n.chi_tiet=h.chi_tiet||'';doi=true}});
+  return doi;
+}
 async function ssNapNganh(){
   if(ssDmNganh.length)return;
   try{const r=await api('/api/gpkd-soan/nganh');ssDmNganh=r.nganh||[];
@@ -5320,7 +5340,13 @@ async function ssNapNganh(){
 }
 function ssNganhMa(k,i,el){
   const v=el.value.trim();ssNganh[k][i].ma=v;
-  if(ssDmMa[v]){const o=document.getElementById(`ssn_${k}_${i}_ten`);if(o&&!o.value.trim()){o.value=ssDmMa[v];ssNganh[k][i].ten=ssDmMa[v]}}   // gõ mã -> tự hiện tên ngành
+  const t=k==='bo'?ssTenNganh(v,''):ssDmMa[v];
+  if(t){const o=document.getElementById(`ssn_${k}_${i}_ten`);if(o&&!o.value.trim()){o.value=t;ssNganh[k][i].ten=t}}   // gõ mã -> tự hiện tên ngành
+  if(k==='bo'){
+    const h=ssNganhHt(v),c=document.getElementById(`ssn_${k}_${i}_ct`),s=document.getElementById('ssChonBo');
+    if(h&&c&&!c.value.trim()){c.value=h.chi_tiet||'';ssNganh.bo[i].chi_tiet=c.value}                    // mã đang đăng ký -> hiện luôn chi tiết
+    if(s)s.innerHTML=ssTuyChonBo();
+  }
   ssLuuTam();
 }
 function ssNganhTen(k,i,el){
@@ -5330,8 +5356,10 @@ function ssNganhTen(k,i,el){
   ssLuuTam();
 }
 function ssVeNganh(){
+  if(ssDmNganh.length)ssBoSungNganhBo();
   const b=document.getElementById('ssNganhBox');if(b)b.innerHTML=(ssCheDoCn?ssBangNganh('them','Ngành, nghề kinh doanh SAU khi thay đổi (danh sách đầy đủ)',true):ssBangNganh('them','1. Bổ sung ngành, nghề',true)+ssBangNganh('bo','2. Bỏ ngành, nghề',false)+ssBangNganh('sua','3. Sửa đổi chi tiết ngành, nghề',true))+'<div class="hint" id="ssNganhNguon">Đang nạp danh mục ngành…</div>';
-  ssNapNganh().then(()=>{const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
+  const chuaCo=!ssDmNganh.length;
+  ssNapNganh().then(()=>{if(chuaCo&&ssDmNganh.length){if(ssBoSungNganhBo()){ssVeNganh();return}const s=document.getElementById('ssChonBo');if(s)s.innerHTML=ssTuyChonBo()}const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
   ssLuuTam();
 }
 function ssLoaiHienTai(){      // loại hình HIỆN TẠI: số thành viên đang góp vốn (từ 2 người -> 2 TV) đáng tin hơn ô chữ "Loại hình" (có thể gom sai/cũ)

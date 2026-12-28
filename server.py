@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.672"
+APP_BUILD = "2026-12-28.673"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -50166,7 +50166,12 @@ document.querySelectorAll('table').forEach(function (t) {
   dongDaDoc.add(rows[iTd]);
   du.forEach(function (r, i) {
     dongDaDoc.add(r);
-    oCuaDong(r).forEach(function (c, k) { if (tieuDe[k]) them(ten + ' #' + (i + 1) + ' - ' + tieuDe[k], giaTri(c)); });
+    oCuaDong(r).forEach(function (c, k) {
+      if (!tieuDe[k]) return;
+      var khoa = ten + ' #' + (i + 1) + ' - ', ta = c.querySelector('textarea'), chu = ta ? sach(c.innerText) : '';
+      if (ta && chu) { them(khoa + tieuDe[k], chu); them(khoa + 'Chi tiết (' + tieuDe[k] + ')', sach(ta.value)); }   /* ô vừa có chữ (tên ngành) vừa có ô nhập (chi tiết): lấy cả hai */
+      else them(khoa + tieuDe[k], giaTri(c));
+    });
     var mau = mauDong(r); if (mau) them(ten + ' #' + (i + 1) + ' - Màu dòng', mau);
   });
 });
