@@ -9,7 +9,7 @@ function extractFn(name) {
 }
 const assert = (c, m) => { if (!c) throw new Error('THẤT BẠI: ' + m) };
 var TEN_LOAI_VAY = { giai_ngan: "giải ngân", goc: "trả gốc", lai: "trả lãi", goc_lai: "gốc + lãi (cần tách)", chua_ro: "chưa rõ gốc/lãi" };
-for (const f of ['normVN', 'khoaKhoanVay', 'timSoKhoanVay', 'phanLoaiGdVay', 'phanTachVay', 'chiaTheoSoSach', 'ngayChuanVay', 'goiYTachVay', 'capNhatTachVay', 'tongHopKhoanVay', 'capNhatKhoanVay', 'mstThat', 'claudeKhoaHoaDon', 'claudeCoTheBoSung', 'claudeTachVay', 'claudeApDungKetQua']) eval(extractFn(f));
+for (const f of ['normVN', 'khoaKhoanVay', 'timSoKhoanVay', 'phanLoaiGdVay', 'phanTachVay', 'chiaTheoSoSach', 'ngayChuanVay', 'goiYTachVay', 'capNhatTachVay', 'tongHopKhoanVay', 'khopKhoanVay', 'tongSaoKeVay', 'capNhatKhoanVay', 'mstThat', 'claudeKhoaHoaDon', 'claudeCoTheBoSung', 'claudeTachVay', 'claudeApDungKetQua']) eval(extractFn(f));
 assert(khoaKhoanVay('3411-515446899') === '515446899' && khoaKhoanVay('3411-LD2311400495') === 'LD2311400495', 'khoá khoản vay');
 assert(timSoKhoanVay('GNOL 151.06012026 520903319') === '520903319', 'GNOL');
 assert(timSoKhoanVay('TRICH THU TIEN VAY - LAI 4148842 - ACCT VAY 507076899') === '507076899', 'ACCT VAY');
@@ -85,5 +85,25 @@ assert(kq.capNhat.h2.confirmedHach === '3411-LD2521100241', 'nhận hạch toán
   for (const d of ['Tra Lai Vay Hop Dong LD2535900370', 'TRA LAI (QUA HAN) HD PDLD2535800426,2', 'TRA LAI PHAT QUA HAN HD PDLD2535800426,2']) assert(pl(d, 599) === 'lai', d);
   const v = tongHopKhoanVay([{ so_tk: '3411-LD2521600322', ten: '', du_no: 380000000 }], [{ id: 'x', tx: { date: '04/02/2026', desc: 'Tra Von Vay Hop Dong LD2521600322', debit: 6596022, credit: 0 }, confirmed: '' }]);
   assert(!v.khoan[0].gd[0].goiY && v.khoan[0].gd[0].canGan, 'trả vốn: gắn thẳng TK vay, không gợi ý tách');
+}
+// Tìm khoản vay + giao dịch đã gắn TK vay nhưng nội dung không ghi số khế ước
+{
+  const d = (id, debit, credit, desc, hach) => ({ id, tx: { date: '03/02/2026', desc, debit, credit }, confirmed: 'yes', confirmedHach: hach });
+  const t = tongHopKhoanVay([], [d('g', 0, 620000000, 'CHUYEN KHOAN BS VKD', '3411-LD2603400587'), d('l', 339726, 0, 'TRA LAI VAY HOP DONG LD2603400587', '635'),
+    d('p', 620000000, 0, 'TRA VON VAY HOP DONG LD2603400587', '3411-LD2603400587'), d('khac', 5, 0, 'PHI', '6427')]);
+  const k = t.moi[0];
+  assert(t.moi.length === 1 && k.gd.length === 3 && k.gd[0].loai === 'giai_ngan', 'gồm cả giải ngân không ghi số khế ước');
+  const tg = tongSaoKeVay(k);
+  assert(tg.giaiNgan === 620000000 && tg.goc === 620000000 && tg.lai === 339726 && tg.chua === 0, 'tổng theo sao kê');
+  for (const q of ['3411-LD2603400587', 'ld2603400587', 'LD26034', '620.000.000', '']) assert(khopKhoanVay(k, q), 'tìm ra: ' + q);
+  for (const q of ['3411-520903319', '999999999', '---']) assert(!khopKhoanVay(k, q), 'không khớp: ' + q);
+  // gõ lãi 0 rồi Tách: coi là trả gốc thuần, không hỏi lại số lãi nữa
+  const tl = [{ id: 'z', tx: { date: '07/01/2026', desc: 'TRICH TAI KHOAN DE THU THANH LY TK VAY 485737429', debit: 173480000, credit: 0 }, confirmed: 'yes', confirmedHach: '3411-485737429' }];
+  const ds = [{ so_tk: '3411-485737429', du_no: 0 }];
+  const g = tongHopKhoanVay(ds, tl).khoan[0].gd[0];
+  assert(g.goiY, 'trước: còn hỏi số lãi');
+  const cn = capNhatTachVay([{ g, khoan: ds[0], lai: 0 }]).z;
+  const sau = tongHopKhoanVay(ds, [Object.assign({}, tl[0], cn)]).khoan[0].gd[0];
+  assert(!sau.goiY && sau.loai === 'goc', 'sau: trả gốc, hết hỏi');
 }
 console.log('PASS: khoản vay — nhận số khế ước, phân loại, khoản mới, gắn TK 3411-..., Claude trả TK con');

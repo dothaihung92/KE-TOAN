@@ -1341,7 +1341,7 @@ function capNhatTachVay(chon) {
     out[g.id] = {
       confirmed: "yes", confirmedMST: "", confirmedName: "", confirmedLoai: "DAUVAO", confirmedInvId: "", confirmedHach: hach,
       manualConfirm: false, manualKw: "", _internalChecked: true, isInternal: false, isCash: false, isBhxh: false,
-      tachVay: goc && lai ? { tk: khoan.so_tk, goc, lai } : undefined,
+      tachVay: goc && lai ? { tk: khoan.so_tk, goc, lai } : undefined, khongCoLai: !!goc && !lai,
       confirmedNote: "Khoản vay " + khoan.khoa + " — " + (goc && lai ? "✂ tách gốc và lãi" : goc ? "trả gốc" : "trả lãi")
     };
   });
@@ -1354,19 +1354,43 @@ function tongHopKhoanVay(dsMisa, rows) {
   const khoaBiet = Object.keys(theoKhoa), moi = {};
   (rows || []).forEach(r => {
     if (!r || !r.tx) return;
-    const so = timSoKhoanVay(r.tx.desc, khoaBiet);
+    const daGan = r.confirmed === "yes" ? String(r.confirmedHach || "") : "";
+    let so = timSoKhoanVay(r.tx.desc, khoaBiet);
+    const theoTk = !so && /^3411-./i.test(daGan);   // nội dung không ghi số khế ước nhưng đã hạch toán vào TK vay (vd giải ngân "chuyển khoản bổ sung vốn")
+    if (theoTk) so = khoaKhoanVay(daGan);
     if (!so) return;
     const k = theoKhoa[so] || moi[so] || (moi[so] = { khoa: so, so_tk: "3411-" + so, ten: "", du_no: 0, gd: [] });
     const pl = phanLoaiGdVay(r.tx);
     if (r.khongCoLai && r.confirmed === "yes" && r.confirmedHach === k.so_tk) { pl.loai = "goc"; pl.lai = 0; pl.goc = 0; }   // AI đã xác định không có lãi
     const hach = pl.loai === "giai_ngan" || pl.loai === "goc" ? k.so_tk : pl.loai === "lai" ? "635" : "";
-    const daGan = r.confirmed === "yes" ? String(r.confirmedHach || "") : "";
     const canGan = !!hach && (!r.confirmed || (daGan === "3411" && hach === k.so_tk));
     const vao = (r.tx.credit || 0) > 0;
+    if (theoTk && pl.loai === "chua_ro") pl.loai = vao ? "giai_ngan" : "goc";
     k.gd.push({ id: r.id, ngay: r.tx.date || "", soTien: vao ? r.tx.credit : r.tx.debit, vao, loai: pl.loai, lai: pl.lai, goc: pl.goc || 0, hach, daGan, canGan, tach: phanTachVay(r) });
   });
   khoan.forEach(goiYTachVay);
   return { khoan, moi: Object.values(moi) };
+}
+// Ô tìm trong mục Khoản vay: theo mã khế ước / TK 3411-..., tên TK, hoặc đúng số tiền một giao dịch của khoản đó
+function khopKhoanVay(k, q) {
+  const gon = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const s = gon(q);
+  if (!s) return !String(q || "").trim();
+  if (gon(k.so_tk).includes(s)) return true;
+  if (/^\d{6,}$/.test(s) && (k.gd || []).some(g => String(Math.round(g.soTien)) === s)) return true;
+  return !!k.ten && normVN(k.ten).includes(normVN(q).trim());
+}
+// Tổng theo sao kê của 1 khoản vay: giải ngân, gốc đã trả, lãi/phí (chỉ tính giao dịch đã hạch toán, giải ngân tính cả chưa gắn)
+function tongSaoKeVay(k) {
+  const t = { giaiNgan: 0, goc: 0, lai: 0, chua: 0 };
+  (k.gd || []).forEach(g => {
+    if (g.vao) t.giaiNgan += g.soTien;
+    else if (g.tach) { t.goc += g.tach[0].amt; t.lai += g.tach[1].amt; }
+    else if (g.daGan === k.so_tk) t.goc += g.soTien;
+    else if (g.daGan === "635") t.lai += g.soTien;
+    else t.chua += g.soTien;
+  });
+  return t;
 }
 function capNhatKhoanVay(ds) {
   const out = {};
@@ -8857,10 +8881,13 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTaoHet, o
   const [tenMoi, setTenMoi] = useState({});
   const [hienHet, setHienHet] = useState(false);
   const [laiNhap, setLaiNhap] = useState({});   // số lãi người dùng gõ, đè lên gợi ý
+  const [tim, setTim] = useState("");
   const tien = n => Number(n || 0).toLocaleString("vi-VN");
   const tenMau = (vay.khoan.filter(k => k.khoa && k.khoa !== "3411" && k.ten).slice(-1)[0] || {}).ten || "Các khoản đi vay";
-  const hien = vay.khoan.filter(k => hienHet || k.du_no || k.gd.length);
-  const soAn = vay.khoan.length - hien.length;
+  const dangTim = !!tim.trim();
+  const hien = vay.khoan.filter(k => dangTim ? khopKhoanVay(k, tim) : hienHet || k.du_no || k.gd.length);   // đang tìm thì tìm cả khoản đã tất toán
+  const moiHien = dangTim ? vay.moi.filter(k => khopKhoanVay(k, tim)) : vay.moi;
+  const soAn = dangTim ? 0 : vay.khoan.length - hien.length;
   const soCanGan = vay.khoan.reduce((s, k) => s + k.gd.filter(g => g.canGan).length, 0);
   const tongDu = vay.khoan.reduce((s, k) => s + (k.du_no || 0), 0);
   const chuoiLai = g => laiNhap[g.id] !== undefined ? laiNhap[g.id] : g.goiY && g.goiY.lai != null ? String(Math.round(g.goiY.lai)) : "";
@@ -8873,6 +8900,9 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTaoHet, o
     e("input", { "data-lai": g.id, value: chuoiLai(g), onChange: ev => setLaiNhap({ ...laiNhap, [g.id]: ev.target.value }), inputMode: "numeric", style: { width: 100, padding: "2px 6px", textAlign: "right", border: "1px solid var(--border)", borderRadius: 5 } }),
     e("span", { style: { width: 150, fontWeight: 600 } }, isNaN(laiCua(g)) ? "gốc —" : "gốc " + tien(g.soTien - laiCua(g))),
     e("span", { style: { flex: 1, color: g.goiY.doan || g.goiY.lai == null ? "#b45309" : "var(--text2)" } }, g.goiY.lyDo || ""));
+  const dongTong = k => { if (!dangTim || !k.gd.length) return null; const t = tongSaoKeVay(k);
+    return e("div", { className: "tong-vay", style: { fontSize: 12, fontWeight: 600, color: "#1e40af", padding: "2px 0 4px" } },
+      "Trong sao kê: " + k.gd.length + " giao dịch · giải ngân " + tien(t.giaiNgan) + " · trả gốc " + tien(t.goc) + " · lãi/phí " + tien(t.lai) + (t.chua ? " · chưa hạch toán " + tien(t.chua) : "")); };
   const dongGd = g => g.goiY ? dongTach(g) : e("div", { key: g.id, style: { fontSize: 12, color: "var(--text2)", display: "flex", gap: 10, padding: "1px 0" } },
     e("span", { style: { width: 76 } }, g.ngay),
     e("span", { style: { width: 120, textAlign: "right", color: g.vao ? "#15803d" : "#b91c1c" } }, (g.vao ? "+" : "−") + tien(g.soTien)),
@@ -8886,28 +8916,32 @@ function KhoanVayModal({ vay, luc, daDoc, busy, onTai, onGan, onTao, onTaoHet, o
         e("strong", { style: { fontSize: 16 } }, "💰 Khoản vay theo MISA"),
         e("span", { style: { fontSize: 12, color: "var(--text2)", flex: 1 } }, luc ? "đọc lúc " + luc + " · tổng dư nợ " + tien(tongDu) + "đ" : ""),
         nut(busy ? "⏳ Đang đọc..." : "🔄 Đọc lại từ MISA", onTai, false, busy), nut("Đóng", onClose)),
+      e("div", { style: { display: "flex", gap: 8, alignItems: "center", marginBottom: 10 } },
+        e("input", { id: "timKhoanVay", value: tim, autoFocus: true, onChange: ev => setTim(ev.target.value), placeholder: "🔍 Tìm khoản vay: số khế ước (vd 3411-LD2603400587, 520903319) hoặc đúng số tiền giao dịch", style: { flex: 1, padding: "7px 10px", border: "1px solid var(--border)", borderRadius: 6, fontSize: 13 } }),
+        dangTim && nut("✕ Bỏ tìm", () => setTim(""))),
+      dangTim && !hien.length && !moiHien.length && e("div", { style: { padding: 8, color: "#b45309" } }, "Không tìm thấy khoản vay nào khớp \"" + tim.trim() + "\" (trong MISA và trong sao kê đang xử lý)."),
       !daDoc && e("div", { style: { padding: 16, color: "var(--text2)" } }, "Chưa đọc được dữ liệu. Kiểm tra kết nối CSDL MISA của công ty rồi bấm \"Đọc lại từ MISA\"."),
-      vay.moi.length > 0 && e("div", { style: { border: "1px solid #fca5a5", background: "#fef2f2", borderRadius: 8, padding: 10, marginBottom: 12 } },
+      moiHien.length > 0 && e("div", { style: { border: "1px solid #fca5a5", background: "#fef2f2", borderRadius: 8, padding: 10, marginBottom: 12 } },
         e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 } },
           e("div", { style: { fontWeight: 700, color: "#b91c1c", flex: 1 } }, "🆕 Khoản vay mới — có trong sao kê nhưng chưa có tài khoản trong MISA"),
-          vay.moi.length > 1 && nut(busy ? "⏳ Đang tạo..." : "➕ Tạo tất cả " + vay.moi.length + " TK trong MISA & gắn",
+          !dangTim && vay.moi.length > 1 && nut(busy ? "⏳ Đang tạo..." : "➕ Tạo tất cả " + vay.moi.length + " TK trong MISA & gắn",
             () => onTaoHet(vay.moi.map(k => ({ khoan: k, ten: tenMoi[k.khoa] !== undefined ? tenMoi[k.khoa] : tenMau }))), true, busy)),
-        vay.moi.map(k => e("div", { key: k.khoa, style: { marginBottom: 8 } },
+        moiHien.map(k => e("div", { key: k.khoa, style: { marginBottom: 8 } },
           e("div", { style: { display: "flex", gap: 8, alignItems: "center", marginBottom: 3 } },
             e("strong", null, k.so_tk),
             e("input", { value: tenMoi[k.khoa] !== undefined ? tenMoi[k.khoa] : tenMau, onChange: ev => setTenMoi({ ...tenMoi, [k.khoa]: ev.target.value }), style: { flex: 1, padding: "4px 8px", border: "1px solid var(--border)", borderRadius: 6 } }),
             nut("➕ Tạo TK trong MISA & gắn", () => onTao(k, tenMoi[k.khoa] !== undefined ? tenMoi[k.khoa] : tenMau), true, busy)),
-          k.gd.map(dongGd)))),
+          dongTong(k), k.gd.map(dongGd)))),
       daDoc && e("div", null,
-        hien.length === 0 && e("div", { style: { color: "var(--text2)", padding: 8 } }, "MISA không còn khoản vay nào có dư nợ."),
+        !dangTim && hien.length === 0 && e("div", { style: { color: "var(--text2)", padding: 8 } }, "MISA không còn khoản vay nào có dư nợ."),
         hien.map(k => e("div", { key: k.so_tk, style: { borderTop: "1px solid var(--border)", padding: "8px 0" } },
           e("div", { style: { display: "flex", gap: 10, alignItems: "center" } },
             e("strong", { style: { width: 180 } }, k.so_tk), e("span", { style: { flex: 1, fontSize: 13 } }, k.ten),
             e("span", { style: { fontWeight: 700 } }, "dư nợ " + tien(k.du_no) + "đ"),
             choTach([k]).length > 0 && nut("✂ Tách gốc/lãi (" + choTach([k]).length + ")", () => onTach(choTach([k])), true),
             k.gd.some(g => g.canGan) && nut("Gắn " + k.gd.filter(g => g.canGan).length + " giao dịch", () => onGan([k]))),
-          k.gd.map(dongGd))),
-        e("div", { style: { display: "flex", gap: 10, alignItems: "center", marginTop: 8 } },
+          dongTong(k), k.gd.map(dongGd))),
+        !dangTim && e("div", { style: { display: "flex", gap: 10, alignItems: "center", marginTop: 8 } },
           (soAn > 0 || hienHet) && nut(hienHet ? "Ẩn khoản đã tất toán" : "Hiện " + soAn + " khoản đã hết dư nợ", () => setHienHet(!hienHet)),
           e("span", { style: { flex: 1, fontSize: 12, color: "var(--text2)" } }, "Dư nợ lấy từ Sổ Cái MISA, chưa gồm chứng từ chưa import. Kiểm tra số lãi trước khi bấm tách."),
           choTach(vay.khoan).length > 0 && nut("✂ Tách tất cả (" + choTach(vay.khoan).length + ")", () => onTach(choTach(vay.khoan)), true),
