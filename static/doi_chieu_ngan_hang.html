@@ -2359,6 +2359,12 @@ async function buildThuChiGiaoDich(rows, loai, tokhaiList, bankAcct, accountNo, 
   // tránh hiểu nhầm là phần mềm "import thiếu"/có lỗi.
   let boQuaNoiBo = { soLuong: 0, tongTien: 0, danhSach: [] },
       boQuaThieuMst = { soLuong: 0, tongTien: 0, danhSach: [] };
+  // Chuyển tiền nội bộ: chứng từ được ghi ở vế mang TK của tài khoản kia (vd hạch toán "1121-SCB"), ghi 1 lần là vào sổ CẢ 2 tài khoản.
+  // Vế còn lại mang hạch toán "X" (đã bị loại khỏi `confirmed`) — chỉ đếm để hiện trong hộp thoại.
+  rows.filter(r => r.confirmed === "yes" && r.isInternal && r.confirmedHach === "X" && ((isUnt ? r.tx.credit : r.tx.debit) || 0) > 0).forEach(r => {
+    const so = (isUnt ? r.tx.credit : r.tx.debit) || 0;
+    boQuaNoiBo.soLuong++; boQuaNoiBo.tongTien += so; boQuaNoiBo.danhSach.push({ id: r.id, ngay: r.tx.date, dienGiai: r.tx.desc || "", soTien: so });
+  });
   confirmed.forEach((r, i) => {
     const origIdx = rows.indexOf(r);
     const seq = (origIdx >= 0 ? origIdx : i) + 1;
@@ -2370,21 +2376,19 @@ async function buildThuChiGiaoDich(rows, loai, tokhaiList, bankAcct, accountNo, 
     // hạch toán khác 131/331. Ép hạch toán về "1111" và cho chứng từ đi tiếp bình thường thay vì bỏ
     // qua — nếu không, MISA thiếu hẳn 1 chứng từ và số dư đối chiếu cuối kỳ sẽ lệch đúng bằng số
     // tiền giao dịch đó (như trường hợp lệch 20.000.000đ do thiếu chứng từ "RUT TIEN").
-    const isCashLike = r.isCash || RUT_NOP_TIEN_MAT_RE.test(descN);
+    const isCashLike = !r.isInternal && (r.isCash || RUT_NOP_TIEN_MAT_RE.test(descN));
     const hachMacDinh = isUnt ? "131" : "331";
     const hach = isCashLike ? "1111" : (r.confirmedHach || hachMacDinh);
     const linkedTk = r.confirmedToKhaiId ? (tokhaiList || []).find(t => t.id === r.confirmedToKhaiId) : null;
     const objectName = (r.isInternal || isCashLike) ? "" : ((linkedTk && linkedTk.nhaCungCap) || r.confirmedName || "");
     const amtGoc = (isUnt ? r.tx.credit : r.tx.debit) || 0;
-    // Bỏ qua giao dịch không có đối tượng CÔNG NỢ (chỉ còn nội bộ — chuyển khoản giữa 2 tài khoản
-    // của chính mình). "MST" gửi đi có thể là MST thuế thật HOẶC mã đối tượng dạng chữ (VD "KL" -
+    // "MST" gửi đi có thể là MST thuế thật HOẶC mã đối tượng dạng chữ (VD "KL" -
     // Khách lẻ) — server tự khớp theo MST trước, không có thì thử lại theo Mã đối tượng đã có sẵn
     // trong Danh mục MISA (xem _misa_ghi_thu_chi/doi_tuong_theo_ma). Ghi kèm danhSach (id dòng +
     // ngày/diễn giải/số tiền — CHƯA có so_ct vì chỉ sinh cho dòng ĐƯỢC gửi đi) để ImportMisaModal
     // hiện được ĐÚNG danh sách giao dịch bị loại (không chỉ số lượng/tổng tiền) VÀ cho bấm "Lọc trên
     // bảng chính" để nhảy thẳng tới đúng các dòng đó mà sửa (dùng r.id).
-    if (r.isInternal) { boQuaNoiBo.soLuong++; boQuaNoiBo.tongTien += amtGoc; boQuaNoiBo.danhSach.push({ id: r.id, ngay: r.tx.date, dienGiai: r.tx.desc || "", soTien: amtGoc }); return; }
-    const mst = isCashLike ? "" : (r.confirmedMST || "");
+    const mst = (isCashLike || r.isInternal) ? "" : (r.confirmedMST || "");
     // Chỉ thật sự COI LÀ LỖI (cần Chọn HĐ/gán MST) khi hạch toán 131 (phải thu) hoặc 331 (phải trả)
     // — đây mới là quan hệ công nợ THẬT với 1 đối tượng cụ thể. Hạch toán khác (chi phí trực tiếp
     // TK 6xx/8xx, phí ngân hàng, rút/nộp tiền mặt TK 1111...) không có NCC/KH cụ thể để gán MST —
@@ -2452,10 +2456,9 @@ async function previewThuChiVaoMisa(rows, loai, coMst, tokhaiList, bankAcct, acc
     await buildThuChiGiaoDich(rows, loai, tokhaiList, bankAcct, accountNo, showToast);
   const tenLoai = loai === "unt" ? "thu tiền (UNT)" : "chi tiền (UNC)";
   if (!giaoDich.length) {
-    let msg = `Không có giao dịch ${loai === "unt" ? "tiền vào" : "tiền ra"} đã xác nhận (không phải chuyển khoản nội bộ, `
-      + `và nếu hạch toán 131/331 thì phải có MST) để import vào MISA.`;
+    let msg = `Không có giao dịch ${loai === "unt" ? "tiền vào" : "tiền ra"} đã xác nhận (nếu hạch toán 131/331 thì phải có MST) để import vào MISA.`;
     if (boQuaNoiBo.soLuong || boQuaThieuMst.soLuong) {
-      msg += `\n\n(Trong số đã xác nhận: ${boQuaNoiBo.soLuong} giao dịch chuyển khoản nội bộ, `
+      msg += `\n\n(Trong số đã xác nhận: ${boQuaNoiBo.soLuong} giao dịch là vế còn lại của chuyển tiền nội bộ (ghi khi import ở tab tài khoản kia), `
         + `${boQuaThieuMst.soLuong} giao dịch thiếu MST (hạch toán 131/331) — 2 loại này KHÔNG cần/KHÔNG thể tạo chứng từ UNT/UNC.)`;
     }
     alert(msg);
@@ -2599,7 +2602,7 @@ function ImportMisaModal({ state, busy, onClose, onConfirm, onLoc, onTaoDt, onDu
         style: { fontSize: 12, color: "var(--text2)", marginBottom: 8, background: "#f7f7f7", borderRadius: 8, padding: "8px 12px" }
       },
         React.createElement("div", { style: { fontWeight: 600, marginBottom: 5 } }, "Giao dịch đã xác nhận nhưng KHÔNG cần tạo UNT/UNC (bấm để xem danh sách):"),
-        hangBoQua("noibo", boQuaNoiBo, "⇔", "chuyển khoản nội bộ — không có đối tượng công nợ, không cần chứng từ ngân hàng riêng"),
+        hangBoQua("noibo", boQuaNoiBo, "⇔", "chuyển tiền nội bộ ghi ở TÀI KHOẢN KIA — nhớ Import UNT/UNC ở tab tài khoản đó, nếu không MISA sẽ thiếu các khoản này"),
         hangBoQua("thieumst", boQuaThieuMst, "🚫", "THIẾU MST (hạch toán 131/331) — cần bấm \"Chọn HĐ\"/sửa tay MST cho các dòng này trước", "#dc2626")
       ),
       loiRows.length > 0 && React.createElement("div", {
@@ -2777,7 +2780,7 @@ function SoDuMisaModal({ d, onClose, onLoc }) {
             nhomLoi("pm", "#dc2626", "🚫 Chứng từ phần mềm có, MISA KHÔNG thấy", d.chi_o_pm,
               x => React.createElement(React.Fragment, null,
                 React.createElement("div", { style: { fontWeight: 600 } }, x.so_ct),
-                React.createElement("div", { style: { color: "var(--text2)" } }, fmt(x.so_tien, "VND") + " — chưa import hoặc đã bị xoá trong MISA")),
+                React.createElement("div", { style: { color: "var(--text2)" } }, fmt(x.so_tien, "VND") + (x.noi_bo_nhan ? " — chuyển tiền nội bộ: hãy Import UNT/UNC ở tab tài khoản kia" : " — chưa import hoặc đã bị xoá trong MISA"))),
               "chưa được import vào MISA"),
             nhomLoi("misa", "#a05a00", "📋 Chứng từ có trong MISA, phần mềm không gửi", d.chi_o_misa,
               x => React.createElement(React.Fragment, null,
@@ -5716,7 +5719,10 @@ function ConfirmScreen({
       const { giaoDich: gdUnc } = await buildThuChiGiaoDich(rows, "unc", [...tokhaiList, ...tokhaiXKList], misaAcct, accountNo, showToast);
       const giaoDichPm = [
         ...gdUnt.map(g => ({ so_ct: g.so_ct, so_tien: g.so_tien, loai: "unt" })),
-        ...gdUnc.map(g => ({ so_ct: g.so_ct, so_tien: g.so_tien, loai: "unc" }))
+        ...gdUnc.map(g => ({ so_ct: g.so_ct, so_tien: g.so_tien, loai: "unc" })),
+        // vế còn lại của chuyển tiền nội bộ: chứng từ mang số của tài khoản kia -> server ghép theo số tiền
+        ...rows.filter(r => r.confirmed === "yes" && r.isInternal && r.confirmedHach === "X").map(r => ({
+          so_ct: "", noi_bo_nhan: true, so_tien: (r.tx.credit || r.tx.debit || 0), loai: r.tx.credit > 0 ? "unt" : "unc", ngay: r.tx.date }))
       ];
       // Giữ lại map so_ct -> id dòng gốc (rowId) để SoDuMisaModal cho bấm "Lọc trên bảng chính" nhảy
       // thẳng tới đúng các dòng "chưa được import" (chi_o_pm) hoặc "lệch số tiền" (lech_so_tien) —

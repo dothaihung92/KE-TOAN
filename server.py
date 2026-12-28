@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-28.683"
+APP_BUILD = "2026-12-28.684"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -36224,6 +36224,8 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
         now = datetime.datetime.now()
         them = trung = bo_qua_kh = bo_qua_tk = 0
         ket = []
+        so_ct_luot = {str(g.get("so_ct") or "").strip() for g in (giao_dich or [])}
+        noi_bo_da_tinh = {}
         for gd in (giao_dich or []):
             so_ct = str(gd.get("so_ct") or "").strip()
             so_tien = round(_snum(gd.get("so_tien")))
@@ -36358,6 +36360,32 @@ def _misa_ghi_thu_chi(cid, database, loai, giao_dich, preview=True, ghi_de=False
             # không phụ thuộc TK ngân hàng nào.
             _cot_nh_d = _misa_chon_cot(cols_d, "DebitAccount" if loai == "unt" else "CreditAccount")
             tk_nh_dong = (str(d_row.get(_cot_nh_d) or "").strip() if _cot_nh_d else "") or (ma_hach_toan_nh or "")
+            # Chuyển tiền giữa 2 TK ngân hàng của chính mình (đối ứng 112x): 1 chứng từ đã vào sổ CẢ 2 tài khoản -> không được ghi lần 2
+            # (vd đã ghi từ tab tài khoản kia, hoặc người dùng tự nhập tay trong MISA).
+            if str(hach).startswith("112") and tk_nh_dong:
+                if str(hach) == tk_nh_dong:
+                    bo_qua_tk += 1
+                    ket.append({"so_ct": so_ct, "trang_thai": f"bỏ qua — TK {hach} không có trong danh mục tài khoản MISA của tài khoản KIA "
+                                                             f"(trùng TK ngân hàng đang ghi, sửa lại hạch toán nội bộ)"})
+                    continue
+                ngay0 = ngay_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                khoa = (tk_nh_dong, str(hach), ngay0, so_tien, loai)
+                co_san = []
+                try:
+                    cot = "DebitAmount" if loai == "unt" else "CreditAmount"
+                    co_san = [str(rn or "").strip() for (rn,) in cur.execute(
+                        f"SELECT RefNo FROM GeneralLedger WHERE AccountNumber=? AND CorrespondingAccountNumber=? "
+                        f"AND PostedDate>=? AND PostedDate<? AND {cot}=?",
+                        (tk_nh_dong, str(hach), ngay0, ngay0 + datetime.timedelta(days=1), so_tien)).fetchall()]
+                except Exception:
+                    co_san = []
+                co_san = [rn for rn in co_san if rn not in so_ct_luot]
+                if noi_bo_da_tinh.get(khoa, 0) < len(co_san):
+                    so_co = co_san[noi_bo_da_tinh.get(khoa, 0)]
+                    noi_bo_da_tinh[khoa] = noi_bo_da_tinh.get(khoa, 0) + 1
+                    trung += 1
+                    ket.append({"so_ct": so_ct, "trang_thai": f"bỏ qua — MISA đã có chứng từ chuyển tiền này ({so_co})"})
+                    continue
             gl_rows = []
             for mgl in mau_gl:
                 g = dict(mgl)
@@ -36769,8 +36797,20 @@ def _misa_doi_chieu_so_du_nh(cid, database, account_number, den_ngay, so_du_ky_v
             # unt (thu tiền) làm TĂNG số dư TK ngân hàng, unc (chi tiền) làm GIẢM — để so được
             # "phát sinh ròng trong kỳ" 2 bên phần mềm/MISA (bổ sung cho so_du_dau_ky_misa ở trên).
             phat_sinh_ky_pm += -so_tien if gd.get("loai") == "unc" else so_tien
+        # Vế còn lại của chuyển tiền nội bộ: chứng từ trong MISA mang số của tài khoản kia -> ghép theo số tiền
+        thieu_noi_bo = []
+        for gd in giao_dich_pm:
+            if not gd.get("noi_bo_nhan"):
+                continue
+            so_tien = round(_snum(gd.get("so_tien")))
+            k = next((k for k, v in ds_misa.items() if k not in ds_pm and abs(v - so_tien) < 1), None)
+            if k:
+                ds_pm[k] = so_tien
+            else:
+                thieu_noi_bo.append({"so_ct": "Nội bộ ngày %s" % (gd.get("ngay") or ""), "so_tien": so_tien, "noi_bo_nhan": True})
+            phat_sinh_ky_pm += -so_tien if gd.get("loai") == "unc" else so_tien
         ket["phat_sinh_ky_pm"] = phat_sinh_ky_pm
-        chi_o_pm = [{"so_ct": k, "so_tien": v} for k, v in ds_pm.items() if k not in ds_misa]
+        chi_o_pm = [{"so_ct": k, "so_tien": v} for k, v in ds_pm.items() if k not in ds_misa] + thieu_noi_bo
         chi_o_misa = [{"so_ct": k, "so_tien": v} for k, v in ds_misa.items() if k not in ds_pm]
         lech_so_tien = [{"so_ct": k, "so_tien_pm": ds_pm[k], "so_tien_misa": ds_misa[k]}
                         for k in ds_pm if k in ds_misa and abs(ds_pm[k] - ds_misa[k]) >= 1]
