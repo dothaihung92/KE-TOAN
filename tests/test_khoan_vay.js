@@ -77,4 +77,13 @@ assert(kq.capNhat.h2.confirmedHach === '3411-LD2521100241', 'nhận hạch toán
   g = tim(tongHopKhoanVay(kv, [dong]));
   assert(g.a3.tach && !g.a3.goiY, 'đã tách thì không gợi ý lại');
 }
+// ── Câu chữ Sacombank: giải ngân / trả vốn / trả lãi (trả vốn số lẻ không được đoán thành lãi)
+{
+  const pl = (desc, debit, credit) => phanLoaiGdVay({ desc, debit: debit || 0, credit: credit || 0 }).loai;
+  for (const d of ['GN LD2603700616 CHUYEN KHOAN BS VKD', 'GN CK LD2615300339 CONG TY', 'GNCK LD2622300398-CTY']) assert(pl(d, 0, 1000) === 'giai_ngan', d);
+  for (const d of ['Tra Von Vay Hop Dong LD2521600322', 'TRA VON (QUA HAN) HD PDLD2521600322,5']) assert(pl(d, 6596022) === 'goc', d);
+  for (const d of ['Tra Lai Vay Hop Dong LD2535900370', 'TRA LAI (QUA HAN) HD PDLD2535800426,2', 'TRA LAI PHAT QUA HAN HD PDLD2535800426,2']) assert(pl(d, 599) === 'lai', d);
+  const v = tongHopKhoanVay([{ so_tk: '3411-LD2521600322', ten: '', du_no: 380000000 }], [{ id: 'x', tx: { date: '04/02/2026', desc: 'Tra Von Vay Hop Dong LD2521600322', debit: 6596022, credit: 0 }, confirmed: '' }]);
+  assert(!v.khoan[0].gd[0].goiY && v.khoan[0].gd[0].canGan, 'trả vốn: gắn thẳng TK vay, không gợi ý tách');
+}
 console.log('PASS: khoản vay — nhận số khế ước, phân loại, khoản mới, gắn TK 3411-..., Claude trả TK con');

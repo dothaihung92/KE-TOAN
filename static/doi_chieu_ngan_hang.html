@@ -1276,11 +1276,14 @@ function timSoKhoanVay(desc, dsKhoa) {
 function phanLoaiGdVay(tx) {
   const d = normVN(tx.desc);
   const so = re => { const m = d.match(re); return m ? Number(m[1]) : 0; };
-  if ((tx.credit || 0) > 0) return { loai: /\bGNOL\b|GIAI NGAN/.test(d) ? "giai_ngan" : "chua_ro", lai: 0 };
+  // Sacombank ghi "GN LD...", "GNCK LD...", "Tra Von Vay", "Tra Lai Vay", "TRA LAI PHAT QUA HAN"
+  if ((tx.credit || 0) > 0) return { loai: /\bGNOL\b|GIAI NGAN|\bGN ?(CK )?LD ?\d/.test(d) ? "giai_ngan" : "chua_ro", lai: 0 };
   // "VON x" trong sao kê ACB là DƯ GỐC của khoản vay, không phải số gốc trả lần này (gốc trả = số tiền - lãi)
   const tien = tx.debit || 0, lai = so(/\bLAI (\d{4,})\b/), coVon = /\bVON \d{4,}\b/.test(d);
   if (lai && lai === tien) return { loai: "lai", lai };
   if (coVon) return lai && lai < tien ? { loai: "goc_lai", lai, goc: tien - lai } : { loai: "goc", lai: 0 };
+  if (/\bTRA VON\b/.test(d)) return { loai: "goc", lai: 0 };
+  if (/\bTRA LAI\b/.test(d)) return { loai: "lai", lai: tien };
   if (/THANH LY|TAT TOAN/.test(d)) return { loai: "goc_lai", lai: 0 };
   if (/TRA NO|THU NO|TRA GOC|THU GOC/.test(d) && tien >= 1e6 && tien % 1e6 === 0) return { loai: "goc", lai: 0 };
   if (/THU LAI|TRA LAI|LAI VAY/.test(d) && !/GOC|VON|TRA NO|THU NO/.test(d)) return { loai: "lai", lai: tien };
