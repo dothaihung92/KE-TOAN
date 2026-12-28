@@ -151,4 +151,12 @@ assert(kq2.capNhat.g5 && kq2.capNhat.g5.confirmedInvId === 'i5', 'GHI_DE = x th�
   kt.strictEqual(g.HD_DAU_RA.find(x => x[0] === claudeKhoaHoaDon(dr[0]))[6], 'cu');
   kt.strictEqual(claudeLocTheoKy(tks, [], dr, '', '').tks, tks);
 }
+// MST chi nhánh trong file kết quả giữ nguyên dấu gạch
+{
+  const kt = require('assert');
+  const rows = [{ id: 'cn1', tx: { date: '05/01/2022', desc: 'x', debit: 5, credit: 0 }, confirmed: '' }, { id: 'cn2', tx: { date: '05/01/2022', desc: 'y', debit: 5, credit: 0 }, confirmed: '' }];
+  const kq = claudeApDungKetQua(rows, [], [], [{ _dong: 2, ID_GIAO_DICH: 'cn1', MST: '0300951119-025', TEN_CTY: 'A', HACH_TOAN: '331' }, { _dong: 3, ID_GIAO_DICH: 'cn2', MST: '0300951119025', TEN_CTY: 'A', HACH_TOAN: '331' }]);
+  kt.strictEqual(kq.capNhat.cn1.confirmedMST, '0300951119-025');
+  kt.strictEqual(kq.capNhat.cn2.confirmedMST, '0300951119-025');
+}
 console.log('PASS: gói dữ liệu cho Claude — xuất 6 sheet có ID + hướng dẫn/câu lệnh mẫu; nhập KET_QUA (tiêu đề lệch, HĐ theo ID/số HĐ+MST, chỉ MST, chỉ hạch toán), bỏ qua dòng đã xử lý, báo lỗi');

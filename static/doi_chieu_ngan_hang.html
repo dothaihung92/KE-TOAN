@@ -1629,7 +1629,9 @@ function claudeApDungKetQua(rows, invDV, invDR, ds, taiKhoan) {
     }
     const inv = invs[0] || null;
     const tongHd = invs.reduce((s, i) => s + (i.tong || 0), 0);
-    const mst = inv ? mstThat(inv.mst) : mstThat(chuanMst(rec.MST)), ten = inv ? (inv.ten_cty || "") : rec.TEN_CTY;
+    // MST chi nhánh giữ nguyên dấu gạch (0300951119-025) để khớp mã đối tượng MISA
+    const mstFile = (() => { const t = mstThat(rec.MST), d = soDigits(rec.MST); if (t.includes("-")) return t.split("-")[0].length === 9 ? "0" + t : t; return d.length === 13 ? d.slice(0, 10) + "-" + d.slice(10) : mstThat(chuanMst(rec.MST)); })();
+    const mst = inv ? mstThat(inv.mst) : mstFile, ten = inv ? (inv.ten_cty || "") : rec.TEN_CTY;
     const hachGoc = rec.HACH_TOAN.trim().replace(/\.0+$/, "");
     const hachHopLe = /^[0-9]{3,5}(-[A-Za-z0-9]+)?$/.test(hachGoc) ? hachGoc.toUpperCase() : "";
     const hach = hachHopLe || ((inv || mst) ? (r.tx.debit > 0 ? "331" : "131") : "");
