@@ -1,6 +1,6 @@
 // BẢN của phần nền — PHẢI bằng "version" trong manifest.json (có test kiểm). Chrome mở lại sau khi file tiện ích được cập nhật thì hiển thị bản mới nhưng VẪN chạy phần nền CŨ đã nhớ sẵn
 // (đã tái hiện trên Chromium) -> phần nền tự thấy lệch bản thì tự nạp lại tiện ích, mỗi bản đúng 1 lần để không lặp mãi.
-const BAN='2.8';
+const BAN='2.9';
 (async()=>{try{const v=chrome.runtime.getManifest().version;if(v===BAN||(await chrome.storage.local.get('nap_lai')).nap_lai===v)return;await chrome.storage.local.set({nap_lai:v});chrome.runtime.reload()}catch(e){}})();
 // Phần nền của tiện ích: (1) đổi mã dùng 1 lần lấy tài khoản sàn của công ty từ phần mềm kế toán trên máy (127.0.0.1);
 // (2) xoá cookie đăng nhập của sàn để đăng xuất tài khoản đang mở; (3) giữ tài khoản tạm + việc đang chờ (bộ nhớ phiên, theo TỪNG SÀN — trang đăng nhập có thể mở ở thẻ mới).
@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
   const site=MIEN[h]||h,k='tk_'+site,kc='cho_'+site,kl='lenh_'+site;
   try{
     if(m.loai==='ih-ban'){tl({ban:BAN});return}
-    if(m.loai==='giu-lenh'){await chrome.storage.session.set({[kl]:{c:String(m.c||''),han:Date.now()+180000,chay:false}});tl({});return}
+    if(m.loai==='giu-lenh'){await chrome.storage.session.set({[kl]:{c:String(m.c||''),han:Date.now()+600000,chay:false}});tl({});return}
     if(m.loai==='lay-lenh'){const o=(await chrome.storage.session.get(kl))[kl];tl(o&&o.han>Date.now()?{c:o.c,chay:o.chay}:{});return}
     if(m.loai==='da-chay'){const o=(await chrome.storage.session.get(kl))[kl];if(o){o.chay=true;await chrome.storage.session.set({[kl]:o})}tl({});return}
     if(m.loai==='bo-lenh'){await chrome.storage.session.remove(kl);tl({});return}

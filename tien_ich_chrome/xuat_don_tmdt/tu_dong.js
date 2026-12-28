@@ -4,10 +4,10 @@
 // phần nền nhờ lấy nội dung file tải về dạng blob: (chỉ trang tạo ra blob mới đọc được)
 try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||!/^blob:/.test(m.url||''))return;
   fetch(m.url).then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>tl({b64:fr.result});fr.onerror=()=>tl({loi:'không đọc được blob'});fr.readAsDataURL(b)}).catch(e=>tl({loi:String(e&&e.message||e)}));return true})}catch(e){}
-(async()=>{let c='';try{c=sessionStorage.getItem('ketoanXuat')||'';sessionStorage.removeItem('ketoanXuat')}catch(e){}
+(async()=>{let c='',nhoLai=false;try{c=sessionStorage.getItem('ketoanXuat')||'';sessionStorage.removeItem('ketoanXuat')}catch(e){}
  const laTrangDn=/^accounts\./.test(location.host)||/login/i.test(location.pathname);
  if(!c&&!/meinvoice\.vn$/.test(location.host)){      // bị đưa sang trang đăng nhập ở địa chỉ khác: lấy lại lệnh phần nền đang giữ (lệnh đã chạy rồi thì chỉ dùng lại khi ở trang đăng nhập)
-   c=await new Promise(r=>{const h=setTimeout(()=>r(''),3000);try{chrome.runtime.sendMessage({loai:'lay-lenh'},x=>{void chrome.runtime.lastError;clearTimeout(h);r(x&&x.c&&(!x.chay||laTrangDn)?x.c:'')})}catch(e){clearTimeout(h);r('')}})}
+   c=await new Promise(r=>{const h=setTimeout(()=>r(''),3000);try{chrome.runtime.sendMessage({loai:'lay-lenh'},x=>{void chrome.runtime.lastError;clearTimeout(h);r(x&&x.c&&(!x.chay||laTrangDn||/is_from_login=true/.test(location.search))?x.c:'')})}catch(e){clearTimeout(h);r('')}});nhoLai=!!c}
  const misa=/meinvoice\.vn$/.test(location.host),host=location.host;
  const sl=ms=>new Promise(r=>setTimeout(r,ms));
  const vet=t=>{try{const a=JSON.parse(sessionStorage.getItem('ketoanVet')||'[]');a.push(new Date().toLocaleTimeString()+' '+location.pathname+' | '+t);sessionStorage.setItem('ketoanVet',JSON.stringify(a.slice(-40)))}catch(e){}};      // vết các bước tiện ích đã làm (để biết vì sao bị đưa về trang đăng nhập)
@@ -44,6 +44,8 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
   if(kt0){c=c.replace(/&kt=[\w-]+/,'');rTk=await gui({loai:'lay-tk',kt:kt0[1],p:po0&&po0[1]});
     if(rTk.user){for(let i=0;i<(laTrangDn?40:10)&&!oMk();i++)await sl(250);
       if(oMk())await luuCho({c,han:Date.now()+900000,user:rTk.user,vedn:0})}}
+  // ở trang đăng nhập mà đang có lệnh xuất đơn: cất thành 'việc đang chờ' NGAY (đăng nhập tự động hay bằng tay, ô mật khẩu hiện sớm hay muộn đều không mất lệnh)
+  if(laTrangDn&&/ketoan-xuat/.test(c))await luuCho({c,han:Date.now()+900000,user:(rTk&&rTk.user)||'',vedn:0});
   // (a) trang đăng nhập: nền đang giữ tài khoản công ty cho thẻ này -> tự điền và bấm Đăng nhập
   let choO=await layCho(),cho=!!choO;
   if(cho||(await gui({loai:'co-tk'})).co)for(let i=0;i<30&&!oMk();i++)await sl(250);      // chỉ chờ ô mật khẩu khi đang đổi tài khoản
@@ -82,7 +84,6 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
     else if(cho)__ketoanBao('hãy đăng nhập tài khoản sàn của công ty — xong tiện ích tự quay lại xuất đơn','#b00020');
     return}
   if(laTrangDn&&/ketoan-xuat/.test(c)){      // trang đăng nhập chưa hiện ô mật khẩu (đang tải / đăng nhập bằng QR): giữ việc lại, KHÔNG xoá cookie
-    await luuCho({c,han:Date.now()+900000,user:(rTk&&rTk.user)||'',vedn:0});
     __ketoanBao('hãy đăng nhập tài khoản sàn của công ty — xong tiện ích tự quay lại xuất đơn','#b00020');return}
   // (b) vừa đăng nhập xong: còn việc chờ -> về trang Quản lý đơn hàng rồi chạy
   {const p=await layCho();
@@ -95,6 +96,7 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
       else{__ketoanBao('đã đăng nhập — đang chuyển tới Quản lý đơn hàng…');location.href=ORDER[host];return}}
     }
   // (c) lệnh từ phần mềm có mã tài khoản: đúng shop thì chạy luôn, sai thì đăng xuất để đăng nhập tài khoản công ty
+  if(nhoLai&&/is_from_login=true/.test(location.search))rTk=null;      // vừa đăng nhập xong: không kiểm tra tài khoản/đăng xuất lại
   if(rTk&&!giuDn){const r=rTk;
     if(r.loi)__ketoanBao(r.loi,'#b00020');
     else if(r.loi_nen)__ketoanBao('Phần nền của tiện ích không trả lời — vào chrome://extensions bấm 🔄 tải lại tiện ích rồi bấm Mở trang lại.','#b00020');
@@ -109,4 +111,4 @@ try{chrome.runtime.onMessage.addListener((m,s,tl)=>{if(!m||m.loai!=='lay-blob'||
  }
  if(misa&&c.indexOf('ketoan-lay-so-hd')>=0){__ketoanMisa(true)}
  else if(!misa&&c.indexOf('ketoan-xuat')>=0){gui({loai:'da-chay'});if(typeof __ketoanXuat==='function')__ketoanXuat(true,c)}
- else{__ketoanBao('tiện ích đã hoạt động (không có lệnh từ phần mềm — bấm nút ▶ để chạy tay)','#555')}})();
+ else{__ketoanBao('tiện ích '+chrome.runtime.getManifest().version+' đã hoạt động (không có lệnh từ phần mềm — bấm nút ▶ để chạy tay)','#555')}})();

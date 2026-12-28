@@ -5953,9 +5953,10 @@ async function xhdChayTatCa(chiUser,thuGom){      // trả về danh sách dòng
       const tk=ds[i],nhan=`${i+1}/${ds.length} · ${ssEsc(tk.user)}${tk.ten_shop?' ('+ssEsc(tk.ten_shop)+')':''}`;
       ve('⏳ '+nhan+': đang mở trang đơn hàng…');
       await xhdMo(tk.user);      // xhdMo ghi nhớ file đã có trước khi mở (xhdNen) -> file MỚI = file không có trong đó
-      ve('⏳ '+nhan+': chờ sàn xuất file đơn hàng (nếu sàn hỏi OTP/captcha hãy nhập tay)…');
+      const baoCho=g=>ve('⏳ '+nhan+': đang chờ file đơn hàng từ sàn (đã chờ '+Math.floor(g/60)+' phút '+(g%60)+' giây) — xem dòng "Kế toán: …" ở góc dưới bên trái trang sàn để biết tiện ích đang làm bước nào');
+      baoCho(0);
       let moi=null;
-      for(let k=0;k<120&&!xhdDungLoat&&!moi;k++){await new Promise(z=>setTimeout(z,4000));
+      for(let k=0;k<120&&!xhdDungLoat&&!moi;k++){await new Promise(z=>setTimeout(z,4000));baoCho((k+1)*4);
         try{const r=await doc();if(!r.dang_tai)moi=r.file.find(f=>!xhdNen[f.ten+'|'+f.ts]&&!xhdDaXuat[f.ten+'|'+f.ts])||null}catch(e){}}
       if(!moi){ketqua.push(`⚠️ ${nhan}: ${xhdDungLoat?'đã dừng':'không nhận được file đơn hàng mới sau 8 phút — bỏ qua'}`);continue}
       xhdDaXuat[moi.ten+'|'+moi.ts]=1;xhdFile=moi.ten;xhdNguon=moi.nguon;xhdB64=null;xhdMoLuc=0;
