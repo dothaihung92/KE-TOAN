@@ -1085,7 +1085,7 @@ def _chuyen_mot_phan(x, cac, k=None):
 def tinh_thanh_vien_sau(tv):
     """tv = {"ht": [thành viên hiện tại], "moi": [thành viên mới]}. Hiện tại có "bo": True là bị gạch (rời công ty); "chuyen_cho": "h2"/"m0"
     là chuyển phần vốn đó cho thành viên có số thứ tự tương ứng (h = hiện tại, m = mới). Trả danh sách SAU thay đổi kèm von (số) và ty_le (%)."""
-    ht = [dict(x) for x in (tv or {}).get("ht") or []]
+    ht = [dict(x, _stt=i) for i, x in enumerate((tv or {}).get("ht") or [])]
     moi = [dict(x) for x in (tv or {}).get("moi") or [] if (x.get("ho_ten") or "").strip()]
     cac = {f"h{i}": x for i, x in enumerate(ht)}
     cac.update({f"m{i}": x for i, x in enumerate(moi)})
@@ -1106,12 +1106,19 @@ def tinh_thanh_vien_sau(tv):
             for c in _chuyen_mot_phan(x, cac, k):
                 x["_von"] -= c["_tien"]
                 cac[c["den"]]["_von"] += c["_tien"]
-    sau = [x for x in cac.values() if not x.get("bo")]
+    # người đã chuyển HẾT phần vốn (vốn sau = 0) không còn là thành viên — như người bị gạch
+    sau = [x for k, x in cac.items() if not x.get("bo") and not (k[0] == "h" and x["_von"] <= 0 and _gia_tri_von(x) > 0)]
     tong = sum(x["_von"] for x in sau)
     for x in sau:
         x["von"] = x.pop("_von")
         x["ty_le"] = (f"{x['von'] * 100 / tong:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%") if tong else (x.get("ty_le") or "")
     return sau, tong
+
+
+def _thanh_vien_roi(tv):
+    """Thành viên hiện tại RỜI công ty sau thay đổi: bị gạch, hoặc đã chuyển hết phần vốn."""
+    con = {x.get("_stt") for x in tinh_thanh_vien_sau(tv)[0]}
+    return [x for i, x in enumerate((tv or {}).get("ht") or []) if x.get("bo") or i not in con]
 
 
 def _dia_chi_nguoi(n):
@@ -1132,7 +1139,7 @@ def _chi_chuyen_nhuong_von(du):
     if not _doi_thanh_vien_nhieu_tv(du):
         return False
     tv = du.get("thanh_vien") or {}
-    return not [x for x in tv.get("ht") or [] if x.get("bo")] and not [x for x in tv.get("moi") or [] if (x.get("ho_ten") or "").strip()] \
+    return not _thanh_vien_roi(tv) and not [x for x in tv.get("moi") or [] if (x.get("ho_ten") or "").strip()] \
         and bool(_cac_cap_chuyen_nhuong(tv))
 
 
@@ -1868,7 +1875,7 @@ def _dieu_bau_chu_tich(d, du, ct, dd_dau=False):
     n = n0 + 1
     cu = (ht.get("chu_so_huu") or "").strip()
     if cu and cu.upper() != ten_ct:
-        bo = [x for x in tv.get("ht") or [] if x.get("bo")]
+        bo = _thanh_vien_roi(tv)
         roi = any((x.get("ho_ten") or "").strip().upper() == cu.upper() for x in bo)
         cu_obj = next((x for x in tv.get("ht") or [] if (x.get("ho_ten") or "").strip().upper() == cu.upper()), {})
         _doan(d, f"Điều {n}: ", dam=True, gach=True, sau=4).add_run(
@@ -1960,7 +1967,7 @@ def soan_quyet_dinh(du, chu_ky=None):
         n = du.get("chu_so_huu_moi") or {}
         tv = du.get("thanh_vien") or {}
         if tv.get("ht") or tv.get("moi"):
-            bo = [x for x in tv.get("ht") or [] if x.get("bo")]
+            bo = _thanh_vien_roi(tv)
             moi = [x for x in tv.get("moi") or [] if (x.get("ho_ten") or "").strip()]
             sau, tong = tinh_thanh_vien_sau(tv)
             y = "Thay đổi thành viên/chủ sở hữu công ty"

@@ -4968,7 +4968,11 @@ function ssTvSau(){
   nhan.forEach(k=>{if(k[0]==='m')cac[k]._v=0});    // thành viên MỚI nhận chuyển nhượng: vốn = phần nhận, không cộng thêm số đã nhập
   Object.values(cac).forEach(x=>{if(x.bo&&x.chuyen_cho&&cac[x.chuyen_cho]&&!cac[x.chuyen_cho].bo)cac[x.chuyen_cho]._v+=so(x.gia)||so(x.von)});
   Object.entries(cac).forEach(([k,x])=>{if(!x.bo)cnHop(x,k).forEach(c=>{x._v-=c.t;cac[c.den]._v+=c.t})});    // chuyển MỘT PHẦN vốn: người chuyển vẫn còn, bớt vốn; người nhận cộng thêm
-  const sau=Object.values(cac).filter(x=>!x.bo),tong=sau.reduce((a,x)=>a+x._v,0);return {sau,tong};
+  // người đã chuyển HẾT phần vốn (vốn sau = 0) không còn là thành viên — như người bị gạch
+  const sau=Object.entries(cac).filter(([k,x])=>!x.bo&&!(k[0]==='h'&&x._v<=0&&so(x.von)>0)).map(([k,x])=>x),tong=sau.reduce((a,x)=>a+x._v,0);return {sau,tong};
+}
+function ssDaRoi(x,sau){      // thành viên hiện tại rời công ty: bị gạch hoặc đã chuyển hết phần vốn
+  return !!x.bo||(ssSoVnd(x.von)>0&&!sau.some(y=>y.ho_ten===x.ho_ten&&ssSoGiayTo(y)===ssSoGiayTo(x)));
 }
 function ssNguoiTongHtml(l){
   if(l==='tv'){const {sau,tong}=ssTvSau();
@@ -4977,7 +4981,7 @@ function ssNguoiTongHtml(l){
       if(x.bo){e.innerHTML='<b style="color:#b00">Rời công ty</b>';return}
       const v=s2?s2._v:0,cu=ssSoVnd(x.von);
       const eV=document.getElementById('ssVonSau_'+i);if(eV)eV.value=v.toLocaleString('vi-VN');      // ô "Phần vốn góp SAU chuyển nhượng" = số vốn CÒN LẠI sau khi chuyển/nhận
-      e.innerHTML=`Sau chuyển nhượng: <b style="color:${v===cu?'#555':'#1565c0'}">${v.toLocaleString('vi-VN')} VNĐ (${ssCnPhanTramSo(v,tong)}%)</b>${v!==cu?` <span style="color:#777">(trước: ${cu.toLocaleString('vi-VN')} — ${ssCnPhanTramSo(cu,ssCnTong())}%; ${v>cu?'nhận thêm +':'chuyển đi −'}${Math.abs(v-cu).toLocaleString('vi-VN')})</span>`:''}`});
+      e.innerHTML=`Sau chuyển nhượng: <b style="color:${v===cu?'#555':'#1565c0'}">${v.toLocaleString('vi-VN')} VNĐ (${ssCnPhanTramSo(v,tong)}%)</b>${v!==cu?` <span style="color:#777">(trước: ${cu.toLocaleString('vi-VN')} — ${ssCnPhanTramSo(cu,ssCnTong())}%; ${v>cu?'nhận thêm +':'chuyển đi −'}${Math.abs(v-cu).toLocaleString('vi-VN')})</span>`:''}${ssDaRoi(x,sau)?' <b style="color:#b00">— đã chuyển hết vốn: không còn là thành viên, không nhập lại trên cổng</b>':''}`});
     if(!sau.length)return '';
     return '<b>Sau thay đổi</b> ('+sau.length+' thành viên'+(sau.length<2?' → dùng Mẫu 15; từ 2 thành viên → phần mềm soạn Phụ lục I-6':' → phần mềm soạn Phụ lục I-6')+'): '+sau.map(x=>ssEsc(x.ho_ten||'?')+' '+x._v.toLocaleString('vi-VN')+' ('+String(tong?(Math.round(x._v*10000/tong)/100):0).replace('.',',')+'%)').join('; ')}
   const n=ssCs.ht.filter(x=>!x.bo).length+ssCs.moi.filter(x=>(x.ho_ten||'').trim()).length;return n?'<b>Mẫu 10 sẽ có '+n+' người</b>':'';
@@ -5194,25 +5198,30 @@ function ssNhomThanhVien(du,nhom,nhac){
   // Khối "Thông tin về thành viên" (TNHH 2TV) / "Thông tin về chủ sở hữu" (1TV): người MỚI -> bấm "Tạo mới" và điền đủ thông tin + vốn góp;
   // người ĐANG CÓ mà phần vốn/tỷ lệ đổi (nhận chuyển nhượng) -> bấm "Sửa đổi" đúng dòng người đó và điền vốn/tỷ lệ mới;
   // người RỜI công ty và dòng CŨ của người nhập lại vốn -> phần mềm tự bấm "Xóa" dòng cũ của đúng người đó trong danh sách khối (công ty từ 2 thành viên) trước khi Tạo mới.
-  const khoi=/một thành viên/i.test((du.dn||{}).loai_hinh||'')?'Thông tin về chủ sở hữu':'Thông tin về thành viên';
+  const cd=(du.loai||[]).includes('chuyen_doi')?((du.chuyen_doi||{}).den||''):'';      // chuyển đổi loại hình: khối theo loại hình SAU chuyển đổi
+  const khoi=(cd?cd==='1tv':/một thành viên/i.test((du.dn||{}).loai_hinh||''))?'Thông tin về chủ sở hữu':'Thông tin về thành viên';
   const {sau,tong}=ssTvSau(),tongCu=ssTv.ht.reduce((a,x)=>a+ssSoVnd(x.von),0);
   const vonO=(them,v,x)=>{them('Phần vốn góp','(giá trị|phần) vốn góp|^vốn góp',v?v.toLocaleString('vi-VN'):'');them('Sở hữu vốn (%)','^(tỷ lệ|sở hữu vốn)',ssTyLeChu(v,tong));
     // bảng "Loại tài sản | Tỷ lệ (%) | Giá trị (VNĐ)": toàn bộ phần vốn góp bằng loại tài sản của người đó (mặc định Đồng Việt Nam) -> 100% và giá trị = vốn góp
     const ts=String((x&&x.loai_tai_san)||'').trim(),dong=/ngoại tệ/i.test(ts)?'^ngoại tệ':/vàng/i.test(ts)?'^vàng$':/quyền sử dụng đất/i.test(ts)?'quyền sử dụng đất':/trí tuệ|công nghệ/i.test(ts)?'trí tuệ':ts&&!/việt nam|vnđ|vnd|tiền/i.test(ts)?'^các tài sản khác':'^đồng việt nam';
     if(v){them.bang('Loại tài sản — tỷ lệ (%)',dong,0,'100');them.bang('Loại tài sản — giá trị (VNĐ)',dong,1,v.toLocaleString('vi-VN'))}};
   const roi=[],hai=khoi==='Thông tin về thành viên';      // hai = công ty từ 2 thành viên: khối có danh sách dòng + nút Xóa từng dòng
+  const daRoi=ssTv.ht.filter(x=>(x.ho_ten||'').trim()&&ssDaRoi(x,sau));      // không bao giờ nhập lại những người này
+  const chuMoi=!hai&&sau.length>0;      // khối chủ sở hữu: người còn lại được nhập thay (phần mềm tự bấm Xóa thông tin cũ)
   ssTv.ht.forEach((x,i)=>{
-    if(x.bo){if(hai&&(x.ho_ten||'').trim())roi.push({ten:x.ho_ten.trim().toUpperCase(),cccd:ssSoGiayTo(x)});else nhac.push('Thành viên rời công ty: '+(x.ho_ten||('người '+(i+1)))+' — bạn tự bấm Xóa dòng này trên cổng.');return}
+    if(ssDaRoi(x,sau)){if(hai&&(x.ho_ten||'').trim())roi.push({ten:x.ho_ten.trim().toUpperCase(),cccd:ssSoGiayTo(x)});
+      else nhac.push('Thành viên rời công ty: '+(x.ho_ten||('người '+(i+1)))+(chuMoi?' — không nhập lại trên cổng.':' — bạn tự bấm Xóa dòng này trên cổng.'));return}
     const s=sau.find(y=>y.ho_ten===x.ho_ten&&ssSoGiayTo(y)===ssSoGiayTo(x));if(!s)return;
     const doiVon=s._v!==ssSoVnd(x.von),doiTl=ssTyLeChu(s._v,tong)!==ssTyLeChu(ssSoVnd(x.von),tongCu);
-    if(!doiVon&&!doiTl)return;
+    if(!doiVon&&!doiTl&&!(chuMoi&&daRoi.length))return;
     // Phần vốn đổi: bấm "Tạo mới" và nhập ĐẦY ĐỦ thông tin người đó kèm vốn/tỷ lệ mới (không dùng "Sửa đổi"); dòng cũ trên cổng bạn tự Xóa sau khi Lưu
     const {tr,them}=ssTruongNguoi(x,khoi);
     them.bang=(ten,bang,o_thu,v)=>tr.push({ten,nhan:bang,bang,o_thu,gia_tri:v,tien_to:false,khoi});
     vonO(them,s._v,x);
     them('Thời hạn góp vốn','^(thời (điểm|hạn) góp vốn|ngày góp vốn)',ssNgayVn(x.thoi_han));
-    if(tr.length){nhom.push(Object.assign({ten:'Thành viên — nhập vốn mới: '+(x.ho_ten||''),vao_khoi:khoi,tao_moi:true,truong:tr},hai?{xoa_cu:[{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}]}:{xoa_roi_tao:{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}}));      // 1TV: khối chủ sở hữu không có 'Tạo mới' -> bấm Xóa người cũ rồi nhập lại
-      nhac.push(hai?('Nhập lại vốn của '+(x.ho_ten||'người này')+' ('+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'): phần mềm tự Xóa dòng CŨ của người này trước khi Tạo mới.'):('Sau khi Lưu dòng mới của '+(x.ho_ten||'người này')+' (vốn '+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'), bạn tự bấm Xóa dòng CŨ của người này trên cổng (phần mềm không xóa).'))}
+    if(tr.length){nhom.push(Object.assign({ten:'Thành viên — nhập vốn mới: '+(x.ho_ten||''),vao_khoi:khoi,tao_moi:true,truong:tr},hai?{xoa_cu:[{ten:(x.ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(x)}]}:{xoa_roi_tao:{ten:((daRoi[0]||x).ho_ten||'').trim().toUpperCase(),cccd:ssSoGiayTo(daRoi[0]||x)}}));      // 1TV: khối chủ sở hữu không có 'Tạo mới' -> bấm Xóa người cũ rồi nhập lại
+      if(!hai&&daRoi.length)nhac.push('Chủ sở hữu sau thay đổi: '+(x.ho_ten||'')+' — phần mềm bấm Xóa thông tin cũ rồi nhập người này.');
+      else nhac.push(hai?('Nhập lại vốn của '+(x.ho_ten||'người này')+' ('+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'): phần mềm tự Xóa dòng CŨ của người này trước khi Tạo mới.'):('Sau khi Lưu dòng mới của '+(x.ho_ten||'người này')+' (vốn '+ssSoVnd(x.von).toLocaleString('vi-VN')+' → '+s._v.toLocaleString('vi-VN')+'), bạn tự bấm Xóa dòng CŨ của người này trên cổng (phần mềm không xóa).'))}
   });
   ssTv.moi.forEach(x=>{
     if(!(x.ho_ten||'').trim())return;
@@ -5220,7 +5229,7 @@ function ssNhomThanhVien(du,nhom,nhac){
     them.bang=(ten,bang,o_thu,v)=>tr.push({ten,nhan:bang,bang,o_thu,gia_tri:v,tien_to:false,khoi});
     vonO(them,s?s._v:ssSoVnd(x.von),x);
     them('Thời hạn góp vốn','^(thời (điểm|hạn) góp vốn|ngày góp vốn)',ssNgayVn(x.thoi_han));
-    const cu1=ssTv.ht.find(y=>!y.bo&&(y.ho_ten||'').trim());      // công ty 1 thành viên: cổng KHÔNG có nút "Tạo mới" ở khối chủ sở hữu -> luôn bấm "Xóa" chủ cũ (kể cả khi chưa gom được tên chủ cũ) rồi nhập chủ mới
+    const cu1=daRoi[0]||ssTv.ht.find(y=>!y.bo&&(y.ho_ten||'').trim());      // công ty 1 thành viên: cổng KHÔNG có nút "Tạo mới" ở khối chủ sở hữu -> luôn bấm "Xóa" chủ cũ (kể cả khi chưa gom được tên chủ cũ) rồi nhập chủ mới
     nhom.push(Object.assign({ten:'Thành viên mới: '+x.ho_ten.trim().toUpperCase(),vao_khoi:khoi,tao_moi:true,truong:tr},(khoi==='Thông tin về chủ sở hữu')?{xoa_roi_tao:{ten:cu1?cu1.ho_ten.trim().toUpperCase():'',cccd:cu1?(cu1.cccd||''):''}}:(hai?{xoa_cu:[{ten:x.ho_ten.trim().toUpperCase(),cccd:ssSoGiayTo(x)}]}:{})));
   });
   if(roi.length){      // người rời: nhóm CHỈ XÓA dòng cũ, đặt trước các nhóm Tạo mới của khối (không có ô cần điền, xóa xong tự sang nhóm kế)
@@ -5232,14 +5241,17 @@ function ssNhomCshhl(nhom,nhac){
   // Người đã có trên cổng (khớp số giấy tờ/họ tên) thì nút điền tự bỏ qua, không tạo trùng. Người là thành viên: tỷ lệ trực tiếp = tỷ lệ vốn SAU chuyển nhượng.
   const khoi='Thông tin về chủ sở hữu hưởng lợi';
   ssCs.ht.forEach((x,i)=>{if(x.bo)nhac.push('Chủ sở hữu hưởng lợi bỏ đi: '+(x.ho_ten||('người '+(i+1)))+' — nếu trên cổng còn dòng của người này, bạn tự bấm Xóa (phần mềm không xóa).')});
-  const coTv=(ssThuThap().loai||[]).includes('chu_so_huu'),{sau,tong}=coTv?ssTvSau():{sau:[],tong:0};
+  const coTv=(ssThuThap().loai||[]).some(k=>k==='chu_so_huu'||k==='chuyen_doi'),{sau,tong}=coTv?ssTvSau():{sau:[],tong:0};
   const hoa=v=>String(v||'').trim().toUpperCase();
   const ds=ssCs.ht.filter(x=>!x.bo&&(x.ho_ten||'').trim()).map(x=>[x,'']).concat(ssCs.moi.filter(x=>(x.ho_ten||'').trim()).map(x=>[x,' mới']));
   // XÓA TOÀN BỘ danh sách chủ sở hữu hưởng lợi cũ trên cổng (kể cả dòng bị nhân đôi như 'Cá nhân sở hữu vốn...' + 'Thành viên góp vốn' cùng 1 người, gây lỗi 'không được trùng lặp')
   // rồi nhập lại ĐÚNG danh sách mới của bạn. CHỈ nhóm ĐẦU TIÊN xóa (nếu nhóm sau cũng xóa sẽ xóa luôn dòng vừa tạo ở nhóm trước).
   const xoaCs=[{ten:'',cccd:'',tat_ca:true}].concat(ssCs.ht.concat(ssCs.moi).filter(x=>(x.ho_ten||'').trim()).map(x=>({ten:hoa(x.ho_ten),cccd:ssSoGiayTo(x)})));
   let daCoNhom=false;
+  const khop=(a,b)=>(ssSoGiayTo(a).length>=9&&ssSoGiayTo(a)===ssSoGiayTo(b))||(hoa(a.ho_ten)&&hoa(a.ho_ten)===hoa(b.ho_ten));
+  const hetVon=coTv?ssTv.ht.filter(y=>ssDaRoi(y,sau)):[];
   ds.forEach(([x,nhan])=>{
+    if(hetVon.some(y=>khop(y,x))&&!String(x.gian_tiep||'').trim()){nhac.push(`${hoa(x.ho_ten)} không còn phần vốn góp — phần mềm không kê khai là chủ sở hữu hưởng lợi.`);return}
     const tv=sau.find(y=>(ssSoGiayTo(y).length>=9&&ssSoGiayTo(y)===ssSoGiayTo(x))||(hoa(y.ho_ten)&&hoa(y.ho_ten)===hoa(x.ho_ten)));
     const n=Object.assign({},tv||{});Object.entries(x).forEach(([k,v])=>{if(String(v==null?'':v).trim())n[k]=v});      // thiếu thông tin thì lấy từ thẻ thành viên
     const tayNhap=String(x.truc_tiep||'').trim(),tt=(nhan&&tayNhap)?tayNhap:(tv&&tong?ssTyLeChu(tv._v,tong):tayNhap);     // người MỚI: giữ tỷ lệ bạn nhập; người đang có: theo tỷ lệ vốn sau thay đổi
