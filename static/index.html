@@ -5307,7 +5307,7 @@ function ssDongBoDiaChiThue(){
   const day=[a.so_nha,a.xa,a.tinh].filter(Boolean).join(', ');
   if(g)g.textContent=day?'Địa chỉ nhận thông báo thuế = '+(moi?'địa chỉ trụ sở MỚI: ':'địa chỉ trụ sở hiện tại: ')+day:'Chưa có địa chỉ công ty — lấy hồ sơ đã gom ở tab "Lấy thông tin GPKD" hoặc nhập địa chỉ ở mục 1b.';
 }
-function ssLuuTam(){try{ssDongBoDiaChiThue()}catch(e){}try{ssCdLoai()}catch(e){}try{localStorage.setItem(ssKey(),JSON.stringify({du:ssThuThap()}))}catch(e){}}
+function ssLuuTam(){try{ssDongBoDiaChiThue()}catch(e){}try{ssCdLoai()}catch(e){}try{localStorage.setItem(ssKey(),JSON.stringify({du:ssThuThap(),luc:(!ssCheDoCn&&gpkdCid===current&&gpkdChe==='cty')?gpkdLuc:''}))}catch(e){}}
 function ssCacO(nhom){
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end">${SS_TRUONG[nhom].map(([k,nhan])=>
     `<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(nhan)}<input id="ss_${nhom}_${k}" onchange="${nhom==='uy_quyen'&&k==='so_giay_to'?'ssUqKyKiem()':''}" oninput="ssLuuTam()${nhom==='tam_ngung'?';ssTamNgungKiem()':''}" ${k==='tu_ngay'&&nhom==='tam_ngung'?'onblur="ssTamNgungDenNgay();ssTamNgungKiem()" ':''}style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`).join('')}</div>`;
@@ -5490,6 +5490,7 @@ async function moSoanGpkd(){
         ${[['ten','Tên doanh nghiệp'],['ma_so','Mã số doanh nghiệp / MST'],['loai_hinh','Loại hình (vd Công ty TNHH một thành viên)'],['co_quan','Kính gửi (cơ quan đăng ký kinh doanh)'],['dia_danh','Địa danh (vd TP. Hồ Chí Minh)'],['so_vb','Số văn bản (tự điền, sửa được)'],['ngay_lap','Ngày lập hồ sơ (dd/mm/yyyy, để trống nếu ký sau)']].map(([k,n])=>
           `<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${n}<input id="ss_dn_${k}" oninput="${k==='ngay_lap'||k==='so_vb'?'this.dataset.tay=\'1\';':''}ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`).join('')}
       </div>
+      <button class="btn sm" style="margin-top:8px" onclick="ssCapNhatMoi()" title="Xóa dữ liệu đã nhập cũ, lấy lại theo hồ sơ GPKD mới nhất">🔄 Cập nhật thông tin mới</button>
       <button class="btn ghost sm" style="margin-top:8px" onclick="ssLayTuGom()">↧ Lấy từ hồ sơ đã gom (tab "Lấy thông tin GPKD")</button>
       <span class="hint" id="ssHtGhi" style="margin-left:8px"></span>
     </fieldset>
@@ -5556,7 +5557,11 @@ async function moSoanGpkd(){
     ssNganh=du.nganh||{them:[],bo:[],sua:[]};
     {const c=du.chuyen_doi||{};dat('ssCd_den',c.den);dat('ss_cd_menh_gia',c.menh_gia)}
     const mGom=(ssHienTrang||{}).ma_so;
-    if(mGom&&(du.dn||{}).ma_so&&du.dn.ma_so!==mGom)ssLayTuGom(true,true);   // bản nháp cũ của MST khác -> lấy lại theo hồ sơ vừa gom
+    const moiGom=gpkdKhoi.length>0&&!!gpkdLuc&&luu.luc!==gpkdLuc;      // đã gom hồ sơ MỚI sau khi lưu bản nháp
+    if(moiGom||(mGom&&(du.dn||{}).ma_so&&du.dn.ma_so!==mGom)){      // -> thông tin hiện tại lấy lại theo hồ sơ vừa gom (nội dung thay đổi đã nhập vẫn giữ)
+      ssLayTuGom(true,true);
+      const g=document.getElementById('ssHtGhi');if(g)g.textContent='✓ Đã tự cập nhật thông tin theo hồ sơ gom lúc '+gpkdLuc+'. '+g.textContent;
+    }
   }else{ssNganh={them:[],bo:[],sua:[]};ssTv={ht:[],moi:[]};ssCs={ht:[],moi:[]};ssCn={dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]};ssLayTuGom(true)}
   const nl=document.getElementById('ss_dn_ngay_lap');if(nl&&nl.dataset.tay!=='1')nl.value=ssHomNay();   // ngày lập mặc định = ngày hiện tại
   const sv2=document.getElementById('ss_dn_so_vb');if(sv2&&sv2.dataset.tay!=='1')sv2.value=ssSoKeTiep();
@@ -5600,6 +5605,24 @@ function ssHienGoiY(){
   g('ssHtDaiDien',(h.dai_dien||[]).length?'Người đại diện hiện tại (từ hồ sơ đã gom): '+h.dai_dien.map(d=>`${d.ho_ten}${d.chuc_danh?' — '+d.chuc_danh:''}`).join('; '):'');
   g('ssHtVon',h.von?'Vốn điều lệ đang đăng ký (từ hồ sơ đã gom): '+h.von:'');
   const cu=document.getElementById('ss_von_cu');if(cu&&!cu.value&&h.von){const n=String(h.von).replace(/[^\d]/g,'');if(n)cu.value=n}
+}
+async function ssCapNhatMoi(){      // bỏ bản nháp đã lưu của công ty đang chọn, lấy lại theo hồ sơ GPKD mới nhất (giữ Bên nhận ủy quyền + lựa chọn văn bản đi kèm)
+  if(!current){toast('Chọn công ty trước','err');return}
+  if(!confirm('Cập nhật thông tin mới?\n\nXÓA dữ liệu đã nhập trước đó của công ty này ở màn hình này (kể cả nội dung thay đổi ở mục 2) và lấy lại theo hồ sơ GPKD mới nhất đã gom.\n\nGiữ lại: bên nhận ủy quyền và các lựa chọn ở "Văn bản đi kèm".'))return;
+  const cu=ssThuThap(),cn=ssCheDoCn;
+  try{localStorage.removeItem(ssKey())}catch(e){}
+  if(cn)await moSoanCn();else await moSoanGpkd();
+  SS_TRUONG.uy_quyen.forEach(([k])=>{const e=document.getElementById('ss_uy_quyen_'+k);if(e&&(cu.uy_quyen||{})[k])e.value=cu.uy_quyen[k]});
+  const ck=(id,v)=>{const e=document.getElementById(id);if(e)e.checked=!!v};
+  ck('ss_tao_uy_quyen',cu.tao_uy_quyen);ck('ss_gan_ky',cu.gan_chu_ky);ck('ss_xuat_pdf',cu.xuat_pdf);
+  const uq=document.getElementById('ssUq');if(uq)uq.style.display=cu.tao_uy_quyen?'block':'none';
+  const coGom=gpkdKhoi.length>0;
+  if(!cn&&!coGom)scnDnMacDinh();      // chưa gom hồ sơ: ít nhất có tên + MST của công ty đang chọn
+  ssLuuTam();ssUqKyKiem();
+  const g=document.getElementById(cn?'scnGhi':'ssHtGhi');
+  if(g)g.textContent=coGom?'✓ Đã cập nhật theo hồ sơ gom lúc '+(gpkdLuc||'?')+'. '+g.textContent
+    :'Đã xóa dữ liệu cũ. Công ty này chưa có hồ sơ đã gom — sang tab "'+(cn?'3. Lấy thông tin GPKD CN':'1. Lấy thông tin GPKD')+'" lấy dữ liệu mới, hoặc nhập tay.';
+  toast(coGom?'Đã cập nhật thông tin mới':'Đã xóa dữ liệu cũ — chưa có hồ sơ đã gom','ok');
 }
 function ssLayTuGom(im,ghiDe){
   ssHienTrang=ssHienTrangTuGom();const h=ssHienTrang,ghi=!im||ghiDe,dat=(id,v)=>{const e=document.getElementById(id);if(e&&v&&(ghi||!e.value))e.value=v};
@@ -5719,6 +5742,7 @@ async function moSoanCn(){
         <label style="font-size:12px;display:flex;flex-direction:column;gap:2px">Mã số chi nhánh/VPĐD (vd 0314661184-001)<input id="scn_ma_so" oninput="ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>
         <label style="font-size:12px;display:flex;flex-direction:column;gap:2px">Người đại diện theo pháp luật của DN = giám đốc công ty mẹ (người ký, dùng chữ ký giám đốc)<input id="ss_hien_tai_dd_ho_ten" oninput="ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>
       </div>
+      <button class="btn sm" style="margin-top:8px" onclick="ssCapNhatMoi()" title="Xóa dữ liệu đã nhập cũ, lấy lại theo hồ sơ GPKD mới nhất">🔄 Cập nhật thông tin mới</button>
       <button class="btn ghost sm" style="margin-top:8px" onclick="scnLayTuGom()">↧ Lấy từ hồ sơ đã gom (tab "3. Lấy thông tin GPKD CN")</button> <span class="hint" id="scnGhi" style="margin-left:8px"></span>
     </fieldset>
     <fieldset style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px"><legend style="font-weight:700;font-size:13px">2. Nội dung thay đổi (chọn một hoặc nhiều)</legend>
