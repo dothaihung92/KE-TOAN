@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-29.687"
+APP_BUILD = "2026-12-30.688"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -12944,8 +12944,65 @@ def _luong_ap_npt(cid, thang_nhap, nam):
     return thang_nhap
 
 
-def _luong_doc_nam(cid, nam):
-    """Đọc dữ liệu NHẬP đã lưu của 1 năm -> (tham_so đã chuẩn hoá, {thang: [dòng nhập]}, updated_at)."""
+def _luong_thieu_ngay_vao(vao_lam, tv_tu, tv_den, nam=None, thang=None):
+    """Không ghi "Tháng/Năm vào làm" -> KHÔNG lên bảng lương. Ngoại lệ: tháng đang trong thời gian thử việc đã ghi ("Thử việc từ"/"Thử việc đến")."""
+    if _luong_doc_ngay_thang(vao_lam):
+        return False
+    tu, den = _luong_doc_ngay_thang(tv_tu), _luong_doc_ngay_thang(tv_den)
+    if not (tu or den):
+        return True
+    if not (nam and thang):
+        return False
+    cur = (int(nam), int(thang))
+    return bool((tu and cur < tu[:2]) or (den and cur > den[:2]))
+
+
+def _luong_nv_chua_vao_lam(header, rows, nam, thang):
+    """Người trong Danh Sách Nhân Viên không được lên bảng lương tháng (nam, thang) vì chưa ghi "Tháng/Năm vào làm" -> [{ma, ten}]."""
+    cot = {_khong_dau(str(h or "")).strip().lower(): i for i, h in enumerate(header or [])}
+    khoa = lambda ten: _khong_dau(ten).strip().lower()
+    if cot.get(khoa("Tháng/Năm vào làm")) is None or cot.get("ho va ten") is None:
+        return []
+
+    def o(r, ten):
+        i = cot.get(khoa(ten))
+        return r[i] if i is not None and i < len(r) and r[i] is not None else ""
+    kq = []
+    for r in vbld.chon_phien_ban_hieu_luc(header, rows, nam, thang) or []:
+        ten = str(o(r, "Họ và tên")).strip()
+        if ten and _luong_thieu_ngay_vao(o(r, "Tháng/Năm vào làm"), o(r, "Thử việc từ"), o(r, "Thử việc đến"), nam, thang):
+            kq.append({"ma": str(o(r, "Mã NV")).strip(), "ten": ten})
+    return kq
+
+
+def _luong_bo_chua_vao_lam(header, rows_nv, nam, thang_nhap, thong_ke=None):
+    """Gỡ khỏi bảng lương đã lưu những người mà Danh Sách Nhân Viên chưa ghi "Tháng/Năm vào làm". thong_ke (dict) nhận {nguoi: set tên, dong: số dòng}."""
+    goc = lambda ma: vbld.ma_goc_phien_ban(str(ma or "").strip()).lower()
+    kq = {}
+    for t, ds in (thang_nhap or {}).items():
+        thieu = _luong_nv_chua_vao_lam(header, rows_nv, nam, int(t))
+        if not thieu:
+            kq[t] = ds
+            continue
+        con = _luong_dong_tu_nhan_vien(header, rows_nv, 0, nam, int(t))
+        con_ma, con_ten = {goc(r["ma"]) for r in con if r.get("ma")}, {r["ten"].strip().lower() for r in con}
+        ma_thieu, ten_thieu = {goc(x["ma"]) for x in thieu if x["ma"]}, {x["ten"].lower() for x in thieu}
+        moi = []
+        for r in ds or []:
+            ma, ten = goc(r.get("ma")), str(r.get("ten") or "").strip().lower()
+            if not (ma and ma in con_ma) and ((ma and ma in ma_thieu) or (ten in ten_thieu and ten not in con_ten)):
+                if thong_ke is not None:
+                    thong_ke.setdefault("nguoi", set()).add(str(r.get("ten") or "").strip())
+                    thong_ke["dong"] = thong_ke.get("dong", 0) + 1
+                continue
+            moi.append(r)
+        kq[t] = moi
+    return kq
+
+
+def _luong_doc_nam(cid, nam, thong_ke=None):
+    """Đọc dữ liệu NHẬP đã lưu của 1 năm -> (tham_so đã chuẩn hoá, {thang: [dòng nhập]}, updated_at).
+    Người chưa ghi "Tháng/Năm vào làm" ở Danh Sách Nhân Viên không được lấy (xem _luong_bo_chua_vao_lam)."""
     conn = db()
     try:
         _luong_dam_bao_bang(conn)
@@ -12972,6 +13029,12 @@ def _luong_doc_nam(cid, nam):
             for x in rows:
                 if x["ngay_cong"] == cu:
                     x["ngay_cong"] = 0.0
+    if thang:
+        try:
+            d = nhap_lieu_get(cid, loai="nv")
+            thang = _luong_bo_chua_vao_lam(d.get("header"), d.get("rows"), nam, thang, thong_ke)
+        except Exception as e:
+            print("Lọc người chưa ghi Tháng/Năm vào làm:", e)
     return _luong_chuan_tham_so(ts, nam), _luong_ap_npt(cid, thang, nam), cap_nhat, cac_nam
 
 
@@ -13039,7 +13102,8 @@ def _luong_dong_bo_phien_ban(header, rows_nv, nam, thang_nhap, npt=None):
 @app.get("/api/bang-luong/{cid}")
 def bang_luong_get(cid: int, nam: int = 0):
     nam = _luong_nam_hop_le(nam or datetime.date.today().year)
-    ts, thang, cap_nhat, cac_nam = _luong_doc_nam(cid, nam)
+    bo = {}
+    ts, thang, cap_nhat, cac_nam = _luong_doc_nam(cid, nam, bo)
     dong_bo = {"thay": 0, "go": 0}
     try:
         d = nhap_lieu_get(cid, loai="nv")
@@ -13048,6 +13112,7 @@ def bang_luong_get(cid: int, nam: int = 0):
         pass
     kq = _luong_tra_ve(cid, nam, ts, thang, cap_nhat, cac_nam)
     kq["dong_bo_phien_ban"] = dong_bo
+    kq["bo_chua_vao_lam"] = {"nguoi": sorted(bo.get("nguoi") or []), "dong": bo.get("dong", 0)}
     return kq
 
 
@@ -13241,6 +13306,7 @@ def _luong_cong_thang(d, n):
 
 def _luong_dong_tu_nhan_vien(header, rows, ngay_cong_chuan=0, nam=None, thang=None, npt=None):
     """Danh sách nhân viên (NV_HEADERS) -> các dòng NHẬP bảng lương (lương CB + phụ cấp mặc định + có đóng BHXH không).
+    KHÔNG ghi "Tháng/Năm vào làm" thì không lên bảng lương (trừ tháng đang thử việc đã ghi).
     Chỉ lên bảng lương từ tháng BẮT ĐẦU LÀM (tháng "Thử việc từ", không có thì "Tháng/Năm vào làm") đến tháng nghỉ việc.
     Đóng BHXH = ô tick "Đóng BHXH" trong danh sách VÀ đã tới tháng "Tháng/Năm vào làm" (bắt đầu đóng). Danh sách cũ
     chưa có cột "Đóng BHXH" -> coi như đều đóng (giữ nguyên cách tính trước đây)."""
@@ -13261,12 +13327,15 @@ def _luong_dong_tu_nhan_vien(header, rows, ngay_cong_chuan=0, nam=None, thang=No
         ten = str(lay(r, "Họ và tên") or "").strip()
         if not ten:
             continue
+        if _khong_dau("Tháng/Năm vào làm").lower() in cot and _luong_thieu_ngay_vao(lay(r, "Tháng/Năm vào làm"), lay(r, "Thử việc từ"),
+                                                                                    lay(r, "Thử việc đến"), nam, thang):
+            continue
         nghi = _luong_thang_nghi_viec(lay(r, "Tháng/Năm nghỉ việc"))
         if nghi and nam and thang and (int(nam), int(thang)) > nghi:      # đã nghỉ việc từ tháng trước -> không lên bảng lương tháng này
             continue
         # Chưa tới tháng BẮT ĐẦU LÀM (tháng "Thử việc từ" nếu có, không thì "Tháng/Năm vào làm" — lấy tháng SỚM hơn) -> chưa lên bảng lương tháng
         # này: không đưa người chưa vào làm vào bảng lương (ca thật: Lưu Văn Khoa vào làm 02/2025 và Hứa Minh Tuấn vào làm 07/2026 bị đưa vào bảng
-        # lương tháng 1/2025 khi lập "Chi phí lương cả năm 2025"). Không ghi cả 2 ô -> như bình thường.
+        # lương tháng 1/2025 khi lập "Chi phí lương cả năm 2025"). Không ghi "Tháng/Năm vào làm" thì đã bỏ ở trên.
         bd = [k for k in (_luong_doc_ngay_thang(lay(r, "Thử việc từ")), _luong_doc_ngay_thang(lay(r, "Tháng/Năm vào làm"))) if k]
         if bd and nam and thang and (int(nam), int(thang)) < min((k[0], k[1]) for k in bd):
             continue
@@ -13333,7 +13402,8 @@ def bang_luong_tu_nhan_vien(cid: int, nam: int = 0, thang: int = 0):
     d = nhap_lieu_get(cid, loai="nv")
     npt = _luong_npt_doc(nhap_lieu_get(cid, loai="npt"))
     return {"rows": _luong_dong_tu_nhan_vien(d.get("header"), d.get("rows"), 0, nam, thang if 1 <= thang <= 12 else None, npt), "npt_co_ds": bool(npt),
-            "da_nghi": _luong_nv_da_nghi(d.get("header"), d.get("rows"), nam, thang) if 1 <= thang <= 12 else []}
+            "da_nghi": _luong_nv_da_nghi(d.get("header"), d.get("rows"), nam, thang) if 1 <= thang <= 12 else [],
+            "chua_vao_lam": _luong_nv_chua_vao_lam(d.get("header"), d.get("rows"), nam, thang) if 1 <= thang <= 12 else []}
 
 
 # ----- LẬP KẾ HOẠCH "CHI PHÍ LƯƠNG CẢ NĂM": nhập khoảng tháng + tổng chi phí lương -> tự tính cần bao nhiêu người -----
@@ -14329,7 +14399,7 @@ async def bang_luong_ke_hoach(cid: int, request: Request):
     nam = _luong_nam_hop_le(body.get("nam") or datetime.date.today().year)
     d = nhap_lieu_get(cid, loai="nv")
     if not _luong_dong_tu_nhan_vien(d.get("header"), d.get("rows")):
-        raise HTTPException(400, "Danh Sách Nhân Viên đang trống — nhập nhân viên trước")
+        raise HTTPException(400, "Danh Sách Nhân Viên đang trống hoặc chưa ai ghi Tháng/Năm vào làm — nhập nhân viên và Tháng/Năm vào làm trước")
 
     npt = _luong_npt_doc(nhap_lieu_get(cid, loai="npt"))
 
@@ -14357,6 +14427,9 @@ async def bang_luong_ke_hoach(cid: int, request: Request):
     if pt and isinstance(tom, dict):
         tom.setdefault("canh_bao", []).append("Lao động part-time (" + ", ".join(sorted(pt)) + ") được thêm vào bảng lương theo tháng vào làm / nghỉ việc ghi ở Danh Sách Nhân Viên, nhưng KHÔNG nằm trong phần chia chi phí cả năm: "
                                               "giờ làm để trống (0 đồng) — nhập số giờ THỰC TẾ từng tháng (phần mềm không tự chọn tháng làm/không làm hay tự đặt giờ). Nếu tổng chi phí lương cả năm bạn nhập đã gồm cả part-time, hãy trừ chi phí part-time thực tế ra (ô “Đã có ngoài”) trước khi áp dụng.")
+    thieu = sorted({x["ten"] for x in _luong_nv_chua_vao_lam(d.get("header"), d.get("rows"), nam, 12)})
+    if thieu and isinstance(tom, dict):
+        tom.setdefault("canh_bao", []).append(f"{len(thieu)} người chưa ghi Tháng/Năm vào làm nên KHÔNG đưa vào bảng lương: " + ", ".join(thieu[:10]) + ("…" if len(thieu) > 10 else ""))
     return {"thang": thang, "tom_tat": tom}
 
 

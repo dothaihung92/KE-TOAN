@@ -69,9 +69,9 @@ for t, (ma, pt, bh) in {1: ('2', 1, 0), 11: ('2', 1, 0), 12: ('2-001', 0, 1)}.it
     r = server._luong_dong_tu_nhan_vien(H2, rows2, 0, 2024, t)
     assert [(x['ma'], x['part_time'], x['dong_bh']) for x in r] == [(ma, pt, bh)], (t, r)
 assert [x['ma'] for x in server._luong_dong_tu_nhan_vien(H2, rows2, 0, 2025, 3)] == ['2-001'], "các năm sau dùng phiên bản mới nhất"
-# dòng -001 không ghi vào làm: vẫn là dòng riêng (như trước)
+# dòng -001 không ghi Tháng/Năm vào làm: không được lên bảng lương, chỉ còn dòng gốc
 rows3 = [rows2[0], R2(**{'Mã NV': '2-001', 'Họ và tên': 'Trần Minh Hùng', 'Lương Cơ bản': 5310000})]
-assert len(server._luong_dong_tu_nhan_vien(H2, rows3, 0, 2024, 5)) == 2
+assert [x['ma'] for x in server._luong_dong_tu_nhan_vien(H2, rows3, 0, 2024, 5)] == ['2']
 print("PASS thêm: dòng -001 hiệu lực từ tháng vào làm")
 
 # ĐỒNG BỘ phiên bản mã vào Bảng Lương đã lưu: tháng nào chỉ dòng đang hiệu lực (theo Tháng/Năm vào làm) được lên bảng lương; mã cũ không còn hiện
@@ -104,7 +104,7 @@ print("PASS đồng bộ phiên bản")
 # endpoint tải Bảng Lương trả kèm số dòng đã đồng bộ
 _nl, _dn = server.nhap_lieu_get, server._luong_doc_nam
 server.nhap_lieu_get = lambda cid, loai="in": {"header": H3, "rows": nv3} if loai == "nv" else {"header": [], "rows": []}
-server._luong_doc_nam = lambda cid, nam: (server._luong_chuan_tham_so(None, nam), {"01": [dong('3'), dong('4')]}, "", [nam])
+server._luong_doc_nam = lambda cid, nam, *_: (server._luong_chuan_tham_so(None, nam), {"01": [dong('3'), dong('4')]}, "", [nam])
 server._luong_tra_ve = lambda cid, nam, ts, thang, cap_nhat, cac_nam: {"thang": thang}
 g = server.bang_luong_get(7, 2026)
 assert [r['ma'] for r in g["thang"]["01"]] == ['3-001', '4'] and g["dong_bo_phien_ban"] == {"thay": 1, "go": 0}

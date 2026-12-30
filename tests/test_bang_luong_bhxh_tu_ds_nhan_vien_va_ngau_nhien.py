@@ -42,11 +42,11 @@ rows = [[1, "1", "A tick, vào làm 10/2024", "10/2024", "x", "KD", "5.310.000",
         [2, "2", "B không tick", "01/2024", "", "KD", 5310000, 700000],
         [3, "3", "C tick, chưa nhập ngày", "", "1", "KD", 5310000, 700000]]
 kq = {m: [x["dong_bh"] for x in server._luong_dong_tu_nhan_vien(hdr, rows, 0, 2024, m)] for m in (9, 10, 12)}
-assert kq == {9: [0, 1], 10: [1, 0, 1], 12: [1, 0, 1]}, kq     # tháng 9: A chưa vào làm (10/2024) -> chưa lên bảng lương (không đưa người chưa vào làm)
-assert [x["dong_bh"] for x in server._luong_dong_tu_nhan_vien(hdr, rows)] == [1, 0, 1]        # không có tháng: chỉ theo tick
+assert kq == {9: [0], 10: [1, 0], 12: [1, 0]}, kq     # C chưa ghi tháng vào làm -> không lên bảng lương;     # tháng 9: A chưa vào làm (10/2024) -> chưa lên bảng lương (không đưa người chưa vào làm)
+assert [x["dong_bh"] for x in server._luong_dong_tu_nhan_vien(hdr, rows)] == [1, 0]        # không có tháng: chỉ theo tick
 # danh sách cũ chưa có cột Đóng BHXH -> coi như đều đóng (giữ hành vi cũ)
 cu = server._luong_dong_tu_nhan_vien([h for h in hdr if h != "Đóng BHXH"], [[r[0], r[1], r[2], r[3], r[5], r[6], r[7]] for r in rows], 0, 2024, 12)
-assert [x["dong_bh"] for x in cu] == [1, 1, 1]
+assert [x["dong_bh"] for x in cu] == [1, 1]
 assert server._luong_dong_tu_nhan_vien(hdr, rows)[0]["luong_cb"] == 5_310_000, "'5.310.000' (định dạng có dấu chấm) vẫn đọc đúng"
 print("PASS 1c: dòng lương lấy tick + tháng bắt đầu đóng theo từng tháng; danh sách cũ giữ nguyên; '5.310.000' đọc đúng.")
 
@@ -62,9 +62,9 @@ try:
                "header_json TEXT, rows_json TEXT, updated_at TEXT, UNIQUE(company_id, loai))")
     c0.execute("INSERT INTO nhap_lieu (company_id, loai, header_json, rows_json) VALUES (1,'nv',?,?)", (json.dumps(hdr), json.dumps(rows)))
     c0.commit(); c0.close()
-    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024, thang=9)["rows"]] == [0, 1], "tháng 9: người vào làm 10/2024 chưa lên bảng lương"
-    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024, thang=11)["rows"]] == [1, 0, 1]
-    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024)["rows"]] == [1, 0, 1]
+    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024, thang=9)["rows"]] == [0], "tháng 9: người vào làm 10/2024 chưa lên bảng lương"
+    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024, thang=11)["rows"]] == [1, 0]
+    assert [x["dong_bh"] for x in server.bang_luong_tu_nhan_vien(1, nam=2024)["rows"]] == [1, 0]
 finally:
     server.db = _goc
 print("PASS 1d: /tu-nhan-vien?thang=N trả dong_bh theo từng tháng.")

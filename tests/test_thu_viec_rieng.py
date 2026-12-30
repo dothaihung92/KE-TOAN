@@ -41,7 +41,7 @@ assert thang(2023, 12) is None, "trước tháng thử việc: không có trong 
 assert thang(2024, 1) == (0, 1) and thang(2024, 2) == (1, 0) and thang(2024, 12) == (1, 0)
 # thử việc 01/2024, vào làm 12/2024: các tháng 2..11 không lên bảng lương; T1 thử việc; từ T12 đóng BHXH
 assert thang(2024, 1, vao='12/2024') == (0, 1) and all(thang(2024, m, vao='12/2024') is None for m in range(2, 12)) and thang(2024, 12, vao='12/2024') == (1, 0) and thang(2025, 3, vao='12/2024') == (1, 0)
-assert thang(2024, 1, vao='') == (0, 1) and thang(2024, 2, vao='') == (1, 0), "không ghi tháng vào làm: BHXH từ ngày sau khi hết thử việc"
+assert thang(2024, 1, vao='') == (0, 1) and thang(2024, 2, vao='') is None, "không ghi tháng vào làm: chỉ lên bảng lương trong thời gian thử việc"
 assert thang(2023, 12, tu='', den='', vao='01/2024') is None and thang(2024, 1, tu='', den='', vao='01/2024') == (1, 0), "không thử việc: lên bảng lương từ tháng vào làm"
 
 TS = server._luong_chuan_tham_so(None, 2026)

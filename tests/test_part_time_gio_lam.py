@@ -107,7 +107,7 @@ bl_nam = {2025: {"02": [{"ma": "2", "ten": "Trần Minh Hùng", "gio_lam": 0.0, 
                    "09": [{"ma": "2", "ten": "Trần Minh Hùng", "gio_lam": 8.0}]},
           2024: {"11": [{"ma": "", "ten": "Nguyễn Giang Nam", "gio_lam": 5.0}]}}
 server._luong_doc_nam = lambda cid, nam: (server._luong_chuan_tham_so(None, nam), bl_nam.get(nam, {}), "", [2024, 2025])
-rows_hd2 = [R(**{'Mã NV': '2', 'Họ và tên': 'Trần Minh Hùng', 'Part-time': 'x', 'Lương theo giờ': 25000}),                  # vào làm để trống
+rows_hd2 = [R(**{'Mã NV': '2', 'Họ và tên': 'Trần Minh Hùng', 'Part-time': 'x', 'Lương theo giờ': 25000, 'Tháng/Năm vào làm': '01/2025'}),
             R(**{'Mã NV': '5', 'Họ và tên': 'Nguyễn Giang Nam', 'Part-time': 'x', 'Lương theo giờ': 25000, 'Tháng/Năm vào làm': '01/2025'}),
             R(**{'Mã NV': '6', 'Họ và tên': 'Chưa Có Giờ', 'Part-time': 'x', 'Lương theo giờ': 25000, 'Tháng/Năm vào làm': '15/03/2025'})]
 server.nhap_lieu_get = lambda cid, loai="in": {"header": H, "rows": rows_hd2} if loai == "nv" else {"header": [], "rows": []}

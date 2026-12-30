@@ -113,7 +113,7 @@ def bh(tick, vao, nghi, nam, thang):
 assert [bh("x", "12/2024", "06/2025", 2024, m_) for m_ in (11, 12)] == [None, 1], "Trước tháng vào làm: chưa lên bảng lương; từ tháng vào làm: đóng"
 assert [bh("x", "12/2024", "06/2025", 2025, m_) for m_ in (1, 5, 6, 7)] == [1, 1, None, None], "Ghi 06/2025 = nghỉ từ tháng 6: đóng tới hết tháng 5; từ tháng 6 không còn trên bảng lương"
 assert bh("", "12/2024", "", 2025, 5) == 0 and bh("x", "12/2024", "", 2026, 3) == 1, "Không tick thì không đóng; không có ngày nghỉ = còn đóng"
-assert bh("x", "", "", 2025, 1) == 1, "Không có ngày vào làm = đóng từ đầu"
+assert bh("x", "", "", 2025, 1) is None, "Không ghi Tháng/Năm vào làm = không lên bảng lương"
 # nghỉ việc ghi rõ ngày: < 14 ngày làm trong tháng nghỉ -> tháng nghỉ không đóng; >= 14 thì đóng
 assert bh("x", "12/2024", "10/06/2025", 2025, 5) == 1 and bh("x", "12/2024", "10/06/2025", 2025, 6) == 0 and bh("x", "12/2024", "10/06/2025", 2025, 7) is None
 assert bh("x", "12/2024", "20/06/2025", 2025, 6) == 1 and bh("x", "12/2024", "14/06/2025", 2025, 6) == 1 and bh("x", "12/2024", "13/06/2025", 2025, 6) == 0

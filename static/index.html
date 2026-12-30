@@ -7230,7 +7230,7 @@ function moDanhSachNhanVien(tuBangLuong){
       <div id="nvCccd"></div>
       <div id="nvTuBl"></div>
       <div id="nvInfo" style="font-size:13px;margin-bottom:6px;color:var(--muted)"></div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">💡 Bấm vào ô để sửa trực tiếp. Gõ vào ô "lọc..." dưới mỗi cột để lọc riêng cột đó. <span style="background:#d9f5df;padding:0 6px;border-radius:4px">nền xanh</span> = dòng mới thêm chưa lưu. <b>Chức vụ</b> chỉ chọn trong các chức danh của <b>Hệ thống thang bảng lương</b> (Nhập Liệu → Thang Bảng Lương); <b>Lương cơ bản</b> lấy theo Bảng Lương từng năm bằng nút "🔄 Lấy lương theo Bảng Lương năm…".</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">💡 Bấm vào ô để sửa trực tiếp. Gõ vào ô "lọc..." dưới mỗi cột để lọc riêng cột đó. <span style="background:#d9f5df;padding:0 6px;border-radius:4px">nền xanh</span> = dòng mới thêm chưa lưu. <b style="color:#b0651f">Người chưa ghi Tháng/Năm vào làm sẽ KHÔNG được lấy vào Bảng Lương.</b> <b>Chức vụ</b> chỉ chọn trong các chức danh của <b>Hệ thống thang bảng lương</b> (Nhập Liệu → Thang Bảng Lương); <b>Lương cơ bản</b> lấy theo Bảng Lương từng năm bằng nút "🔄 Lấy lương theo Bảng Lương năm…".</div>
       <div id="nvTableWrap" style="overflow:auto;max-height:64vh;border:1px solid #ddd;border-radius:8px"></div>
     </div>`;
   const wNv=document.getElementById('nvTableWrap');
@@ -8178,7 +8178,7 @@ async function blTai(){
   try{
     const d=await api(`/api/bang-luong/${current}?nam=${blNam}`);
     blTS=d.tham_so;blDL=d.thang||{};blCacNam=d.cac_nam||[];blBan=false;
-    const dbp=d.dong_bo_phien_ban||{};
+    const dbp=d.dong_bo_phien_ban||{},cvl=d.bo_chua_vao_lam||{};
     Object.keys(blDL).forEach(t=>{blDL[t]=blSapXepPartTime(blDL[t])});      // người part-time xếp dưới cùng
     localStorage.setItem('blNam',String(blNam));
     blVeChonNam();blVeTabs();blVeBang();
@@ -8186,6 +8186,7 @@ async function blTai(){
     if(info&&d.cap_nhat)info.dataset.capnhat=new Date(d.cap_nhat).toLocaleString('vi-VN');
     blVeInfo();
     if(dbp.thay||dbp.go){blBan=true;blVeInfo();toast(`🔄 Đồng bộ phiên bản mã (2 → 2-001…) theo Danh Sách Nhân Viên: thay ${dbp.thay||0} dòng, gỡ ${dbp.go||0} dòng mã cũ không còn hiệu lực — kiểm tra rồi bấm 💾 Lưu`,'ok')}
+    if(cvl.dong){blBan=true;blVeInfo();toast(`⚠ Đã bỏ ${(cvl.nguoi||[]).length} người (${cvl.dong} dòng) khỏi bảng lương vì Danh Sách Nhân Viên chưa ghi Tháng/Năm vào làm: ${(cvl.nguoi||[]).slice(0,5).join(', ')}${(cvl.nguoi||[]).length>5?'…':''} — ghi tháng vào làm rồi bấm "Nạp từ Danh Sách Nhân Viên" để lấy lại`,'err')}
   }catch(e){toast('Không tải được bảng lương: '+e.message,'err')}
 }
 function blVeChonNam(){
@@ -8649,7 +8650,8 @@ async function blNapNhanVien(){
   if(blThang==='nam'){toast('Chọn 1 tab tháng để nạp nhân viên','err');return}
   try{
     const d=await api(`/api/bang-luong/${current}/tu-nhan-vien?nam=${blNam}&thang=${parseInt(blThang,10)}`);
-    if(!d.rows||!d.rows.length){toast('Danh Sách Nhân Viên đang trống — nhập nhân viên trước','err');return}
+    const thieu=d.chua_vao_lam||[],ghiThieu=thieu.length?` — ${thieu.length} người chưa ghi Tháng/Năm vào làm nên KHÔNG lấy`:'';
+    if((!d.rows||!d.rows.length)&&!thieu.length){toast('Danh Sách Nhân Viên đang trống — nhập nhân viên trước','err');return}
     const co=blDL[blThang]=blDL[blThang]||[];
     let them=0,capNhat=0,bo=0;
     // Người đã NGHỈ VIỆC trước tháng này (cột "Tháng/Năm nghỉ việc" của Danh Sách Nhân Viên) không còn lên bảng lương -> gỡ khỏi tháng
@@ -8657,6 +8659,9 @@ async function blNapNhanVien(){
     if(daNghi.size){
       for(let i=co.length-1;i>=0;i--){if(daNghi.has((co[i].ma||co[i].ten||'').toString().trim().toLowerCase())){co.splice(i,1);bo++}}
     }
+    // Người chưa ghi Tháng/Năm vào làm không được ở lại bảng lương
+    const khoaThieu=new Set(thieu.map(x=>(x.ma||x.ten||'').toString().trim().toLowerCase()));let boThieu=0;
+    for(let i=co.length-1;i>=0;i--){if(khoaThieu.has((co[i].ma||co[i].ten||'').toString().trim().toLowerCase())){co.splice(i,1);boThieu++}}
     // Nhân viên đã có trong tháng: cập nhật lại Lương cơ bản + các phụ cấp theo Danh Sách Nhân Viên (số liệu gốc lấy từ đó).
     const truongNv=['chuc_vu','luong_cb','tien_com','muc_xang','muc_dt','trang_phuc','khoan_viec'].concat(d.npt_co_ds?['so_npt']:[]);      // có danh sách người phụ thuộc -> số NPT theo danh sách
     const cuaKey=new Map(co.map(r=>[(r.ma||r.ten||'').toString().trim().toLowerCase(),r]));
@@ -8681,9 +8686,9 @@ async function blNapNhanVien(){
       if(!dong.thoi_vu&&r.dong_bh!=null&&Number(dong.dong_bh)!==Number(r.dong_bh)){dong.dong_bh=r.dong_bh;doi=true}
       if(doi)capNhat++;
     });
-    if(!them&&!capNhat&&!bo){toast('Tất cả nhân viên đã có trong tháng này và khớp Danh Sách Nhân Viên','');return}
+    if(!them&&!capNhat&&!bo&&!boThieu){toast('Tất cả nhân viên đã có trong tháng này và khớp Danh Sách Nhân Viên'+ghiThieu,thieu.length?'err':'');return}
     blBan=true;blVeTabs();blVeBang();blVeInfo();await blTinhLai(blThang);
-    toast(`✓ Tháng ${parseInt(blThang,10)}: thêm ${them} nhân viên${bo?`, gỡ ${bo} người đã nghỉ việc`:''}, cập nhật lương/phụ cấp/đóng BHXH theo Danh Sách Nhân Viên cho ${capNhat} người — nhập ngày công/thưởng rồi bấm 💾 Lưu`,'ok');
+    toast(`✓ Tháng ${parseInt(blThang,10)}: thêm ${them} nhân viên${bo?`, gỡ ${bo} người đã nghỉ việc`:''}, cập nhật lương/phụ cấp/đóng BHXH theo Danh Sách Nhân Viên cho ${capNhat} người${ghiThieu}${boThieu?` (gỡ ${boThieu} dòng)`:''} — nhập ngày công/thưởng rồi bấm 💾 Lưu`,'ok');
   }catch(e){toast('Lỗi: '+e.message,'err')}
 }
 async function blSaoChepThangTruoc(){

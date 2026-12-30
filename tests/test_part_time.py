@@ -131,7 +131,7 @@ assert co == [3, 4, 5, 6, 7], co      # nghỉ việc 08/2026 = nghỉ từ thá
 assert all(server._luong_dong_tu_nhan_vien(H, ptr, 0, 2026, t)[0]["part_time"] == 1 for t in co)
 assert not server._luong_dong_tu_nhan_vien(H, ptr, 0, 2025, 12) and not server._luong_dong_tu_nhan_vien(H, ptr, 0, 2027, 1)
 ptr2 = [R(**{'Mã NV': '9', 'Họ và tên': 'PT', 'Part-time': 'x', 'Lương theo giờ': 26000})]
-assert all(server._luong_dong_tu_nhan_vien(H, ptr2, 0, 2026, t) for t in range(1, 13)), "không ghi vào làm/nghỉ việc: như bình thường (cả năm)"
+assert not any(server._luong_dong_tu_nhan_vien(H, ptr2, 0, 2026, t) for t in range(1, 13)), "không ghi Tháng/Năm vào làm: không lên bảng lương"
 
 # kế hoạch cả năm: người part-time được THÊM vào từng tháng đúng khoảng làm việc, giờ làm để trống (0 đồng)
 import asyncio
