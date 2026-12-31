@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-31.690"
+APP_BUILD = "2026-12-31.691"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51545,6 +51545,12 @@ _IH_PM = {
                                  {"k": "pass", "ten": "Mật khẩu", "buoc": 2, "bi_mat": True}]},
              "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
+    # chi_dang_nhap: CHƯA tự import được file — chỉ mở trang đăng nhập, tiện ích điền sẵn tài khoản + mã xác thực. link_mien: chỉ giao mật khẩu cho tên miền này.
+    "easyinvoice": {"ten": "EasyInvoice", "chi_dang_nhap": True, "link_mac_dinh": "https://{mst}.easyinvoice.com.vn/Account/LogOn", "link_mien": ".easyinvoice.com.vn",
+                    "dang_nhap": {"mo_ta": "Tiện ích điền sẵn tên đăng nhập, mật khẩu và mã xác thực — bạn bấm ĐĂNG NHẬP.",
+                                  "o": [{"k": "user", "ten": "Tên đăng nhập", "buoc": 1},
+                                        {"k": "pass", "ten": "Mật khẩu", "buoc": 1, "bi_mat": True}]},
+                    "loai": {"thuong": {"ten": "Hoá đơn", "url": ""}}},
 }
 _KHOA_IH_NHAT_KY = threading.Lock()
 _IH_HOI = {}        # lần cuối tiện ích Chrome hỏi phần mềm có việc import chờ (để chẩn đoán tiện ích có chạy không)
@@ -51576,9 +51582,87 @@ def _ih_dang_nhap(c, pm):
     return {"link": "", "o": {}}
 
 
+def _ih_mst(cid):
+    conn = db()
+    comp = conn.execute("SELECT mst FROM companies WHERE id=?", (cid,)).fetchone()
+    conn.close()
+    return _chuan_mst(comp["mst"]) if comp else ""
+
+
+def _ih_mo_chrome(url, ho_so):
+    """Mở địa chỉ bằng Google Chrome (đúng hồ sơ) -> (ok, tên trình duyệt); không có Chrome thì trình duyệt mặc định."""
+    import re as _re
+    exe, _ud = _san_chrome()
+    if exe:
+        lenh = [exe]
+        if ho_so and _re.fullmatch(r"[A-Za-z0-9 _\-]{1,40}", ho_so):
+            lenh.append(f"--profile-directory={ho_so}")
+        lenh.append(url)
+        try:
+            subprocess.Popen(lenh, close_fds=True)
+            return True, "Google Chrome" + (f" ({ho_so})" if ho_so else "")
+        except Exception:
+            pass
+    import webbrowser
+    return bool(webbrowser.open(url, new=2)), "trình duyệt mặc định"
+
+
+_IH_DN = {}         # mã dùng 1 lần -> {cid, pm, host, han}: tiện ích đổi lấy tài khoản đăng nhập phần mềm hoá đơn
+
+
+@app.post("/api/import-hd/{cid}/mo-dang-nhap")
+def ih_mo_dang_nhap(cid: int, body: dict = Body(...), request: Request = None):
+    """Mở trang đăng nhập của phần mềm hoá đơn (loại chỉ đăng nhập, vd EasyInvoice); tiện ích điền tài khoản đã lưu + mã xác thực."""
+    import secrets, urllib.parse as _up
+    pm = str(body.get("phan_mem") or "")
+    k = _IH_PM.get(pm)
+    if not k or not k.get("chi_dang_nhap"):
+        raise HTTPException(400, "Phần mềm này không mở đăng nhập theo cách này")
+    cfg = _ih_doc(cid)
+    mst = _ih_mst(cid)
+    link = str(body.get("link_dn") or _ih_dang_nhap(cfg, pm)["link"]).strip() or (k["link_mac_dinh"].replace("{mst}", mst) if mst else "")
+    u = _up.urlsplit(link)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or not host.endswith(k["link_mien"]):
+        raise HTTPException(400, f"Link đăng nhập {k['ten']} phải dạng https://<mã số thuế>{k['link_mien']}/… (công ty chưa có MST thì nhập link)")
+    ho_so = str(body.get("ho_so") if body.get("ho_so") is not None else cfg.get("ho_so") or "").strip()
+    bay_gio = time.time()
+    for x in [x for x, v in _IH_DN.items() if v["han"] < bay_gio]:
+        _IH_DN.pop(x, None)
+    ma = secrets.token_urlsafe(18)
+    _IH_DN[ma] = {"cid": int(cid), "pm": pm, "host": host, "han": bay_gio + 600}
+    port = int((request.url.port if request is not None else 0) or 8686)
+    ok, trinh_duyet = _ih_mo_chrome(link.split("#")[0] + f"#ketoan-dn={ma}&p={port}", ho_so)
+    return {"ok": ok, "trinh_duyet": trinh_duyet, "co_tai_khoan": _ih_tai_khoan(cid, pm) is not None}
+
+
+def _ih_tai_khoan(cid, pm):
+    """{khoá ô: giá trị} đủ mọi ô đăng nhập đã lưu của phần mềm pm; thiếu ô nào -> None."""
+    o = _ih_dang_nhap(_ih_doc(cid), pm)["o"]
+    try:
+        dn = {x["k"]: (_san_mo_khoa(o.get(x["k"])) if x.get("bi_mat") else o.get(x["k"])) for x in _IH_PM[pm]["dang_nhap"]["o"]}
+    except Exception:
+        return None
+    return dn if all(dn.values()) else None
+
+
+@app.get("/api/import-hd/dn-mot-lan")
+def ih_dn_mot_lan(t: str, h: str = "", request: Request = None):
+    """Tiện ích đổi mã (1 lần) lấy tài khoản đăng nhập; chỉ đúng tên miền phần mềm đã mở."""
+    goc = (request.headers.get("origin") or "") if request is not None else ""
+    if goc and not goc.startswith("chrome-extension://"):
+        raise HTTPException(403, "Chỉ tiện ích Chrome được dùng mã này")
+    v = _IH_DN.get(str(t or ""))
+    if not v or v["han"] < time.time() or str(h or "").lower() != v["host"]:
+        raise HTTPException(404, "Mã hết hạn hoặc không đúng trang — bấm Mở trang đăng nhập lại trong phần mềm.")
+    _IH_DN.pop(str(t), None)
+    return {"dn": _ih_tai_khoan(v["cid"], v["pm"])}
+
+
 @app.get("/api/import-hd/{cid}/cau-hinh")
 def ih_cau_hinh_xem(cid: int):
     c = _ih_doc(cid)
+    mst = _ih_mst(cid)
     dn = {}
     for pm, v in _IH_PM.items():
         d = _ih_dang_nhap(c, pm)
@@ -51586,7 +51670,8 @@ def ih_cau_hinh_xem(cid: int):
         dn[pm] = {"link": d["link"], "gia_tri": {k: x for k, x in d["o"].items() if k not in bi_mat},      # KHÔNG trả ô bí mật ra giao diện
                   "da_luu": sorted(k for k in d["o"] if k in bi_mat and d["o"][k])}
     return {"phan_mem": c.get("phan_mem") or "misa", "ho_so": c.get("ho_so") or "", "loai": c.get("loai") or "thuong", "mau": c.get("mau") or "", "dang_nhap": dn,
-            "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}, "dang_nhap": v["dang_nhap"]} for k, v in _IH_PM.items()}}
+            "ds_phan_mem": {k: {"ten": v["ten"], "loai": {a: b["ten"] for a, b in v["loai"].items()}, "dang_nhap": v["dang_nhap"], "chi_dang_nhap": bool(v.get("chi_dang_nhap")),
+                               "link_mac_dinh": v.get("link_mac_dinh", "").replace("{mst}", mst) if mst else ""} for k, v in _IH_PM.items()}}
 
 
 @app.post("/api/import-hd/{cid}/cau-hinh")
@@ -51666,6 +51751,8 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     loai = str(body.get("loai") or "thuong")
     if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
         raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
+    if _IH_PM[pm].get("chi_dang_nhap"):
+        raise HTTPException(400, f"{_IH_PM[pm]['ten']} chưa hỗ trợ tự động import file — mở 📥 Import của công ty để đăng nhập, rồi import tay.")
     ten = os.path.basename(str(body.get("ten_file") or ""))
     thu_muc = [DOWNLOAD_DIR]
     try:
@@ -51693,19 +51780,8 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     _IH_JOB[ma] = {"cid": int(cid), "pm": pm, "mst": mst_cty, "duong_dan": dd, "ten": ten, "loai": loai, "target": target, "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": bool(body.get("dieu_chinh")) or ten.startswith("DIEU_CHINH"), "mau": str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]}
     port = int((request.url.port if request is not None else 0) or 8686)
     url = bat_dau.split("#")[0] + f"#ketoan-import={loai}&kt={ma}&p={port}"
-    exe, _ud = _san_chrome()
-    if exe:
-        lenh = [exe]
-        if ho_so and _re.fullmatch(r"[A-Za-z0-9 _\-]{1,40}", ho_so):
-            lenh.append(f"--profile-directory={ho_so}")
-        lenh.append(url)
-        try:
-            subprocess.Popen(lenh, close_fds=True)
-            return {"ok": True, "ma": ma, "trinh_duyet": "Google Chrome" + (f" ({ho_so})" if ho_so else "")}
-        except Exception:
-            pass
-    import webbrowser
-    return {"ok": bool(webbrowser.open(url, new=2)), "ma": ma, "trinh_duyet": "trình duyệt mặc định"}
+    ok, trinh_duyet = _ih_mo_chrome(url, ho_so)
+    return {"ok": ok, "ma": ma, "trinh_duyet": trinh_duyet}
 
 
 @app.get("/api/import-hd/cho")

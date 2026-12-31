@@ -1,5 +1,6 @@
 // Trang đăng nhập EasyInvoice (<mã số thuế>.easyinvoice.com.vn): đọc ảnh mã xác thực bằng phần mềm kế toán trên máy rồi ĐIỀN vào ô "Mã xác thực".
-// Chỉ điền mã — người dùng tự bấm ĐĂNG NHẬP (đọc nhầm mà tự bấm nhiều lần thì tài khoản dễ bị khoá). Không tải lại ảnh (tải lại là trang đổi mã khác).
+// Mở trang từ phần mềm (kèm #ketoan-dn=<mã>) thì điền thêm tên đăng nhập + mật khẩu đã lưu của công ty.
+// Chỉ điền — người dùng tự bấm ĐĂNG NHẬP (đọc nhầm mà tự bấm nhiều lần thì tài khoản dễ bị khoá). Không tải lại ảnh (tải lại là trang đổi mã khác).
 (() => {
   const khongDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
   const hien = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
@@ -51,6 +52,25 @@
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(o, v);
     for (const s of ['input', 'change', 'keyup']) o.dispatchEvent(new Event(s, { bubbles: true }));
   };
+  // tài khoản: đổi mã trên địa chỉ lấy tài khoản đã lưu (xoá mã khỏi địa chỉ ngay), mỗi lần tải trang điền 1 lần
+  let coTk = false, loiTk = '';
+  const dienTk = (async () => {
+    const m = /ketoan-dn=([\w-]+)(?:&p=(\d+))?/.exec(location.hash || '');
+    if (m) {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+      const r = await hoiNen({ loai: 'ei-lay', kt: m[1], p: m[2] });
+      if (r && r.loi) loiTk = r.loi;
+    }
+    const t = await hoiNen({ loai: 'ei-tk' });
+    if (!t || !t.user) return;
+    for (let i = 0; i < 20; i++) {
+      const mk = [...document.querySelectorAll('input[type=password]')].find(hien);
+      const ten = mk && [...document.querySelectorAll('input')].filter(e => hien(e) && !e.disabled && /^(text|email|)$/i.test(e.getAttribute('type') || '') &&
+        (e.compareDocumentPosition(mk) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+      if (ten) { gan(ten, t.user); gan(mk, t.pass); coTk = true; return; }
+      await new Promise(ok => setTimeout(ok, 300));
+    }
+  })().catch(() => { });
   let daDoc = null, daDien = '', dang = false, lanAnh = 0;
   document.addEventListener('load', e => { const o = oMa(); if (o && e.target === anhMa(o)) lanAnh++; }, true);      // bấm đổi mã: ảnh mã nạp lại -> đọc lại
   let choTu = 0;
@@ -78,7 +98,8 @@
       if (anh.src + '|' + lanAnh !== khoa) return;      // ảnh đã đổi trong lúc đọc
       if (o.value && o.value !== daDien) return;
       const ma = chuanMa(kq && kq.ma);
-      if (ma) { gan(o, ma); daDien = ma; bao(o, 'đã điền mã ' + ma + '. So với ảnh rồi bấm ĐĂNG NHẬP.'); }
+      await dienTk;
+      if (ma) { gan(o, ma); daDien = ma; bao(o, loiTk ? 'đã điền mã ' + ma + '; chưa điền được tài khoản (' + loiTk + ').' : 'đã điền ' + (coTk ? 'tài khoản và ' : '') + 'mã ' + ma + '. So với ảnh rồi bấm ĐĂNG NHẬP.', !!loiTk); }
       else {
         if (daDien) { gan(o, ''); daDien = ''; }
         bao(o, kq && kq.ok ? 'không đọc được mã này — gõ tay, hoặc tải lại trang (F5) để đổi mã.' : 'chưa kết nối được — hãy mở phần mềm kế toán rồi tải lại trang (F5), hoặc gõ mã tay.', true);

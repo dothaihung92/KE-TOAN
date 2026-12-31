@@ -1,6 +1,6 @@
 // BẢN của phần nền — PHẢI bằng "version" trong manifest.json (có test kiểm). Chrome mở lại sau khi file tiện ích được cập nhật thì hiển thị bản mới nhưng VẪN chạy phần nền CŨ đã nhớ sẵn
 // (đã tái hiện trên Chromium) -> phần nền tự thấy lệch bản thì tự nạp lại tiện ích, mỗi bản đúng 1 lần để không lặp mãi.
-const BAN='3.1';
+const BAN='3.2';
 (async()=>{try{const v=chrome.runtime.getManifest().version;if(v===BAN||(await chrome.storage.local.get('nap_lai')).nap_lai===v)return;await chrome.storage.local.set({nap_lai:v});chrome.runtime.reload()}catch(e){}})();
 // Phần nền của tiện ích: (1) đổi mã dùng 1 lần lấy tài khoản sàn của công ty từ phần mềm kế toán trên máy (127.0.0.1);
 // (2) xoá cookie đăng nhập của sàn để đăng xuất tài khoản đang mở; (3) giữ tài khoản tạm + việc đang chờ (bộ nhớ phiên, theo TỪNG SÀN — trang đăng nhập có thể mở ở thẻ mới).
@@ -67,6 +67,14 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       const cong=(await chrome.storage.local.get('cong')).cong||8686;
       const r=await fetch('http://127.0.0.1:'+cong+'/api/san-tmdt/file-moi?san='+encodeURIComponent(m.san)+'&tu='+(+m.tu||0)+'&luu='+(m.luu?1:0)+'&khoang='+encodeURIComponent(m.khoang||''));
       tl(r.ok?await r.json():{loi:'Phần mềm kế toán trả lỗi '+r.status});return}
+    if(m.loai==='ei-lay'){      // EasyInvoice: đổi mã 1 lần lấy tài khoản đã lưu; giữ ở bộ nhớ phiên 10 phút, riêng theo tên miền công ty
+      if(!h.endsWith('.easyinvoice.com.vn')){tl({});return}
+      const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/import-hd/dn-mot-lan?t='+encodeURIComponent(m.kt)+'&h='+encodeURIComponent(h));
+      if(!r.ok){tl({loi:'mã hết hạn — bấm “Mở trang đăng nhập” trong phần mềm lại'});return}
+      const t=await r.json();await chrome.storage.local.set({cong:+m.p||8686});
+      if(t.dn)await chrome.storage.session.set({['ei_'+h]:{user:t.dn.user,pass:t.dn.pass,han:Date.now()+600000}});else await chrome.storage.session.remove('ei_'+h);
+      tl({ok:1});return}
+    if(m.loai==='ei-tk'){const o=(await chrome.storage.session.get('ei_'+h))['ei_'+h];tl(o&&o.han>Date.now()?{user:o.user,pass:o.pass}:{});return}
     if(m.loai==='nh-lay-tk'){      // đổi mã dùng 1 lần lấy tài khoản internet banking đã lưu trong thông tin công ty; giữ ở bộ nhớ phiên 10 phút, mỗi trang đăng nhập lấy tối đa 3 lần
       const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/ngan-hang/tk-mot-lan?t='+encodeURIComponent(m.kt));
       if(!r.ok){tl({loi:'mã hết hạn hoặc đã dùng — bấm “Mở ngân hàng” trong phần mềm lại'});return}
