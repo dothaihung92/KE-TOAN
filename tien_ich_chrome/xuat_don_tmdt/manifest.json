@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kế toán - Xuất hoá đơn TMĐT & sao kê ngân hàng",
-  "version": "3.0",
+  "version": "3.1",
   "description": "Kế toán: xuất đơn sàn TMĐT, lấy HĐ MISA, điền mã EasyInvoice, xuất sao kê VCB, ACB, VietinBank, Techcombank.",
   "content_scripts": [
     {

@@ -8,19 +8,30 @@
     return [...document.querySelectorAll('input')].find(e => e.type !== 'password' && e.type !== 'hidden' && hien(e) && !e.disabled &&
       /captcha|ma xac thuc|xac thuc|ma xac nhan/.test(khongDau([e.placeholder, e.name, e.id, e.getAttribute('aria-label')].join(' ')))) || null;
   };
-  // ảnh mã: ảnh nằm ngang, gần ô nhập nhất (ưu tiên ảnh có chữ "captcha" trong địa chỉ / tên)
+  // ảnh mã. Trang EasyInvoice thật: thẻ <img class="captcha-img"> bị ẨN (display:none), ảnh hiện ra chỉ là NỀN của khung .captcha
+  // -> lấy điểm ảnh từ chính thẻ ẩn đó (cùng một lần tải với ảnh nền). Không có thì lấy ảnh nằm ngang gần ô nhập nhất.
   const anhMa = o => {
+    const ds = [...document.querySelectorAll('img')];
+    const ro = ds.find(i => /captcha/i.test([i.getAttribute('src'), i.id, i.className, i.alt].join(' ')));
+    if (ro) return ro;
     const r = o.getBoundingClientRect();
-    let tot = null, diem = Infinity;
-    for (const i of document.querySelectorAll('img')) {
+    let tot = null, diem = 700;
+    for (const i of ds) {
       if (!hien(i)) continue;
       const a = i.getBoundingClientRect();
       if (a.width < 60 || a.height < 20 || a.height > 150 || a.width / a.height < 1.4) continue;
       const xa = Math.abs((a.top + a.height / 2) - (r.top + r.height / 2)) * 3 + Math.abs(a.right - r.left);
-      const d = xa - (/captcha/i.test([i.src, i.id, i.className, i.alt].join(' ')) ? 100000 : 0);
-      if ((d < 0 || xa < 700) && d < diem) { diem = d; tot = i; }
+      if (xa < diem) { diem = xa; tot = i; }
     }
     return tot;
+  };
+  // Ảnh EasyInvoice là dải dài 330×30, chữ số nằm giữa, hai bên chỉ có gạch nhiễu (đọc cả dải thì hay ra thừa ký tự) -> cắt lấy phần giữa.
+  const anhCat = anh => {
+    const W = anh.naturalWidth, H = anh.naturalHeight, dai = W / H > 6;
+    const x = dai ? Math.round(W * 130 / 330) : 0, w = dai ? Math.round(W * 102 / 330) : W;
+    const c = document.createElement('canvas'); c.width = w; c.height = H;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, H); g.drawImage(anh, x, 0, w, H, 0, 0, w, H);
+    return c.toDataURL('image/png');
   };
   const chuanMa = s => {                       // mã EasyInvoice chỉ gồm chữ số: sửa các ký tự hay bị đọc nhầm
     const t = String(s || '').replace(/\s/g, '').replace(/[oOQD]/g, '0').replace(/[lIi|]/g, '1').replace(/[zZ]/g, '2').replace(/[sS]/g, '5').replace(/B/g, '8').replace(/[gq]/g, '9');
@@ -42,26 +53,27 @@
   };
   let daDoc = null, daDien = '', dang = false, lanAnh = 0;
   document.addEventListener('load', e => { const o = oMa(); if (o && e.target === anhMa(o)) lanAnh++; }, true);      // bấm đổi mã: ảnh mã nạp lại -> đọc lại
+  let choTu = 0;
   const lam = async () => {
     if (dang) return;
     const o = oMa(); if (!o) return;
-    const anh = anhMa(o); if (!anh || !anh.complete || !anh.naturalWidth) return;
+    const anh = anhMa(o);
+    if (!anh || !anh.complete || !anh.naturalWidth) {          // đợi ảnh tải; quá 6 giây thì báo (đừng im lặng)
+      if (!choTu) { choTu = Date.now(); bao(o, 'đang chờ ảnh mã xác thực…'); }
+      else if (Date.now() - choTu > 6000) bao(o, 'không lấy được ảnh mã trên trang này — gõ mã tay.', true);
+      return;
+    }
+    choTu = 0;
     const khoa = anh.src + '|' + lanAnh;
     if (khoa === daDoc) return;
     if (o.value && o.value !== daDien) return;          // người dùng đã tự gõ: không đè
     dang = true;
     try {
-      let b64 = '';
-      try {
-        const c = document.createElement('canvas'); c.width = anh.naturalWidth; c.height = anh.naturalHeight;
-        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(anh, 0, 0);
-        b64 = c.toDataURL('image/png');
-      } catch (e) { b64 = ''; }
+      bao(o, 'đang đọc mã xác thực…');
       let cong = 8686;
       try { cong = (await chrome.storage.local.get('cong')).cong || 8686; } catch (e) { }
-      let clip;
-      if (!b64) { const a = anh.getBoundingClientRect(), k = window.devicePixelRatio || 1; clip = { x: Math.round(a.left * k), y: Math.round(a.top * k), w: Math.round(a.width * k), h: Math.round(a.height * k) }; }
-      const kq = await hoiNen({ loai: 'nh-ocr-captcha', p: cong, b64, clip });
+      let kq = null;
+      try { kq = await hoiNen({ loai: 'nh-ocr-captcha', p: cong, b64: anhCat(anh) }); } catch (e) { kq = null; }
       daDoc = khoa;
       if (anh.src + '|' + lanAnh !== khoa) return;      // ảnh đã đổi trong lúc đọc
       if (o.value && o.value !== daDien) return;
@@ -69,7 +81,7 @@
       if (ma) { gan(o, ma); daDien = ma; bao(o, 'đã điền mã ' + ma + '. So với ảnh rồi bấm ĐĂNG NHẬP.'); }
       else {
         if (daDien) { gan(o, ''); daDien = ''; }
-        bao(o, kq && kq.ok ? 'không đọc được mã này — gõ tay, hoặc bấm vào ảnh để đổi mã.' : 'chưa kết nối được — hãy mở phần mềm kế toán rồi tải lại trang (F5), hoặc gõ mã tay.', true);
+        bao(o, kq && kq.ok ? 'không đọc được mã này — gõ tay, hoặc tải lại trang (F5) để đổi mã.' : 'chưa kết nối được — hãy mở phần mềm kế toán rồi tải lại trang (F5), hoặc gõ mã tay.', true);
       }
     } finally { dang = false; }
   };

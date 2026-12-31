@@ -18,6 +18,16 @@ const anh = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w
   k = await mo({ ok: true, ma: 'ab' }); assert.equal(k.ma, ''); assert.ok(k.bao.includes('không đọc được'));
   k = await mo(null); assert.equal(k.ma, ''); assert.ok(k.bao.includes('chưa kết nối'));
   k = await mo({ ok: true, ma: '1139' }, '55'); assert.equal(k.ma, '55', 'không đè mã người dùng gõ'); assert.ok(!k.gui);
+  // đúng cấu trúc trang thật: <img class="captcha-img"> nằm trong khung ẨN, ảnh hiện là nền của .captcha; ảnh 330x30 chỉ đọc phần giữa
+  const p = await b.newPage();
+  const dai = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="330" height="30"><rect width="330" height="30" fill="gray"/></svg>');
+  await p.setContent(`<input type="password"><div style="display:none"><img class="captcha-img" src='${dai}'></div><div class="captcha" style="width:290px;height:74px;background-image:url(&quot;x&quot;)"></div><input id="captch" name="captch" placeholder="Mã xác thực">`);
+  await p.evaluate(() => { window.chrome = { runtime: { sendMessage: (m, f) => { window.gui = m; f({ ok: true, ma: '5592' }); } }, storage: { local: { get: async () => ({}) } } }; });
+  await p.addScriptTag({ content: js });
+  await p.waitForTimeout(900);
+  assert.equal(await p.inputValue('#captch'), '5592');
+  const rong = await p.evaluate(() => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.src = window.gui.b64; }));
+  assert.deepEqual(rong, [102, 30]);
   await b.close();
   console.log('OK test_tien_ich_easyinvoice');
 })().catch(e => { console.error(e); process.exit(1); });
