@@ -8,19 +8,24 @@ const anh = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w
   const mo = async (tra, sanCo = '', tk = {}) => {
     const p = await b.newPage();               // mỗi ca một trang mới (script cũ không chạy tiếp)
     await p.setContent(`<input placeholder="Tên đăng nhập"><input type="password"><img src='${anh}' width="200" height="60"><input id="ma" placeholder="Mã xác thực" value="${sanCo}"><button onclick="window.daBam=1">ĐĂNG NHẬP</button>`);
-    await p.evaluate(([t, tk]) => { window.chrome = { runtime: { sendMessage: (m, f) => { if (m.loai === 'ei-tk') return f(tk); window.gui = m; f(t); } }, storage: { local: { get: async () => ({}) } } }; }, [tra, tk]);
+    await p.evaluate(([t, tk]) => { window.chrome = { runtime: { sendMessage: (m, f) => { if (m.loai === 'ei-tk') return f(tk); if (m.loai === 'ei-bam') { window.ghiBam = (window.ghiBam || 0) + 1; return f({ ok: true }); } window.gui = m; f(t); } }, storage: { local: { get: async () => ({}) } } }; }, [tra, tk]);
     await p.addScriptTag({ content: js });
-    await p.waitForTimeout(900);
-    return p.evaluate(() => ({ ten: document.querySelector('input').value, mk: document.querySelector('input[type=password]').value, ma: document.getElementById('ma').value, bao: (document.getElementById('ketoan-ma-xac-thuc') || {}).textContent || '', daBam: !!window.daBam, gui: window.gui }));
+    await p.waitForTimeout(2200);
+    return p.evaluate(() => ({ ten: document.querySelector('input').value, mk: document.querySelector('input[type=password]').value, ma: document.getElementById('ma').value, bao: (document.getElementById('ketoan-ma-xac-thuc') || {}).textContent || '', daBam: !!window.daBam, ghiBam: window.ghiBam || 0, gui: window.gui }));
   };
   let k = await mo({ ok: true, ma: 'O796' });
   assert.equal(k.ma, '0796'); assert.ok(!k.daBam, 'không tự bấm Đăng nhập'); assert.equal(k.gui.loai, 'nh-ocr-captcha'); assert.ok(k.gui.b64.startsWith('data:image/png'));
   k = await mo({ ok: true, ma: 'ab' }); assert.equal(k.ma, ''); assert.ok(k.bao.includes('không đọc được'));
   k = await mo(null); assert.equal(k.ma, ''); assert.ok(k.bao.includes('chưa kết nối'));
   k = await mo({ ok: true, ma: '1139' }, '55'); assert.equal(k.ma, '55', 'không đè mã người dùng gõ'); assert.ok(!k.gui);
-  // có tài khoản đã lưu (mở từ phần mềm): điền tên + mật khẩu + mã, vẫn không tự bấm
-  k = await mo({ ok: true, ma: '1139' }, '', { user: 'ketoan', pass: 'Mk#1' });
-  assert.deepEqual([k.ten, k.mk, k.ma, k.daBam], ['ketoan', 'Mk#1', '1139', false]); assert.ok(k.bao.includes('tài khoản'));
+  // có tài khoản đã lưu (mở từ phần mềm): điền tên + mật khẩu + mã rồi TỰ BẤM ĐĂNG NHẬP
+  k = await mo({ ok: true, ma: '1139' }, '', { user: 'ketoan', pass: 'Mk#1', bam: true });
+  assert.deepEqual([k.ten, k.mk, k.ma, k.daBam, k.ghiBam], ['ketoan', 'Mk#1', '1139', true, 1]);
+  // đã bấm 1 lần mà vẫn ở trang đăng nhập: điền lại nhưng KHÔNG bấm nữa
+  k = await mo({ ok: true, ma: '1139' }, '', { user: 'ketoan', pass: 'Mk#1', bam: false });
+  assert.deepEqual([k.ten, k.ma, k.daBam], ['ketoan', '1139', false]); assert.ok(k.bao.includes('lần trước chưa đăng nhập được'));
+  // không đọc được mã: không bấm
+  k = await mo({ ok: true, ma: 'ab' }, '', { user: 'ketoan', pass: 'Mk#1', bam: true }); assert.ok(!k.daBam);
   k = await mo({ ok: true, ma: '1139' });
   assert.deepEqual([k.ten, k.mk], ['', ''], 'không có tài khoản: để trống');
   // đúng cấu trúc trang thật: <img class="captcha-img"> nằm trong khung ẨN, ảnh hiện là nền của .captcha; ảnh 330x30 chỉ đọc phần giữa

@@ -1,6 +1,6 @@
 // Trang đăng nhập EasyInvoice (<mã số thuế>.easyinvoice.com.vn): đọc ảnh mã xác thực bằng phần mềm kế toán trên máy rồi ĐIỀN vào ô "Mã xác thực".
 // Mở trang từ phần mềm (kèm #ketoan-dn=<mã>) thì điền thêm tên đăng nhập + mật khẩu đã lưu của công ty.
-// Chỉ điền — người dùng tự bấm ĐĂNG NHẬP (đọc nhầm mà tự bấm nhiều lần thì tài khoản dễ bị khoá). Không tải lại ảnh (tải lại là trang đổi mã khác).
+// Mở từ phần mềm: điền đủ tài khoản + mã thì TỰ BẤM ĐĂNG NHẬP đúng 1 lần (chưa vào được thì để người dùng bấm — bấm lại mãi dễ bị khoá tài khoản). Không tải lại ảnh (tải lại là trang đổi mã khác).
 (() => {
   const khongDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
   const hien = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
@@ -53,16 +53,21 @@
     for (const s of ['input', 'change', 'keyup']) o.dispatchEvent(new Event(s, { bubbles: true }));
   };
   // tài khoản: đổi mã trên địa chỉ lấy tài khoản đã lưu (xoá mã khỏi địa chỉ ngay), mỗi lần tải trang điền 1 lần
-  let coTk = false, loiTk = '';
-  const dienTk = (async () => {
+  let coTk = false, loiTk = '', duocBam = false, daThu = false;
+  const layXong = (async () => {
     const m = /ketoan-dn=([\w-]+)(?:&p=(\d+))?/.exec(location.hash || '');
     if (m) {
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
       const r = await hoiNen({ loai: 'ei-lay', kt: m[1], p: m[2] });
       if (r && r.loi) loiTk = r.loi;
     }
+  })().catch(() => { });
+  globalThis.ketoanEiLay = layXong;          // easyinvoice_nhap.js đợi lấy xong file rồi mới hỏi (đang đăng nhập sẵn thì trang trong nhận mã luôn)
+  const dienTk = (async () => {
+    await layXong;
     const t = await hoiNen({ loai: 'ei-tk' });
     if (!t || !t.user) return;
+    duocBam = !!t.bam; daThu = !t.bam;
     for (let i = 0; i < 20; i++) {
       const mk = [...document.querySelectorAll('input[type=password]')].find(hien);
       const ten = mk && [...document.querySelectorAll('input')].filter(e => hien(e) && !e.disabled && /^(text|email|)$/i.test(e.getAttribute('type') || '') &&
@@ -73,6 +78,17 @@
   })().catch(() => { });
   let daDoc = null, daDien = '', dang = false, lanAnh = 0;
   document.addEventListener('load', e => { const o = oMa(); if (o && e.target === anhMa(o)) lanAnh++; }, true);      // bấm đổi mã: ảnh mã nạp lại -> đọc lại
+  const bamDangNhap = (o, ma) => {
+    duocBam = false;
+    bao(o, 'đã điền tài khoản và mã ' + ma + ' — đang bấm ĐĂNG NHẬP…');
+    setTimeout(async () => {      // chờ trang kiểm tra ô mã xong rồi mới bấm
+      const mk = [...document.querySelectorAll('input[type=password]')].find(hien), f = mk && mk.closest('form');
+      const nut = [...(f || document).querySelectorAll('button, input[type=submit]')].find(e => hien(e) && /dang nhap/.test(khongDau(e.innerText || e.value)));
+      if (!nut || o.value !== ma) { bao(o, 'đã điền tài khoản và mã — bạn bấm ĐĂNG NHẬP.', true); return; }
+      const r = await hoiNen({ loai: 'ei-bam' });      // ghi "đã bấm" TRƯỚC khi bấm: trang tải lại cũng không bấm lần hai
+      if (r && r.ok) nut.click(); else bao(o, 'đã điền tài khoản và mã — bạn bấm ĐĂNG NHẬP.', true);
+    }, 900);
+  };
   let choTu = 0;
   const lam = async () => {
     if (dang) return;
@@ -99,7 +115,12 @@
       if (o.value && o.value !== daDien) return;
       const ma = chuanMa(kq && kq.ma);
       await dienTk;
-      if (ma) { gan(o, ma); daDien = ma; bao(o, loiTk ? 'đã điền mã ' + ma + '; chưa điền được tài khoản (' + loiTk + ').' : 'đã điền ' + (coTk ? 'tài khoản và ' : '') + 'mã ' + ma + '. So với ảnh rồi bấm ĐĂNG NHẬP.', !!loiTk); }
+      if (ma) {
+        gan(o, ma); daDien = ma;
+        if (coTk && duocBam) bamDangNhap(o, ma);
+        else if (coTk && daThu) bao(o, 'lần trước chưa đăng nhập được — xem lại tên đăng nhập / mật khẩu rồi bấm ĐĂNG NHẬP (đã điền mã ' + ma + ').', true);
+        else bao(o, loiTk ? 'đã điền mã ' + ma + '; chưa điền được tài khoản (' + loiTk + ').' : 'đã điền mã ' + ma + '. So với ảnh rồi bấm ĐĂNG NHẬP.', !!loiTk);
+      }
       else {
         if (daDien) { gan(o, ''); daDien = ''; }
         bao(o, kq && kq.ok ? 'không đọc được mã này — gõ tay, hoặc tải lại trang (F5) để đổi mã.' : 'chưa kết nối được — hãy mở phần mềm kế toán rồi tải lại trang (F5), hoặc gõ mã tay.', true);

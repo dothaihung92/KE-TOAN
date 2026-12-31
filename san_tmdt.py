@@ -494,6 +494,96 @@ def ghi_file_hoa_don(rows, duong_dan):
     wb.save(duong_dan)
 
 
+# ---- File import hoá đơn của EasyInvoice (mẫu "Invoice_Upload": sheet "Hóa đơn", tiêu đề dòng 1, dữ liệu từ dòng 2) ----
+EI_SHEET = "Hóa đơn"
+EI_HEADERS = ("MaHD(*) NgayHoaDon(*) MaKhachHang TenNguoiMua TenDonVi MaSoThue DiaChiKhachHang SoDienThoai SoBangKe NgayBangKe SOTKKHACH TENNHKHACH "
+              "HinhThucThanhToan(*) ThueSuat(*) ThueSuatKhac MaHang TenHangHoa(*) DVT SoLuong DonGia ThanhTien TienTe SoTT TinhChat(*) Email Ghichu TyGia GiamTruHoaDon "
+              "GiamTruTungDongHangHoa TienGiamTru TyLe%ChietKhau TienChietKhau TienThue MaDonViQuanHeNganSach CanCuocCongDan SoHoChieu SoKhung SoMay "
+              "BienKiemSoatPhuongTienVanchuyen TenNguoiGuiHang DiaChiNguoiGuiHang MaSoThueNguoiGuiHang SoDinhDanhNguoiGuiHang Madiadiemkinhdoanh Tendiadiemkinhdoanh "
+              "Diachidiadiemkinhdoanh MaTinh MaXa LoaiTaiSan TinhTrangTaiSan XuatXu SoGiayChungNhanChatLuongATKTVaBVMT SoSeriPhieuKiemTraChatLuongXuatXuong MaNuocSanXuat "
+              "TenLoaiTaiSanDangKy NamSanXuat TenThuongMai TenNhanHieu KieuLoaiXe TheTichLamViecHoacCongSuat TrongTai SoNguoiChoPhepCho SoBienKiemSoat").split()
+_EI_COT_CHU = {"NgayHoaDon(*)", "MaSoThue", "NgayBangKe", "HinhThucThanhToan(*)", "TienTe", "Ghichu"} | set(EI_HEADERS[EI_HEADERS.index("MaDonViQuanHeNganSach"):])
+EI_TEN_TOI_DA = 500
+
+
+def _ei_thue(v):
+    """Thuế suất theo mã của EasyInvoice -> (ThueSuat, ThueSuatKhac)."""
+    t = str(v).strip().upper()
+    if t in ("KCT", "KKKNT"):
+        return (-1 if t == "KCT" else -2), None
+    so = float(t.replace("%", "").replace(",", ".") or 0)
+    so = int(so) if so == int(so) else so
+    return (so, None) if so in (0, 5, 8, 10) else (-3, so)
+
+
+def _ei_ten(ten, ma_don):
+    """Tên hàng tối đa 500 ký tự; tên có kèm mã đơn ở cuối (TikTok/Lazada) thì cắt phần tên sản phẩm, giữ đuôi mã đơn."""
+    ten = str(ten or "")
+    if len(ten) <= EI_TEN_TOI_DA:
+        return ten
+    i = ten.rfind("-" + str(ma_don)) if ma_don else -1
+    duoi = ten[i:] if i >= 0 else ""
+    return ten[:EI_TEN_TOI_DA - len(duoi)] + duoi
+
+
+def doc_file_hoa_don(duong_dan):
+    """Đọc file import hoá đơn (mẫu MISA do ghi_file_hoa_don ghi) -> các hàng theo HD_HEADERS. Không phải mẫu đó -> None."""
+    import openpyxl
+    wb = openpyxl.load_workbook(duong_dan, read_only=True, data_only=True)
+    try:
+        if HD_SHEET not in wb.sheetnames:
+            return None
+        ds = list(wb[HD_SHEET].iter_rows(values_only=True))
+    finally:
+        wb.close()
+    if len(ds) < 2:
+        return None
+    cot = {str(h or "").strip(): i for i, h in enumerate(ds[1])}
+    if any(h not in cot for h in HD_HEADERS[:17]):
+        return None
+    out = []
+    for r in ds[2:]:
+        h = [r[cot[t]] if t in cot and cot[t] < len(r) and r[cot[t]] is not None else "" for t in HD_HEADERS]
+        h.append(r[18] if len(r) > 18 and r[18] is not None else "")          # cột S = mã đơn (không có tiêu đề)
+        if h[10] != "":
+            out.append(h)
+    return out
+
+
+def ghi_file_easyinvoice(rows, duong_dan):
+    """Ghi file import EasyInvoice từ các hàng mẫu MISA (xem sang_hoa_don_gtgt). Mỗi đơn hàng = 1 hoá đơn (MaHD = mã đơn). -> số hoá đơn."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = EI_SHEET
+    for c, h in enumerate(EI_HEADERS, 1):
+        ws.cell(1, c).value = h
+        ws.cell(1, c).font = Font(bold=True, color="FFFFFF")
+        ws.cell(1, c).fill = PatternFill("solid", fgColor="0070C0")
+        ws.column_dimensions[get_column_letter(c)].width = 16
+    ws.column_dimensions[get_column_letter(EI_HEADERS.index("TenHangHoa(*)") + 1)].width = 60
+    stt, ds_hd = {}, set()
+    for ri, r in enumerate(rows, 2):
+        ma_don = str(r[18] if len(r) > 18 and r[18] not in (None, "") else "").strip()
+        ma = ma_don or f"HD{r[0]}"
+        ds_hd.add(ma)
+        stt[ma] = stt.get(ma, 0) + 1
+        ts, ts_khac = _ei_thue(r[15])
+        o = {"MaHD(*)": ma, "NgayHoaDon(*)": r[1], "TenDonVi": r[2], "MaSoThue": r[3], "DiaChiKhachHang": r[4], "TenNguoiMua": r[5], "Email": r[6],
+             "SoDienThoai": r[7], "CanCuocCongDan": r[8], "HinhThucThanhToan(*)": r[9], "TenHangHoa(*)": _ei_ten(r[10], ma_don), "DVT": r[11], "SoLuong": r[12],
+             "DonGia": r[13], "ThanhTien": r[14], "ThueSuat(*)": ts, "ThueSuatKhac": ts_khac, "TienThue": r[16], "TienTe": "VND", "SoTT": stt[ma], "TinhChat(*)": 1}
+        for t, v in o.items():
+            cell = ws.cell(ri, EI_HEADERS.index(t) + 1)
+            cell.value = None if v == "" else v
+            if t in _EI_COT_CHU:
+                cell.number_format = "@"
+    ws.freeze_panes = "A2"
+    wb.save(duong_dan)
+    return len(ds_hd)
+
+
 # ======================= SỔ ĐƠN ĐÃ XUẤT HOÁ ĐƠN + HOÁ ĐƠN ĐIỀU CHỈNH GIẢM (trả hàng / huỷ đơn) =======================
 # `so` = {"tu_goc": "YYYY-MM-DD", "lo": [{"id", "luc", "loai", "so_don"}], "don": {ma_don: {...}}} — lưu bằng server (file JSON theo công ty + sàn).
 def so_moi():

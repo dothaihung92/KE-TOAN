@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-31.691"
+APP_BUILD = "2026-12-31.692"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51547,7 +51547,7 @@ _IH_PM = {
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
     # chi_dang_nhap: CHƯA tự import được file — chỉ mở trang đăng nhập, tiện ích điền sẵn tài khoản + mã xác thực. link_mien: chỉ giao mật khẩu cho tên miền này.
     "easyinvoice": {"ten": "EasyInvoice", "chi_dang_nhap": True, "link_mac_dinh": "https://{mst}.easyinvoice.com.vn/Account/LogOn", "link_mien": ".easyinvoice.com.vn",
-                    "dang_nhap": {"mo_ta": "Tiện ích điền sẵn tên đăng nhập, mật khẩu và mã xác thực — bạn bấm ĐĂNG NHẬP.",
+                    "dang_nhap": {"mo_ta": "Tiện ích điền tên đăng nhập, mật khẩu, mã xác thực rồi tự bấm ĐĂNG NHẬP, và chọn sẵn file hoá đơn ở mục nhập Excel.",
                                   "o": [{"k": "user", "ten": "Tên đăng nhập", "buoc": 1},
                                         {"k": "pass", "ten": "Mật khẩu", "buoc": 1, "bi_mat": True}]},
                     "loai": {"thuong": {"ten": "Hoá đơn", "url": ""}}},
@@ -51607,7 +51607,43 @@ def _ih_mo_chrome(url, ho_so):
     return bool(webbrowser.open(url, new=2)), "trình duyệt mặc định"
 
 
-_IH_DN = {}         # mã dùng 1 lần -> {cid, pm, host, han}: tiện ích đổi lấy tài khoản đăng nhập phần mềm hoá đơn
+_IH_DN = {}         # mã dùng 1 lần -> {cid, pm, host, han, file}: tiện ích đổi lấy tài khoản đăng nhập phần mềm hoá đơn (+ file cần nhập)
+
+
+def _ih_file_easyinvoice(cid, ten):
+    """File hoá đơn đã chọn -> đường dẫn file ĐÚNG MẪU EasyInvoice (file mẫu MISA thì chuyển đổi, để ở thư mục dữ liệu)."""
+    import san_tmdt as m
+    thu_muc = [DOWNLOAD_DIR]
+    try:
+        thu_muc.append(_get_desktop_dir())
+    except Exception:
+        pass
+    dd = next((os.path.join(d, ten) for d in thu_muc if d and ten and os.path.isfile(os.path.join(d, ten))), "")
+    if not dd:
+        raise HTTPException(400, "Không thấy file import hoá đơn đã chọn — hãy xuất file trước.")
+    if ten.startswith("DIEU_CHINH"):
+        raise HTTPException(400, "Mẫu nhập của EasyInvoice không có cột hoá đơn bị điều chỉnh — hoá đơn điều chỉnh phải lập tay trên EasyInvoice.")
+    try:
+        rows = m.doc_file_hoa_don(dd)
+        if rows is None:
+            import openpyxl
+            wb = openpyxl.load_workbook(dd, read_only=True)
+            dung_mau = str(wb.worksheets[0].cell(1, 1).value or "").strip().startswith("MaHD")
+            wb.close()
+            if not dung_mau:
+                raise HTTPException(400, "File đã chọn không phải file hoá đơn của phần mềm.")
+            return dd
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(400, f"Không đọc được file hoá đơn: {str(e)[:150]}")
+    if not rows:
+        raise HTTPException(400, "File hoá đơn không có dòng hàng nào.")
+    d = os.path.join(DATA_DIR, "import_hd", "easyinvoice")
+    os.makedirs(d, exist_ok=True)
+    moi = os.path.join(d, os.path.splitext(ten)[0] + "_EASYINVOICE.xlsx")
+    m.ghi_file_easyinvoice(rows, moi)
+    return moi
 
 
 @app.post("/api/import-hd/{cid}/mo-dang-nhap")
@@ -51629,11 +51665,16 @@ def ih_mo_dang_nhap(cid: int, body: dict = Body(...), request: Request = None):
     bay_gio = time.time()
     for x in [x for x, v in _IH_DN.items() if v["han"] < bay_gio]:
         _IH_DN.pop(x, None)
+    ten = os.path.basename(str(body.get("ten_file") or ""))
+    duong_dan = _ih_file_easyinvoice(cid, ten) if ten else ""
     ma = secrets.token_urlsafe(18)
-    _IH_DN[ma] = {"cid": int(cid), "pm": pm, "host": host, "han": bay_gio + 600}
+    _IH_DN[ma] = {"cid": int(cid), "pm": pm, "host": host, "han": bay_gio + 600, "file": duong_dan}
+    if duong_dan:       # ghi nhật ký các bước trên trang như việc import MISA (nút Copy nhật ký import); da_lay=True để tiện ích MISA không nhận nhầm
+        _IH_JOB[ma] = {"cid": int(cid), "pm": pm, "mst": mst, "duong_dan": duong_dan, "ten": os.path.basename(duong_dan), "loai": "thuong", "target": "",
+                       "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": False, "mau": "", "da_lay": True, "da_dn": True}
     port = int((request.url.port if request is not None else 0) or 8686)
     ok, trinh_duyet = _ih_mo_chrome(link.split("#")[0] + f"#ketoan-dn={ma}&p={port}", ho_so)
-    return {"ok": ok, "trinh_duyet": trinh_duyet, "co_tai_khoan": _ih_tai_khoan(cid, pm) is not None}
+    return {"ok": ok, "trinh_duyet": trinh_duyet, "co_tai_khoan": _ih_tai_khoan(cid, pm) is not None, "file": os.path.basename(duong_dan) if duong_dan else ""}
 
 
 def _ih_tai_khoan(cid, pm):
@@ -51656,7 +51697,12 @@ def ih_dn_mot_lan(t: str, h: str = "", request: Request = None):
     if not v or v["han"] < time.time() or str(h or "").lower() != v["host"]:
         raise HTTPException(404, "Mã hết hạn hoặc không đúng trang — bấm Mở trang đăng nhập lại trong phần mềm.")
     _IH_DN.pop(str(t), None)
-    return {"dn": _ih_tai_khoan(v["cid"], v["pm"])}
+    tep = None
+    if v.get("file"):
+        import base64
+        with open(v["file"], "rb") as f:
+            tep = {"ten": os.path.basename(v["file"]), "b64": base64.b64encode(f.read()).decode()}
+    return {"dn": _ih_tai_khoan(v["cid"], v["pm"]), "file": tep}
 
 
 @app.get("/api/import-hd/{cid}/cau-hinh")
@@ -51752,7 +51798,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
         raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
     if _IH_PM[pm].get("chi_dang_nhap"):
-        raise HTTPException(400, f"{_IH_PM[pm]['ten']} chưa hỗ trợ tự động import file — mở 📥 Import của công ty để đăng nhập, rồi import tay.")
+        raise HTTPException(400, f"{_IH_PM[pm]['ten']} chưa chạy import hàng loạt được — mở 📥 Import của công ty để đăng nhập và nhập file.")
     ten = os.path.basename(str(body.get("ten_file") or ""))
     thu_muc = [DOWNLOAD_DIR]
     try:
@@ -53178,6 +53224,9 @@ def _san_xuat_hd_nhieu(cid, cac_body, tc, bo_qua=None, xuat_lai=False):
     fname = f"XUAT_HOA_DON_{ten_san}_{mst}_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
     path = os.path.join(DOWNLOAD_DIR, fname)
     m0.ghi_file_hoa_don(rows, path)
+    if _ih_doc(cid).get("phan_mem") == "easyinvoice":          # công ty dùng EasyInvoice -> file theo mẫu nhập của EasyInvoice
+        m0.ghi_file_easyinvoice(rows, path)
+        chi_tiet = chi_tiet + ["file theo mẫu EasyInvoice"]
     for m, san, moi, ngay_hd in phan:
         with _SAN_SO_KHOA:
             so = _san_so_doc(cid, san)

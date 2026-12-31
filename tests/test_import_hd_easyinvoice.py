@@ -42,3 +42,53 @@ loi(lambda: server.ih_chay(cid, {"phan_mem": "easyinvoice", "loai": "thuong", "t
 # MISA của công ty không bị đụng
 assert c["dang_nhap"]["misa"] == {"link": "", "gia_tri": {}, "da_luu": []}
 print("OK test_import_hd_easyinvoice")
+
+# ---- file nhập theo mẫu EasyInvoice ----
+import san_tmdt as m, openpyxl
+server.DOWNLOAD_DIR = tempfile.mkdtemp()
+dong = [{"ma_don": "DON1", "ten_hang": "Áo thun", "so_luong": 2, "thanh_tien": 216000, "sku": "A"},
+        {"ma_don": "DON1", "ten_hang": "Phí vận chuyển", "so_luong": 1, "thanh_tien": 21600, "phi_vc": True},
+        {"ma_don": "DON2", "ten_hang": "X" * 600, "so_luong": 1, "thanh_tien": 105000}]
+rows = m.sang_hoa_don_gtgt(dong, "tiktok", 5, "30/12/2026")
+ten = "XUAT_HOA_DON_TikTok_0300000001_20261231_1000.xlsx"
+m.ghi_file_hoa_don(rows, os.path.join(server.DOWNLOAD_DIR, ten))
+assert m.doc_file_hoa_don(os.path.join(server.DOWNLOAD_DIR, ten)) == rows
+
+def doc(p):
+    ws = openpyxl.load_workbook(p).worksheets[0]
+    assert ws.title == "Hóa đơn" and [c.value for c in ws[1]] == m.EI_HEADERS and len(m.EI_HEADERS) == 63
+    return [dict(zip(m.EI_HEADERS, [c.value for c in r])) for r in ws.iter_rows(min_row=2)]
+
+r, url, ma = mo_trang(ten_file=ten)
+assert r["file"] == ten.replace(".xlsx", "_EASYINVOICE.xlsx")
+ds = doc(server._IH_DN[ma]["file"])
+assert [(x["MaHD(*)"], x["SoTT"], x["ThueSuat(*)"]) for x in ds] == [("DON1", 1, 5), ("DON1", 2, 8), ("DON2", 1, 5)]
+a = ds[0]
+assert a["NgayHoaDon(*)"] == "30/12/2026" and a["TenNguoiMua"].endswith("- DON1") and a["TinhChat(*)"] == 1 and a["TienTe"] == "VND"
+assert a["ThanhTien"] + a["TienThue"] == 216000 and a["SoLuong"] == 2 and a["MaSoThue"] is None
+assert len(ds[2]["TenHangHoa(*)"]) == 500 and ds[2]["TenHangHoa(*)"].endswith("-DON2-Tiktok")
+assert m._ei_thue("KCT") == (-1, None) and m._ei_thue("KKKNT") == (-2, None) and m._ei_thue(3.5) == (-3, 3.5)
+g = server.ih_dn_mot_lan(ma, HOST)
+assert g["file"]["ten"] == r["file"] and g["file"]["b64"] and g["dn"]["user"] == "ketoan"
+assert server.ih_nhat_ky_ghi({"ma": ma, "dong": ["trang /x"]})["ok"]                    # nhật ký ghi được
+assert server.ih_cho()["ma"] == ""                                                        # tiện ích MISA không nhận nhầm
+dc = "DIEU_CHINH_HOA_DON_0300000001_20261231_1000.xlsx"
+open(os.path.join(server.DOWNLOAD_DIR, dc), "wb").write(b"PK")
+loi(lambda: mo_trang(ten_file=dc), 400)
+loi(lambda: mo_trang(ten_file="khong_co.xlsx"), 400)
+# file đã đúng mẫu EasyInvoice (công ty đã lưu EasyInvoice -> xuất thẳng mẫu này) dùng luôn
+m.ghi_file_easyinvoice(rows, os.path.join(server.DOWNLOAD_DIR, ten))
+r, url, ma = mo_trang(ten_file=ten)
+assert r["file"] == ten and len(doc(server._IH_DN[ma]["file"])) == 3
+print("OK file mẫu EasyInvoice")
+
+# ---- công ty đã chọn EasyInvoice: nút xuất hoá đơn sàn ra thẳng mẫu EasyInvoice ----
+cid_c = server.db()
+cid_that = cid_c.execute("SELECT id FROM companies ORDER BY id LIMIT 1").fetchone()[0]; cid_c.close()
+server._san_doc = lambda cid, b: (m, dong, dong, "f", None)
+server._get_desktop_dir = lambda: ""
+server._san_xuat_hd_nhieu(cid_that, [{"san": "shopee"}], {"thue_suat": "8", "ngay_hd": "30/12/2026"})
+ten = sorted(f for f in os.listdir(server.DOWNLOAD_DIR) if f.startswith("XUAT_HOA_DON_Shopee_"))[-1]
+ds = doc(os.path.join(server.DOWNLOAD_DIR, ten))
+assert [x["MaHD(*)"] for x in ds] == ["DON1", "DON1", "DON2"] and ds[0]["ThueSuat(*)"] == 8
+print("OK xuất thẳng mẫu EasyInvoice")

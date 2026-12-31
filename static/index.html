@@ -6313,7 +6313,7 @@ async function hlDcLoat(){      // lần lượt từng công ty được chọn
   hlDangChay=false;ve(true);toast(hlDung?'Đã dừng':'Đã xử lý xong hoá đơn điều chỉnh các công ty đã chọn','ok');
 }
 /* ----- TỰ ĐỘNG IMPORT file hoá đơn vào phần mềm hoá đơn (MISA trước; thêm phần mềm khác ở server _IH_PM) ----- */
-let hlIhDs=[],hlIhCfg={};
+let hlIhDs=[],hlIhCfg={},hlIhFl=[];
 function hlIhDong(){const o=document.getElementById('hlIhOv');if(o)o.remove()}
 async function hlIhMo(cids){
   if(cids==='chon')cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);
@@ -6323,7 +6323,7 @@ async function hlIhMo(cids){
   let cfg={},fl=[];
   try{cfg=await api(`/api/import-hd/${cid}/cau-hinh`)}catch(e){toast(e.message,'err');return}
   if(mot){try{fl=(await api(`/api/import-hd/${cid}/file`)).file||[]}catch(e){}}
-  hlIhCfg=cfg;
+  hlIhCfg=cfg;hlIhFl=fl;
   const ct=hlDs.find(x=>x.id===cid)||{ten:cid};
   const o=document.createElement('div');o.id='hlIhOv';o.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
   const inp='padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:100%;box-sizing:border-box';
@@ -6353,8 +6353,11 @@ function hlIhDoiPm(){      // mỗi phần mềm hoá đơn có loại hoá đơ
   if(!db)return;
   // phần mềm chỉ đăng nhập (EasyInvoice): ẩn phần loại hoá đơn / tệp / mẫu, nút bấm thành "Mở trang đăng nhập"
   const chiDn=!!K.chi_dang_nhap;
-  for(const id of ['hlIhLoaiRow','hlIhFileRow','hlIhMauRow','hlIhMoTa']){const e=document.getElementById(id);if(e)e.style.display=chiDn?'none':''}
-  const nut=document.getElementById('hlIhNut');if(nut)nut.textContent=chiDn?'🔑 Mở trang đăng nhập':'▶ Bắt đầu import';
+  for(const id of ['hlIhLoaiRow','hlIhMauRow','hlIhMoTa']){const e=document.getElementById(id);if(e)e.style.display=chiDn?'none':''}
+  const nut=document.getElementById('hlIhNut');if(nut)nut.textContent=chiDn?'▶ Đăng nhập '+K.ten:'▶ Bắt đầu import';
+  const sel=document.getElementById('hlIhFile');
+  if(sel){const ds=hlIhFl.filter(f=>!chiDn||!f.dieu_chinh),muc=f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`;
+    sel.innerHTML=ds.map(muc).join('')+(chiDn?'<option value="">(chỉ đăng nhập, không nhập file)</option>':ds.length?'':'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>')}
   const d=hlIhCfg.dang_nhap[pm]||{gia_tri:{},da_luu:[]},ct=hlDs.find(x=>x.id===hlIhDs[0])||{},buoc=[...new Set(K.dang_nhap.o.map(o=>o.buoc))],coLuu=d.da_luu.length>0;
   const o=x=>{const luu=x.bi_mat&&d.da_luu.includes(x.k),v=x.bi_mat?'':(d.gia_tri[x.k]||(x.mac_dinh==='mst'?ct.mst||'':''));
     return `<label style="flex:1;min-width:190px;font-size:12px">${ssEsc(x.ten)}<span style="display:flex;gap:4px"><input class="hlIhDn" data-k="${x.k}" ${x.bi_mat?'type="password" autocomplete="new-password"':'autocomplete="off"'} value="${ssEsc(v)}" placeholder="${luu?'●●●●●● (trống = giữ nguyên)':''}" style="${inp}">${x.bi_mat?'<button class="btn sm ghost" style="margin:0" title="Hiện/ẩn" onclick="const e=this.previousElementSibling;e.type=e.type===\'password\'?\'text\':\'password\';return false">👁</button>':''}</span></label>`};
@@ -6379,8 +6382,8 @@ async function hlIhChay(){
   if(mot&&!(await hlIhLuu()))return;
   if(((hlIhCfg.ds_phan_mem||{})[pm]||{}).chi_dang_nhap){      // chỉ mở trang đăng nhập (từng công ty)
     if(!mot){dong.push(`ℹ️ ${ssEsc(hlIhCfg.ds_phan_mem[pm].ten)} chưa tự import được file — mở 📥 Import của TỪNG công ty để đăng nhập.`);ve();return}
-    try{const r=await api(`/api/import-hd/${hlIhDs[0]}/mo-dang-nhap`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,link_dn:v('hlIhLink'),ho_so:v('hlIhHs')})});
-      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản và mã xác thực':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực'} — bạn bấm <b>ĐĂNG NHẬP</b>. (Cần tiện ích Chrome bản 3.2.)`:'⚠️ Không mở được trình duyệt')}
+    try{const r=await api(`/api/import-hd/${hlIhDs[0]}/mo-dang-nhap`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),ten_file:v('hlIhFile')})});
+      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản, mã xác thực rồi tự bấm <b>ĐĂNG NHẬP</b>':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực, bạn đăng nhập tay'}.`+(r.file?`<br>📄 File nhập (mẫu EasyInvoice): <b>${ssEsc(r.file)}</b> — vào được rồi, mở mục <b>tải hoá đơn từ Excel</b>; tiện ích tự chọn file, bạn kiểm tra rồi bấm tải lên. Nếu kẹt, bấm 📋 Copy nhật ký import gửi người hỗ trợ.`:'')+' (Cần tiện ích Chrome bản 3.3.)':'⚠️ Không mở được trình duyệt')}
     catch(e){dong.push('❌ '+ssEsc(e.message))}
     ve();return}
   if(nut){nut.disabled=true;nut.style.opacity='.6'}
