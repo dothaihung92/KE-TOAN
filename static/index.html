@@ -6383,7 +6383,7 @@ async function hlIhChay(){
   if(((hlIhCfg.ds_phan_mem||{})[pm]||{}).chi_dang_nhap){      // chỉ mở trang đăng nhập (từng công ty)
     if(!mot){dong.push(`ℹ️ ${ssEsc(hlIhCfg.ds_phan_mem[pm].ten)} chưa tự import được file — mở 📥 Import của TỪNG công ty để đăng nhập.`);ve();return}
     try{const r=await api(`/api/import-hd/${hlIhDs[0]}/mo-dang-nhap`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),ten_file:v('hlIhFile')})});
-      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản, mã xác thực rồi tự bấm <b>ĐĂNG NHẬP</b>':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực, bạn đăng nhập tay'}.`+(r.file?`<br>📄 File nhập (mẫu EasyInvoice): <b>${ssEsc(r.file)}</b> — vào được rồi, mở mục <b>tải hoá đơn từ Excel</b>; tiện ích tự chọn file, bạn kiểm tra rồi bấm tải lên. Nếu kẹt, bấm 📋 Copy nhật ký import gửi người hỗ trợ.`:'')+' (Cần tiện ích Chrome bản 3.3.)':'⚠️ Không mở được trình duyệt')}
+      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản, mã xác thực rồi tự bấm <b>ĐĂNG NHẬP</b>':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực, bạn đăng nhập tay'}.`+(r.file?`<br>📄 File nhập (mẫu EasyInvoice): <b>${ssEsc(r.file)}</b> — vào được rồi, mở mục <b>tải hoá đơn từ Excel</b>; tiện ích tự chọn file, bạn kiểm tra rồi bấm tải lên. Nếu kẹt, bấm 📋 Copy nhật ký import gửi người hỗ trợ.`:'')+' (Cần tiện ích Chrome bản 3.4.)':'⚠️ Không mở được trình duyệt')}
     catch(e){dong.push('❌ '+ssEsc(e.message))}
     ve();return}
   if(nut){nut.disabled=true;nut.style.opacity='.6'}

@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-31.692"
+APP_BUILD = "2026-12-31.693"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51547,7 +51547,7 @@ _IH_PM = {
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
     # chi_dang_nhap: CHƯA tự import được file — chỉ mở trang đăng nhập, tiện ích điền sẵn tài khoản + mã xác thực. link_mien: chỉ giao mật khẩu cho tên miền này.
     "easyinvoice": {"ten": "EasyInvoice", "chi_dang_nhap": True, "link_mac_dinh": "https://{mst}.easyinvoice.com.vn/Account/LogOn", "link_mien": ".easyinvoice.com.vn",
-                    "dang_nhap": {"mo_ta": "Tiện ích điền tên đăng nhập, mật khẩu, mã xác thực rồi tự bấm ĐĂNG NHẬP, và chọn sẵn file hoá đơn ở mục nhập Excel.",
+                    "dang_nhap": {"mo_ta": "Tiện ích điền tên đăng nhập, mật khẩu, mã xác thực rồi tự bấm ĐĂNG NHẬP tới khi vào được, và chọn sẵn file hoá đơn ở mục nhập Excel.",
                                   "o": [{"k": "user", "ten": "Tên đăng nhập", "buoc": 1},
                                         {"k": "pass", "ten": "Mật khẩu", "buoc": 1, "bi_mat": True}]},
                     "loai": {"thuong": {"ten": "Hoá đơn", "url": ""}}},
