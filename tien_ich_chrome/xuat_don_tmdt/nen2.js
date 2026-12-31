@@ -1,6 +1,6 @@
 // BẢN của phần nền — PHẢI bằng "version" trong manifest.json (có test kiểm). Chrome mở lại sau khi file tiện ích được cập nhật thì hiển thị bản mới nhưng VẪN chạy phần nền CŨ đã nhớ sẵn
 // (đã tái hiện trên Chromium) -> phần nền tự thấy lệch bản thì tự nạp lại tiện ích, mỗi bản đúng 1 lần để không lặp mãi.
-const BAN='3.4';
+const BAN='3.5';
 (async()=>{try{const v=chrome.runtime.getManifest().version;if(v===BAN||(await chrome.storage.local.get('nap_lai')).nap_lai===v)return;await chrome.storage.local.set({nap_lai:v});chrome.runtime.reload()}catch(e){}})();
 // Phần nền của tiện ích: (1) đổi mã dùng 1 lần lấy tài khoản sàn của công ty từ phần mềm kế toán trên máy (127.0.0.1);
 // (2) xoá cookie đăng nhập của sàn để đăng xuất tài khoản đang mở; (3) giữ tài khoản tạm + việc đang chờ (bộ nhớ phiên, theo TỪNG SÀN — trang đăng nhập có thể mở ở thẻ mới).
@@ -73,13 +73,17 @@ chrome.runtime.onMessage.addListener((m,s,tl)=>{(async()=>{
       if(!r.ok){tl({loi:'mã hết hạn — bấm “Mở trang đăng nhập” trong phần mềm lại'});return}
       const t=await r.json();await chrome.storage.local.set({cong:+m.p||8686});
       if(t.dn)await chrome.storage.session.set({['ei_'+h]:{user:t.dn.user,pass:t.dn.pass,han:Date.now()+600000,bam:0,dung:0}});else await chrome.storage.session.remove('ei_'+h);
-      if(t.file)await chrome.storage.session.set({['ei_f_'+h]:{ten:t.file.ten,b64:t.file.b64,ma:m.kt,p:+m.p||8686,han:Date.now()+1800000,mo:0}});else await chrome.storage.session.remove('ei_f_'+h);
+      if(t.file)await chrome.storage.session.set({['ei_f_'+h]:{ten:t.file.ten,b64:t.file.b64,ma:m.kt,p:+m.p||8686,han:Date.now()+1800000,mau:t.mau||'',nam:t.nam||'',tab:s.tab&&s.tab.id}});else await chrome.storage.session.remove('ei_f_'+h);
       tl({ok:1});return}
     if(m.loai==='ei-tk'){const o=(await chrome.storage.session.get('ei_'+h))['ei_'+h];tl(o&&o.han>Date.now()?{user:o.user,pass:o.pass,bam:!o.dung}:{});return}
-    if(m.loai==='ei-bam'||m.loai==='ei-dung'){const o=(await chrome.storage.session.get('ei_'+h))['ei_'+h];      // tự bấm ĐĂNG NHẬP tới khi vào được (đếm số lần); người dùng nhập tay thì dừng
-      if(o){if(m.loai==='ei-dung')o.dung=1;else o.bam=(o.bam||0)+1;await chrome.storage.session.set({['ei_'+h]:o})}tl({ok:!!o&&!o.dung&&o.han>Date.now(),lan:o?o.bam:0});return}
-    if(m.loai==='ei-vao'){await chrome.storage.session.remove('ei_'+h);const o=(await chrome.storage.session.get('ei_f_'+h))['ei_f_'+h];tl(o&&o.han>Date.now()?o:{});return}      // đã vào được trang trong: bỏ tài khoản tạm
-    if(m.loai==='ei-mo'){const o=(await chrome.storage.session.get('ei_f_'+h))['ei_f_'+h];if(o){o.mo=1;await chrome.storage.session.set({['ei_f_'+h]:o})}tl({});return}
+    if(m.loai==='ei-bam'||m.loai==='ei-dung'){const o=(await chrome.storage.session.get('ei_'+h))['ei_'+h],f=(await chrome.storage.session.get('ei_f_'+h))['ei_f_'+h];      // tự bấm ĐĂNG NHẬP tới khi vào được (đếm số lần); người dùng nhập tay thì dừng
+      if(o){if(m.loai==='ei-dung')o.dung=1;else o.bam=(o.bam||0)+1;await chrome.storage.session.set({['ei_'+h]:o})}tl({ok:!!o&&!o.dung&&o.han>Date.now(),lan:o?o.bam:0});
+      if(o&&f)fetch('http://127.0.0.1:'+f.p+'/api/import-hd/bao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma:f.ma,buoc:true,msg:o.dung?'bạn đang đăng nhập tay':'đăng nhập EasyInvoice (lần '+o.bam+')'})}).catch(()=>{});return}
+    if(m.loai==='ei-vao'){await chrome.storage.session.remove('ei_'+h);const o=(await chrome.storage.session.get('ei_f_'+h))['ei_f_'+h];      // đã vào được trang trong: bỏ tài khoản tạm; chỉ TAB được mở từ phần mềm mới nhận file (tab EasyInvoice khác đang mở không tự import thêm lần nữa)
+      tl(o&&o.han>Date.now()&&(o.tab==null||(s.tab&&s.tab.id===o.tab))?o:{});return}
+    if(m.loai==='ei-buoc'){const o=(await chrome.storage.session.get('ei_f_'+h))['ei_f_'+h],x=m.o||{};      // ghi bước import (b: 2 đã xem danh sách, 3 ĐÃ bấm Upload — chỉ được 1 lần)
+      if(!o||(x.b===3&&o.b===3)){tl({ok:false});return}
+      for(const k of ['b','gui','ds','mo','ghe','xem','veDs','tinh'])if(k in x)o[k]=x[k];await chrome.storage.session.set({['ei_f_'+h]:o});tl({ok:true});return}
     if(m.loai==='ei-xong'){await chrome.storage.session.remove('ei_f_'+h);tl({});return}
     if(m.loai==='nh-lay-tk'){      // đổi mã dùng 1 lần lấy tài khoản internet banking đã lưu trong thông tin công ty; giữ ở bộ nhớ phiên 10 phút, mỗi trang đăng nhập lấy tối đa 3 lần
       const r=await fetch('http://127.0.0.1:'+(+m.p||8686)+'/api/ngan-hang/tk-mot-lan?t='+encodeURIComponent(m.kt));

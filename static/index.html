@@ -6351,13 +6351,14 @@ function hlIhDoiPm(){      // mỗi phần mềm hoá đơn có loại hoá đơ
   const ds=Object.entries(K.loai),chon=pm===hlIhCfg.phan_mem&&K.loai[hlIhCfg.loai]?hlIhCfg.loai:ds[0][0];
   if(lb)lb.innerHTML=ds.map(([k,t])=>`<label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="radio" name="hlIhLoai" value="${k}"${k===chon?' checked':''}> ${ssEsc(t)}</label>`).join('');
   if(!db)return;
-  // phần mềm chỉ đăng nhập (EasyInvoice): ẩn phần loại hoá đơn / tệp / mẫu, nút bấm thành "Mở trang đăng nhập"
+  // phần mềm mở trang đăng nhập trước rồi import (EasyInvoice): ẩn phần loại hoá đơn, mô tả các bước MISA
   const chiDn=!!K.chi_dang_nhap;
-  for(const id of ['hlIhLoaiRow','hlIhMauRow','hlIhMoTa']){const e=document.getElementById(id);if(e)e.style.display=chiDn?'none':''}
-  const nut=document.getElementById('hlIhNut');if(nut)nut.textContent=chiDn?'▶ Đăng nhập '+K.ten:'▶ Bắt đầu import';
+  for(const id of ['hlIhLoaiRow','hlIhMoTa']){const e=document.getElementById(id);if(e)e.style.display=chiDn?'none':''}
+  const nut=document.getElementById('hlIhNut');if(nut)nut.textContent='▶ Bắt đầu import';
   const sel=document.getElementById('hlIhFile');
-  if(sel){const ds=hlIhFl.filter(f=>!chiDn||!f.dieu_chinh),muc=f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`;
-    sel.innerHTML=ds.map(muc).join('')+(chiDn?'<option value="">(chỉ đăng nhập, không nhập file)</option>':ds.length?'':'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>')}
+  if(sel){const dangChon=sel.value,ds=hlIhFl.filter(f=>!chiDn||!f.dieu_chinh),muc=f=>`<option value="${ssEsc(f.ten)}">${f.dieu_chinh?'[Điều chỉnh] ':''}${ssEsc(f.ten)} — ${new Date(f.ts*1000).toLocaleString('vi-VN')}</option>`;
+    sel.innerHTML=ds.map(muc).join('')+(chiDn?'<option value="">(chỉ đăng nhập, không nhập file)</option>':ds.length?'':'<option value="">(chưa có file — hãy xuất hoá đơn trước)</option>');
+    if([...sel.options].some(x=>x.value===dangChon))sel.value=dangChon}      // bấm Lưu / Import vẽ lại khung: giữ đúng file người dùng đang chọn
   const d=hlIhCfg.dang_nhap[pm]||{gia_tri:{},da_luu:[]},ct=hlDs.find(x=>x.id===hlIhDs[0])||{},buoc=[...new Set(K.dang_nhap.o.map(o=>o.buoc))],coLuu=d.da_luu.length>0;
   const o=x=>{const luu=x.bi_mat&&d.da_luu.includes(x.k),v=x.bi_mat?'':(d.gia_tri[x.k]||(x.mac_dinh==='mst'?ct.mst||'':''));
     return `<label style="flex:1;min-width:190px;font-size:12px">${ssEsc(x.ten)}<span style="display:flex;gap:4px"><input class="hlIhDn" data-k="${x.k}" ${x.bi_mat?'type="password" autocomplete="new-password"':'autocomplete="off"'} value="${ssEsc(v)}" placeholder="${luu?'●●●●●● (trống = giữ nguyên)':''}" style="${inp}">${x.bi_mat?'<button class="btn sm ghost" style="margin:0" title="Hiện/ẩn" onclick="const e=this.previousElementSibling;e.type=e.type===\'password\'?\'text\':\'password\';return false">👁</button>':''}</span></label>`};
@@ -6380,10 +6381,10 @@ async function hlIhChay(){
   const loai=(document.querySelector('input[name=hlIhLoai]:checked')||{}).value||'thuong',pm=v('hlIhPm')||'misa',dong=[];
   const ve=(x)=>{if(kq)kq.innerHTML=dong.join('<br>')+(x?'<br>'+x:'')};
   if(mot&&!(await hlIhLuu()))return;
-  if(((hlIhCfg.ds_phan_mem||{})[pm]||{}).chi_dang_nhap){      // chỉ mở trang đăng nhập (từng công ty)
-    if(!mot){dong.push(`ℹ️ ${ssEsc(hlIhCfg.ds_phan_mem[pm].ten)} chưa tự import được file — mở 📥 Import của TỪNG công ty để đăng nhập.`);ve();return}
-    try{const r=await api(`/api/import-hd/${hlIhDs[0]}/mo-dang-nhap`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,link_dn:v('hlIhLink'),ho_so:v('hlIhHs'),ten_file:v('hlIhFile')})});
-      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản, mã xác thực rồi tự bấm <b>ĐĂNG NHẬP</b>':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực, bạn đăng nhập tay'}.`+(r.file?`<br>📄 File nhập (mẫu EasyInvoice): <b>${ssEsc(r.file)}</b> — vào được rồi, mở mục <b>tải hoá đơn từ Excel</b>; tiện ích tự chọn file, bạn kiểm tra rồi bấm tải lên. Nếu kẹt, bấm 📋 Copy nhật ký import gửi người hỗ trợ.`:'')+' (Cần tiện ích Chrome bản 3.4.)':'⚠️ Không mở được trình duyệt')}
+  const chiDn=!!((hlIhCfg.ds_phan_mem||{})[pm]||{}).chi_dang_nhap,tenPm=ssEsc(((hlIhCfg.ds_phan_mem||{})[pm]||{}).ten||pm);
+  if(chiDn&&mot&&!v('hlIhFile')){      // không chọn file: chỉ mở trang + đăng nhập
+    try{const r=await api(`/api/import-hd/${hlIhDs[0]}/mo-dang-nhap`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,link_dn:v('hlIhLink'),ho_so:v('hlIhHs')})});
+      dong.push(r.ok?`✅ Đã mở trang đăng nhập bằng ${ssEsc(r.trinh_duyet)}. ${r.co_tai_khoan?'Tiện ích điền tài khoản, mã xác thực rồi tự bấm <b>ĐĂNG NHẬP</b>':'Chưa lưu đủ tài khoản — tiện ích chỉ điền mã xác thực, bạn đăng nhập tay'}.`+' (Cần tiện ích Chrome bản 3.5.)':'⚠️ Không mở được trình duyệt')}
     catch(e){dong.push('❌ '+ssEsc(e.message))}
     ve();return}
   if(nut){nut.disabled=true;nut.style.opacity='.6'}
@@ -6400,11 +6401,12 @@ async function hlIhChay(){
       for(let i=0;i<300&&!res;i++){await new Promise(z=>setTimeout(z,2000));let st=null;try{st=await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma));res=st.ket_qua}catch(e){}
         if(st&&!res){let t;
           if(st.buoc)t='đang làm: '+ssEsc(st.buoc);
-          else if(st.da_lay)t='tiện ích đã nhận file, đang chờ trang MISA…';
+          else if(st.da_lay)t='tiện ích đã nhận file, đang chờ trang '+tenPm+'…';
+          else if(i>=15&&chiDn)t='⚠ CHƯA CÓ Chrome nào nhận việc — tải lại tiện ích Chrome bản 3.5 (chrome://extensions) ở đúng hồ sơ Chrome rồi import lại';
           else if(i>=15)t='⚠ CHƯA CÓ Chrome nào nhận việc'+(st.tien_ich_hoi_cach_day==null?' — tiện ích Chrome chưa hỏi phần mềm lần nào (chưa tải lại tiện ích bản 2.7 hoặc chưa mở trang MISA)':' — tiện ích có hỏi cách đây '+st.tien_ich_hoi_cach_day+' giây nhưng không nhận việc (đóng hết tab MISA, bấm Import lại)');
           else t='đang mở Chrome…';
           ve(`⏳ <b>${ssEsc(ct)}</b>: ${t}`)}}
-      dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang MISA trên Chrome`);ve()}
+      dong.push(res?`${res.ok?'✅':'⚠️'} <b>${ssEsc(ct)}</b>: ${ssEsc(res.msg)}`:`⚠️ <b>${ssEsc(ct)}</b>: chưa nhận được kết quả sau 15 phút — xem trang ${tenPm} trên Chrome`);ve()}
   }catch(e){dong.push('❌ '+ssEsc(e.message||e))}
   ve('✅ <b>Đã xử lý xong.</b>');if(nut){nut.disabled=false;nut.style.opacity=''}
 }
@@ -6413,9 +6415,9 @@ async function hlIhCho(cid,ten,loai,pm,ve,dieuChinh){      // mở Chrome import
   try{ma=(await api(`/api/import-hd/${cid}/chay`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phan_mem:pm,loai,ten_file:ten,dieu_chinh:!!dieuChinh})})).ma}catch(e){return {ok:false,msg:e.message||String(e)}}
   for(let i=0;i<900&&!hlQtDung;i++){await new Promise(z=>setTimeout(z,2000));let st=null;try{st=await api('/api/import-hd/ket-qua?ma='+encodeURIComponent(ma))}catch(e){}
     if(st&&st.ket_qua)return st.ket_qua;
-    if(st&&st.buoc&&st.buoc_cach_day!=null&&st.buoc_cach_day>420)return {ok:false,msg:'tiện ích không báo thêm gì suốt 7 phút (trang MISA có thể đã chuyển đi/đóng) — bước cuối tiện ích báo: «'+st.buoc+'». Hãy kiểm tra lại trong MISA rồi chạy tiếp công ty kế.'};      // tiện ích ngừng báo (trang bị đóng/chuyển) -> không treo cả quy trình
-    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang MISA…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome bản 2.7 trở lên ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
-  return {ok:false,msg:hlQtDung?'đã dừng':'chưa nhận được kết quả sau 30 phút — xem trang MISA trên Chrome'}}
+    if(st&&st.buoc&&st.buoc_cach_day!=null&&st.buoc_cach_day>420)return {ok:false,msg:'tiện ích không báo thêm gì suốt 7 phút (trang phần mềm hoá đơn có thể đã chuyển đi/đóng) — bước cuối tiện ích báo: «'+st.buoc+'». Hãy kiểm tra lại trên trang đó rồi chạy tiếp công ty kế.'};      // tiện ích ngừng báo (trang bị đóng/chuyển) -> không treo cả quy trình
+    if(st&&ve){ve(st.buoc?'đang làm: '+ssEsc(st.buoc):(st.da_lay?'tiện ích đã nhận file, đang chờ trang phần mềm hoá đơn…':(i>=15?'⚠ CHƯA CÓ Chrome nào nhận việc (kiểm tra tiện ích Chrome đã tải lại bản mới ở đúng hồ sơ Chrome)':'đang mở Chrome…')))}}
+  return {ok:false,msg:hlQtDung?'đã dừng':'chưa nhận được kết quả sau 30 phút — xem trang phần mềm hoá đơn trên Chrome'}}
 async function hlQuyTrinhMo(){
   const cids=[...document.querySelectorAll('.hlCt:checked')].map(x=>+x.dataset.c);
   if(!cids.length){toast('Chưa chọn công ty nào','err');return}
@@ -6464,7 +6466,8 @@ async function hlQuyTrinh(){
           kq.push(`${r.ok?'✅':'⚠️'} Bước 2 (import hoá đơn): ${ssEsc(r.msg)}`)}ve(false)}
       if(hlQtDung)break;
       // 3) hoá đơn điều chỉnh: xuất file rồi import
-      if(b3){hien=`${tag} ${tenC}: bước 3 — xuất hoá đơn điều chỉnh…`;ve(false);
+      if(b3&&((cfgC.ds_phan_mem||{})[pm]||{}).chi_dang_nhap){kq.push(`ℹ️ Bước 3: mẫu nhập của ${ssEsc(cfgC.ds_phan_mem[pm].ten)} không có hoá đơn điều chỉnh — bỏ qua, đơn cần điều chỉnh lập tay trên trang.`);ve(false)}      // không xuất file: xuất là đơn bị đánh dấu ĐÃ điều chỉnh
+      else if(b3){hien=`${tag} ${tenC}: bước 3 — xuất hoá đơn điều chỉnh…`;ve(false);
         const r=await hlDc1(cid,dongBo);
         if(!r.ok)kq.push(`❌ Bước 3 (xuất điều chỉnh): ${ssEsc(r.msg)}`);
         else{const f=await lay(true);

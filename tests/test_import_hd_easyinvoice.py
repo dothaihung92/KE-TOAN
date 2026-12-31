@@ -1,4 +1,4 @@
-"""EasyInvoice trong khung import: lưu tài khoản + link riêng, mở trang đăng nhập bằng mã 1 lần, không tự import file. Chạy: python3 tests/test_import_hd_easyinvoice.py"""
+"""EasyInvoice trong khung import: lưu tài khoản + link riêng, mở trang đăng nhập bằng mã 1 lần, file theo mẫu EasyInvoice, giao file + năm + ký hiệu cho tiện ích. Chạy: python3 tests/test_import_hd_easyinvoice.py"""
 import os, sys, tempfile, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server
@@ -92,3 +92,17 @@ ten = sorted(f for f in os.listdir(server.DOWNLOAD_DIR) if f.startswith("XUAT_HO
 ds = doc(os.path.join(server.DOWNLOAD_DIR, ten))
 assert [x["MaHD(*)"] for x in ds] == ["DON1", "DON1", "DON2"] and ds[0]["ThueSuat(*)"] == 8
 print("OK xuất thẳng mẫu EasyInvoice")
+
+# ---- tự import: /chay dùng chung với MISA (1 công ty, hàng loạt, quy trình) ----
+r = server.ih_chay(cid, {"phan_mem": "easyinvoice", "loai": "thuong", "ten_file": ten})
+assert r["ok"] and r["ma"] and mo[-1][-1].startswith(f"https://{HOST}/Account/LogOn#ketoan-dn={r['ma']}&p=")
+assert server.ih_cho()["ma"] == "" and not server.ih_ket_qua(r["ma"])["da_lay"]
+g = server.ih_dn_mot_lan(r["ma"], HOST)
+assert g["nam"] == "26" and g["file"]["ten"] == ten and server.ih_ket_qua(r["ma"])["da_lay"]
+server.ih_bao({"ma": r["ma"], "ok": True, "msg": "xong"})
+assert server.ih_ket_qua(r["ma"])["ket_qua"]["ok"]
+hai = [list(rows[0]), list(rows[2])]; hai[1][1] = "01/01/2027"
+m.ghi_file_easyinvoice(hai, os.path.join(server.DOWNLOAD_DIR, ten))
+loi(lambda: server.ih_chay(cid, {"phan_mem": "easyinvoice", "loai": "thuong", "ten_file": ten}), 400)      # 2 năm = 2 ký hiệu
+loi(lambda: server.ih_chay(cid, {"phan_mem": "easyinvoice", "loai": "thuong", "ten_file": dc}), 400)
+print("OK tự import EasyInvoice")

@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-31.693"
+APP_BUILD = "2026-12-31.694"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -51545,9 +51545,9 @@ _IH_PM = {
                                  {"k": "pass", "ten": "Mật khẩu", "buoc": 2, "bi_mat": True}]},
              "loai": {"thuong": {"ten": "Hoá đơn thông thường", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/3"},
                       "mtt": {"ten": "Hoá đơn khởi tạo từ máy tính tiền (MTT)", "url": "https://app3.meinvoice.vn/v3/hoa-don/nhap-khau/22"}}},
-    # chi_dang_nhap: CHƯA tự import được file — chỉ mở trang đăng nhập, tiện ích điền sẵn tài khoản + mã xác thực. link_mien: chỉ giao mật khẩu cho tên miền này.
+    # chi_dang_nhap: mở TRANG ĐĂNG NHẬP trước (mã 1 lần giao tài khoản + file cho tiện ích), đăng nhập xong tiện ích tự import. link_mien: chỉ giao mật khẩu cho tên miền này.
     "easyinvoice": {"ten": "EasyInvoice", "chi_dang_nhap": True, "link_mac_dinh": "https://{mst}.easyinvoice.com.vn/Account/LogOn", "link_mien": ".easyinvoice.com.vn",
-                    "dang_nhap": {"mo_ta": "Tiện ích điền tên đăng nhập, mật khẩu, mã xác thực rồi tự bấm ĐĂNG NHẬP tới khi vào được, và chọn sẵn file hoá đơn ở mục nhập Excel.",
+                    "dang_nhap": {"mo_ta": "Tiện ích điền tên đăng nhập, mật khẩu, mã xác thực rồi tự bấm ĐĂNG NHẬP tới khi vào được; sau đó tự vào Upload hóa đơn 78, chọn ký hiệu + file và bấm Upload dữ liệu. Không tự ký số / phát hành.",
                                   "o": [{"k": "user", "ten": "Tên đăng nhập", "buoc": 1},
                                         {"k": "pass", "ten": "Mật khẩu", "buoc": 1, "bi_mat": True}]},
                     "loai": {"thuong": {"ten": "Hoá đơn", "url": ""}}},
@@ -51646,6 +51646,27 @@ def _ih_file_easyinvoice(cid, ten):
     return moi
 
 
+def _ih_nam_easyinvoice(duong_dan):
+    """Năm (2 số cuối) của ngày hoá đơn trong file mẫu EasyInvoice — để tiện ích chọn đúng ký hiệu (1C26TYY = năm 26). File có 2 năm -> báo lỗi: 1 lần upload chỉ chọn được 1 ký hiệu."""
+    import openpyxl, re as _re
+    wb = openpyxl.load_workbook(duong_dan, read_only=True, data_only=True)
+    try:
+        nam = set()
+        for r in wb.worksheets[0].iter_rows(min_row=2, min_col=2, max_col=2, values_only=True):
+            x = r[0] if r else None
+            if hasattr(x, "year"):
+                nam.add(f"{x.year % 100:02d}")
+            else:
+                k = _re.search(r"\b\d{1,2}/\d{1,2}/\d{2}(\d{2})\b", str(x or ""))
+                if k:
+                    nam.add(k.group(1))
+    finally:
+        wb.close()
+    if len(nam) > 1:
+        raise HTTPException(400, "File có hoá đơn của nhiều năm (20" + ", 20".join(sorted(nam)) + ") — mỗi năm một ký hiệu, hãy xuất riêng từng năm.")
+    return nam.pop() if nam else ""
+
+
 @app.post("/api/import-hd/{cid}/mo-dang-nhap")
 def ih_mo_dang_nhap(cid: int, body: dict = Body(...), request: Request = None):
     """Mở trang đăng nhập của phần mềm hoá đơn (loại chỉ đăng nhập, vd EasyInvoice); tiện ích điền tài khoản đã lưu + mã xác thực."""
@@ -51668,13 +51689,16 @@ def ih_mo_dang_nhap(cid: int, body: dict = Body(...), request: Request = None):
     ten = os.path.basename(str(body.get("ten_file") or ""))
     duong_dan = _ih_file_easyinvoice(cid, ten) if ten else ""
     ma = secrets.token_urlsafe(18)
-    _IH_DN[ma] = {"cid": int(cid), "pm": pm, "host": host, "han": bay_gio + 600, "file": duong_dan}
-    if duong_dan:       # ghi nhật ký các bước trên trang như việc import MISA (nút Copy nhật ký import); da_lay=True để tiện ích MISA không nhận nhầm
+    mau = str(body.get("mau") if body.get("mau") is not None else cfg.get("mau") or "").strip()[:40]
+    _IH_DN[ma] = {"cid": int(cid), "pm": pm, "host": host, "han": bay_gio + 600, "file": duong_dan, "mau": mau, "nam": _ih_nam_easyinvoice(duong_dan) if duong_dan else ""}
+    if duong_dan:       # theo dõi bước / kết quả / nhật ký như việc import MISA
+        for x in [x for x, v in _IH_JOB.items() if v["han"] < bay_gio]:
+            _IH_JOB.pop(x, None)
         _IH_JOB[ma] = {"cid": int(cid), "pm": pm, "mst": mst, "duong_dan": duong_dan, "ten": os.path.basename(duong_dan), "loai": "thuong", "target": "",
-                       "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": False, "mau": "", "da_lay": True, "da_dn": True}
+                       "han": bay_gio + 1800, "ket_qua": None, "dung": False, "dc": False, "mau": mau, "da_lay": False, "da_dn": True}
     port = int((request.url.port if request is not None else 0) or 8686)
     ok, trinh_duyet = _ih_mo_chrome(link.split("#")[0] + f"#ketoan-dn={ma}&p={port}", ho_so)
-    return {"ok": ok, "trinh_duyet": trinh_duyet, "co_tai_khoan": _ih_tai_khoan(cid, pm) is not None, "file": os.path.basename(duong_dan) if duong_dan else ""}
+    return {"ok": ok, "ma": ma if duong_dan else "", "trinh_duyet": trinh_duyet, "co_tai_khoan": _ih_tai_khoan(cid, pm) is not None, "file": os.path.basename(duong_dan) if duong_dan else ""}
 
 
 def _ih_tai_khoan(cid, pm):
@@ -51702,7 +51726,9 @@ def ih_dn_mot_lan(t: str, h: str = "", request: Request = None):
         import base64
         with open(v["file"], "rb") as f:
             tep = {"ten": os.path.basename(v["file"]), "b64": base64.b64encode(f.read()).decode()}
-    return {"dn": _ih_tai_khoan(v["cid"], v["pm"]), "file": tep}
+        if str(t) in _IH_JOB:
+            _IH_JOB[str(t)]["da_lay"] = True
+    return {"dn": _ih_tai_khoan(v["cid"], v["pm"]), "file": tep, "mau": v.get("mau", ""), "nam": v.get("nam", "")}
 
 
 @app.get("/api/import-hd/{cid}/cau-hinh")
@@ -51798,7 +51824,9 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     if pm not in _IH_PM or loai not in _IH_PM[pm]["loai"]:
         raise HTTPException(400, "Phần mềm hoặc loại hoá đơn không hợp lệ")
     if _IH_PM[pm].get("chi_dang_nhap"):
-        raise HTTPException(400, f"{_IH_PM[pm]['ten']} chưa chạy import hàng loạt được — mở 📥 Import của công ty để đăng nhập và nhập file.")
+        if not body.get("ten_file"):
+            raise HTTPException(400, "Không thấy file import hoá đơn đã chọn — hãy xuất file trước.")
+        return ih_mo_dang_nhap(cid, dict(body, phan_mem=pm), request)
     ten = os.path.basename(str(body.get("ten_file") or ""))
     thu_muc = [DOWNLOAD_DIR]
     try:
@@ -51816,7 +51844,7 @@ def ih_chay(cid: int, body: dict = Body(...), request: Request = None):
     for k in [k for k, v in _IH_JOB.items() if v["han"] < bay_gio]:
         _IH_JOB.pop(k, None)
     for v_cu in _IH_JOB.values():            # việc cũ chưa ai nhận (bấm Import lần trước, đóng Chrome...) bị thay thế: tránh tiện ích nhận nhầm việc cũ của công ty khác
-        if not v_cu.get("da_lay"):
+        if not v_cu.get("da_lay") and v_cu.get("pm") == pm:
             v_cu["han"] = 0
     conn = db()
     comp = conn.execute("SELECT mst FROM companies WHERE id=?", (cid,)).fetchone()
@@ -51835,7 +51863,7 @@ def ih_cho():
     """Tiện ích hỏi: có việc import nào đang CHỜ (chưa ai nhận) không — dùng khi địa chỉ trang MISA mất phần #mã (MISA tự chuyển trang)."""
     bay_gio = time.time()
     _IH_HOI["luc"] = bay_gio
-    cho = [(k, v) for k, v in _IH_JOB.items() if v["han"] > bay_gio and not v.get("da_lay") and v["han"] - bay_gio > 1800 - 900]
+    cho = [(k, v) for k, v in _IH_JOB.items() if v["han"] > bay_gio and v.get("pm") == "misa" and not v.get("da_lay") and v["han"] - bay_gio > 1800 - 900]
     if not cho:
         return {"ma": "", "loai": ""}
     k, v = max(cho, key=lambda x: x[1]["han"])      # việc MỚI nhất
