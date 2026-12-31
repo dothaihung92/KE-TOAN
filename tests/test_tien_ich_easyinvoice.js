@@ -1,0 +1,23 @@
+// Tiện ích: điền mã xác thực trang đăng nhập EasyInvoice (trang giả, phần nền giả). Chạy: node tests/test_tien_ich_easyinvoice.js
+const assert = require('assert'), fs = require('fs'), path = require('path');
+let chromium; try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
+const js = fs.readFileSync(path.join(__dirname, '../tien_ich_chrome/xuat_don_tmdt/easyinvoice.js'), 'utf8');
+const anh = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><rect width="200" height="60" fill="gray"/></svg>');
+(async () => {
+  const b = await chromium.launch();
+  const mo = async (tra, sanCo = '') => {
+    const p = await b.newPage();               // mỗi ca một trang mới (script cũ không chạy tiếp)
+    await p.setContent(`<input placeholder="Tên đăng nhập"><input type="password"><img src='${anh}' width="200" height="60"><input id="ma" placeholder="Mã xác thực" value="${sanCo}"><button onclick="window.daBam=1">ĐĂNG NHẬP</button>`);
+    await p.evaluate(t => { window.chrome = { runtime: { sendMessage: (m, f) => { window.gui = m; f(t); } }, storage: { local: { get: async () => ({}) } } }; }, tra);
+    await p.addScriptTag({ content: js });
+    await p.waitForTimeout(900);
+    return p.evaluate(() => ({ ma: document.getElementById('ma').value, bao: (document.getElementById('ketoan-ma-xac-thuc') || {}).textContent || '', daBam: !!window.daBam, gui: window.gui }));
+  };
+  let k = await mo({ ok: true, ma: 'O796' });
+  assert.equal(k.ma, '0796'); assert.ok(!k.daBam, 'không tự bấm Đăng nhập'); assert.equal(k.gui.loai, 'nh-ocr-captcha'); assert.ok(k.gui.b64.startsWith('data:image/png'));
+  k = await mo({ ok: true, ma: 'ab' }); assert.equal(k.ma, ''); assert.ok(k.bao.includes('không đọc được'));
+  k = await mo(null); assert.equal(k.ma, ''); assert.ok(k.bao.includes('chưa kết nối'));
+  k = await mo({ ok: true, ma: '1139' }, '55'); assert.equal(k.ma, '55', 'không đè mã người dùng gõ'); assert.ok(!k.gui);
+  await b.close();
+  console.log('OK test_tien_ich_easyinvoice');
+})().catch(e => { console.error(e); process.exit(1); });

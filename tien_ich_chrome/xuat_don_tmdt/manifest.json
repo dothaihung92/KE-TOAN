@@ -1,9 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Kế toán - Xuất hoá đơn TMĐT & sao kê ngân hàng",
-  "version": "2.9",
-  "description": "Kế toán: xuất đơn Shopee/TikTok/Lazada, lấy HĐ MISA, tự xuất Excel sao kê ngân hàng (VCB, ACB, VietinBank, Techcombank).",
+  "version": "3.0",
+  "description": "Kế toán: xuất đơn sàn TMĐT, lấy HĐ MISA, điền mã EasyInvoice, xuất sao kê VCB, ACB, VietinBank, Techcombank.",
   "content_scripts": [
+    {
+      "matches": [
+        "https://*.easyinvoice.com.vn/*"
+      ],
+      "js": [
+        "easyinvoice.js"
+      ],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://banhang.shopee.vn/*",

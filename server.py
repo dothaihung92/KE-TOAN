@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2026-12-30.688"
+APP_BUILD = "2026-12-31.689"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -53135,6 +53135,12 @@ if __name__ == "__main__":
 
     PORT = find_free_port(8686)
     URL = f"http://127.0.0.1:{PORT}"
+
+    try:        # tiện ích Chrome đã cài: chép bản mới ngay khi mở phần mềm (vd phần điền mã EasyInvoice không đi qua nút nào trong phần mềm)
+        if os.path.isdir(os.path.join(os.environ.get("LOCALAPPDATA") or "", "KeToanTienIch", "xuat_don_tmdt")):
+            _san_chep_tien_ich()
+    except Exception as e:
+        print("Không chép được tiện ích Chrome:", e)
 
     def open_browser():
         global _trinh_duyet_proc
