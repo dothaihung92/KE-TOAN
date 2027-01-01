@@ -58,7 +58,7 @@ import cap_phep_admin
 #  nhất hay chưa, tránh trường hợp báo "vẫn còn lỗi" nhưng thực ra update.py
 #  chưa tải được bản vá do lỗi mạng/khoá tạm)
 # ============================================================
-APP_BUILD = "2027-01-01.697"
+APP_BUILD = "2027-01-01.698"
 
 # ============================================================
 #  CẤU HÌNH ĐƯỜNG DẪN
@@ -46717,6 +46717,59 @@ def tra_mst_tien_do(cid: int):
     return td
 
 
+# ---- Bảng kê MUA VÀO: dòng cước / phí vận chuyển đi kèm hàng hoá -> phân bổ vào tiền hàng, không còn dòng riêng ----
+_RE_CUOC_VC = re.compile(r"^(?:(?:tien|chi phi|phi|phu phi|cuoc|cuoc phi|gia cuoc|dich vu|thu ho|ho tro)\s+)*(?:van chuyen|van tai|giao hang|chuyen phat|ship(?:ping)?\b|freight\b)"
+                         r"|^(?:cuoc|phi)(?: phi)? (?:gui hang|giao nhan)\b")
+# dòng DỊCH VỤ khác (không nhận phân bổ): xét chữ CÓ DẤU để "Ống phi 21", "Công tắc" không bị coi là dịch vụ
+_RE_DONG_DV = re.compile(r"^(?:phí|phụ phí|lệ phí|cước|chi phí|dịch vụ|thuê|tiền thuê|tiền công|nhân công|bốc xếp|nâng hạ|lưu kho|lưu bãi)(?!\w)")
+
+
+def _ten_thuong(ten):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFC", str(ten or "")).lower().split())
+
+
+def _la_cuoc_van_chuyen(ten):
+    import unicodedata
+    t = unicodedata.normalize("NFD", _ten_thuong(ten)).replace("đ", "d")
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return bool(_RE_CUOC_VC.search(t.lstrip(" -•*+.")))
+
+
+def _chia_theo_ty_le(tong, trong_so):
+    """Chia số tiền theo tỷ lệ; phần lẻ làm tròn dồn vào dòng lớn nhất -> cộng lại ĐÚNG BẰNG tổng."""
+    s = sum(trong_so)
+    ra = [round(tong * w / s) if s else 0 for w in trong_so]
+    i = max(range(len(ra)), key=lambda k: abs(trong_so[k]))
+    ra[i] = round(ra[i] + tong - sum(ra), 2)
+    return ra
+
+
+def _phan_bo_cuoc_van_chuyen(dong_list):
+    """dong_list = các dòng của 1 hoá đơn ({ds, tien_thue, ten, sl, dgia, it}). Có cả hàng hoá lẫn cước vận chuyển -> cộng cước (và thuế của cước) vào các
+    dòng hàng theo tỷ lệ thành tiền, bỏ dòng cước. Tổng chưa thuế và tổng thuế của hoá đơn KHÔNG ĐỔI. Hoá đơn chỉ có cước / dịch vụ: giữ nguyên."""
+    so = lambda v: v if isinstance(v, (int, float)) else 0
+    cuoc = [d for d in dong_list if not (d.get("it") or {}).get("_la_phi") and _la_cuoc_van_chuyen(d.get("ten"))]
+    if not cuoc:
+        return dong_list
+    hang = [d for d in dong_list if d not in cuoc and not any((d.get("it") or {}).get(k) for k in ("_la_phi", "_la_ck", "_la_nq204"))
+            and not _RE_DONG_DV.search(_ten_thuong(d.get("ten")).lstrip(" -•*+."))]
+    nhan = [d for d in hang if so(d["ds"]) > 0] or [d for d in hang if so(d["ds"]) < 0]
+    if not nhan:
+        return dong_list
+    them_ds = _chia_theo_ty_le(sum(so(d["ds"]) for d in cuoc), [d["ds"] for d in nhan])
+    them_thue = _chia_theo_ty_le(sum(so(d["tien_thue"]) for d in cuoc), [d["ds"] for d in nhan])
+    for d, a, b in zip(nhan, them_ds, them_thue):
+        d["ds"] = round(d["ds"] + a, 2)
+        d["ds"] = int(d["ds"]) if d["ds"] == int(d["ds"]) else d["ds"]
+        d["tien_thue"] = round(so(d["tien_thue"]) + b, 2)
+        d["tien_thue"] = int(d["tien_thue"]) if d["tien_thue"] == int(d["tien_thue"]) else d["tien_thue"]
+        if isinstance(d.get("sl"), (int, float)) and d["sl"]:
+            dg = d["ds"] / d["sl"]
+            d["dgia"] = int(dg) if dg == int(dg) else round(dg, 2)
+    return [d for d in dong_list if d not in cuoc]
+
+
 @app.get("/api/export-excel/{cid}")
 def export_excel(cid: int, luu_ket_xuat: int = 0, tu_ngay: str = "",
                  den_ngay: str = "", mo_file: int = 1, tra_mst: int = 0):
@@ -47979,6 +48032,8 @@ def export_excel(cid: int, luu_ket_xuat: int = 0, tu_ngay: str = "",
             # không có mới dùng tổng của danh sách tra cứu (invoices.tgtthue — trang Thuế đôi khi trả 0/rỗng ở danh sách: ca thật Universe
             # C26TUN 6357 vẫn xuất thuế 592.820 thay vì 448.820 dù bản .287 đã có bước này vì so với tổng danh sách = 0).
             _khop_thue_dong_voi_tong_hd(dong_list, _tong_thue_hd_tu_file(items, r["tgtthue"]))
+            if loai == "purchase":
+                dong_list = _phan_bo_cuoc_van_chuyen(dong_list)
 
             # --- Pass 2: ghi ra sheet ---
             for d in dong_list:
@@ -48351,6 +48406,11 @@ def export_excel(cid: int, luu_ket_xuat: int = 0, tu_ngay: str = "",
         # phần gộp này vì nó đã được ghi thành 1 dòng riêng ở dưới)
         _items, _sm = get_invoice_items(r)
         _items_hh = [it for it in _items if not it.get("_la_phi")]
+        # cước vận chuyển đã phân bổ vào tiền hàng ở Chi tiết -> cột mặt hàng của bảng kê không ghi cước nữa
+        _hang_khong_cuoc = [it for it in _items_hh if not _la_cuoc_van_chuyen(it.get("ten_hang"))]
+        if any((_to_num(it.get("thtien")) or 0) and "chiết khấu" not in _ten_thuong(it.get("ten_hang"))
+               and not _RE_DONG_DV.search(_ten_thuong(it.get("ten_hang"))) for it in _hang_khong_cuoc):
+            _items_hh = _hang_khong_cuoc
         # ct_totals (từ "Chi tiết MUA VÀO") ĐÃ GỒM dòng "Tổng tiền phí"; BK ghi phí thành dòng RIÊNG ở dưới và cộng riêng vào tổng
         # -> trừ phí khỏi dòng hàng chính, nếu không phí bị TÍNH 2 LẦN (ca thật HĐ C26TBV 150677/153910: BK lệch đúng bằng tiền phí so với Chi tiết).
         if ct_tong is not None and isinstance(ds, (int, float)):
