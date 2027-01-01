@@ -62,7 +62,7 @@ def doc(p):
 r, url, ma = mo_trang(ten_file=ten)
 assert r["file"] == ten.replace(".xlsx", "_EASYINVOICE.xlsx")
 ds = doc(server._IH_DN[ma]["file"])
-assert [(x["MaHD(*)"], x["SoTT"], x["ThueSuat(*)"]) for x in ds] == [("DON1", 1, 5), ("DON1", 2, 8), ("DON2", 1, 5)]
+assert [(x["MaHD(*)"], x["SoTT"], x["ThueSuat(*)"]) for x in ds] == [("DON1", 1, 5), ("DON1", 2, 10), ("DON2", 1, 5)]
 a = ds[0]
 assert a["NgayHoaDon(*)"] == "30/12/2026" and a["TenNguoiMua"].endswith("- DON1") and a["TinhChat(*)"] == 1 and a["TienTe"] == "VND"
 assert a["ThanhTien"] + a["TienThue"] == 216000 and a["SoLuong"] == 2 and a["MaSoThue"] is None

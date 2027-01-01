@@ -407,7 +407,7 @@ def ten_hang_hd(x, san):
     return x["ten_hang"]
 
 
-THUE_PHI_VC = 8          # thuế suất GTGT của dòng "Phí vận chuyển" (dịch vụ vận chuyển 8%), khác thuế suất hàng hoá
+THUE_PHI_VC = 10         # thuế suất GTGT của dòng "Phí vận chuyển" (dịch vụ vận chuyển 10%), khác thuế suất hàng hoá
 
 
 def _doc_ts(v):
@@ -437,7 +437,7 @@ def thue_theo_mat_hang(x, quy_tac):
 
 
 def _ts_dong(x, kct, ts, quy_tac=None):
-    """(kct, thuế suất) của 1 dòng: Phí vận chuyển luôn 8%; dòng hàng theo quy tắc thuế suất riêng của mặt hàng (nếu có), không thì thuế suất chung đã chọn."""
+    """(kct, thuế suất) của 1 dòng: Phí vận chuyển luôn 10%; dòng hàng theo quy tắc thuế suất riêng của mặt hàng (nếu có), không thì thuế suất chung đã chọn."""
     if x.get("phi_vc"):
         return False, float(THUE_PHI_VC)
     r = thue_theo_mat_hang(x, quy_tac)
