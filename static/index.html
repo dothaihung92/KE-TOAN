@@ -5121,7 +5121,16 @@ function ssTaoDuLieuDien(){
       nhom.push(g)}
   }
   const nhac=[];
-  if(loai.includes('tam_ngung'))nhac.push('Tạm ngừng kinh doanh: nút điền chưa hỗ trợ khối này — nhập các ngày trên trang nộp hồ sơ theo mục 2 của phần mềm.');
+  if(loai.includes('tam_ngung')){      // TẠM NGỪNG: Tạm ngừng từ ngày / đến hết ngày / lý do. CHƯA có ảnh khối này trên cổng: tên mục + tên ô ghép theo các cách gọi khả dĩ, ô không khớp nút điền sẽ báo
+    const g=du.tam_ngung||{},tr=[],khoi='Tạm ngừng kinh doanh';
+    const them=(ten,nhan,v)=>{v=String(v==null?'':v).trim();if(v)tr.push({ten,nhan,gia_tri:v,tien_to:false,khoi})};
+    const tn='tạm (ngừng|ngưng)( (hoạt động )?kinh doanh| hoạt động)?';
+    them('Tạm ngừng từ ngày',`^((thời gian |thời điểm )?(đăng ký )?(${tn} )?(kể )?từ ngày|(ngày|thời điểm) (bắt đầu )?${tn}|ngày bắt đầu)`,ssNgayVn(g.tu_ngay));
+    them('Tạm ngừng đến ngày',`^((thời gian |thời điểm )?(${tn} )?đến (hết )?ngày|ngày kết thúc|(ngày|thời điểm) kết thúc)`,ssNgayVn(g.den_ngay));
+    them('Lý do tạm ngừng',`^lý do( ${tn})?$`,String(g.ly_do||'').trim()||'Hoạt động không tốt');
+    nhom.push({ten:'Tạm ngừng kinh doanh',vao_khoi:'Tạm ngừng kinh doanh || Thông tin tạm ngừng kinh doanh || Thông tin về tạm ngừng kinh doanh || Thông tin tạm ngừng || Tạm ngừng hoạt động || Đăng ký tạm ngừng kinh doanh',tao_moi:false,truong:tr});
+    nhac.push('Khối tạm ngừng: sau khi điền hãy kiểm tra lại 2 ngày và lý do. Nếu báo không thấy mục hoặc ô, mở đúng khối đó rồi bấm nút bookmark lại, và chụp màn hình khối gửi người hỗ trợ.');
+  }
   if(loai.includes('giai_the')){      // GIẢI THỂ bước 1: khối "Thông tin quyết định giải thể" (Số quyết định, Ngày quyết định, Lý do giải thể)
     const g=du.giai_the||{},tr=[];
     const them=(ten,nhan,v)=>{v=String(v==null?'':v).trim();if(v)tr.push({ten,nhan,gia_tri:v,tien_to:false,khoi:'Thông tin quyết định giải thể'})};
@@ -5267,7 +5276,6 @@ function ssNhomCshhl(nhom,nhac){
 }
 async function ssCopyDuLieuDien(){
   const dl=ssTaoDuLieuDien(),g=document.getElementById('ssDienGhi');
-  if(!dl.nhom.length&&document.getElementById('ssL_tam_ngung')?.checked){toast('Tạm ngừng kinh doanh: phần mềm chưa hỗ trợ điền tự động khối này — nhập tay các ngày trên trang nộp hồ sơ','err');if(g)g.textContent='';return}
   if(!dl.nhom.length){toast('Chưa có dữ liệu để điền — tick nội dung thay đổi ở mục 2 (tên, địa chỉ, vốn, người đại diện, ngành nghề) và nhập thông tin trước','err');if(g)g.textContent='';return}
   const tt=dl.nhom.map(x=>x.ten+' ('+x.truong.length+' ô)').join(', ');
   try{dl.ma_nut=(await api('/api/dkkd/bookmarklet-dien')).ma_nut||''}catch(e){dl.ma_nut=''}
