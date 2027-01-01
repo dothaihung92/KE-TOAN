@@ -316,12 +316,12 @@ def soan_bien_ban(du, chu_ky=None):
         if von and tong:
             phan += f", tỷ lệ {von * 100 / tong:.2f}%".replace(".", ",")
         g._doan(d, f"{i}. {(x.get('ho_ten') or '').upper()}{phan}", sau=2)
-    g._doan(d, f"Chủ tọa: {(chu_toa or '……').upper()}. Số thành viên dự họp đại diện …… % vốn điều lệ, đủ điều kiện tiến hành họp.", can="deu")
+    g._doan(d, f"Chủ tọa: {(chu_toa or '……').upper()}. Số thành viên dự họp đại diện 100% vốn điều lệ, đủ điều kiện tiến hành họp.", can="deu")
     g._doan(d, "Nội dung thông qua:", dam=True)
     g._doan(d, f"1. Tạm ngừng kinh doanh {ten} (MST {dn.get('ma_so') or '……'}) kể từ ngày {_chu(tt['tu']) or '……'} đến hết ngày {_chu(tt['den']) or '……'}.", can="deu")
     g._doan(d, f"2. Lý do tạm ngừng: {tt['ly_do']}.", can="deu")
     g._doan(d, f"3. Giao Ông/Bà {(tt['dai_dien'] or '……').upper()} (người đại diện theo pháp luật) thực hiện thủ tục theo quy định.", can="deu")
-    g._doan(d, "Biểu quyết: tán thành …… %; không tán thành …… %; không có ý kiến …… %. Cuộc họp kết thúc cùng ngày.", can="deu", sau=10)
+    g._doan(d, "Biểu quyết: tán thành 100%; không tán thành 0%; không có ý kiến 0%. Cuộc họp kết thúc cùng ngày.", can="deu", sau=10)
     tb = d.add_table(rows=1, cols=2)
     thu_ky = ((du.get("uy_quyen") or {}).get("ho_ten") or "").strip() if du.get("tao_uy_quyen") else ""
     for cell, chuc, ten_k, anh in ((tb.rows[0].cells[0], "Người ghi biên bản", thu_ky, (chu_ky or {}).get("ben_b")),
@@ -389,7 +389,6 @@ def tao_ho_so_tam_ngung(du, chu_ky=None, xuat_pdf=False):
     if loai == "2tv":
         tep.append((f"3_Bien_ban_hop_hoi_dong_thanh_vien_tam_ngung_{ma}.docx", g._luu_sach(soan_bien_ban(du, chu_ky))))
         ds_file.append("Biên bản họp Hội đồng thành viên về việc tạm ngừng kinh doanh")
-        canh_bao.append("Biên bản họp: điền tỷ lệ vốn dự họp và tỷ lệ biểu quyết vào chỗ dấu chấm trước khi ký.")
     if loai == "cp":
         canh_bao.append("Công ty cổ phần: cần kèm Biên bản họp Hội đồng quản trị — phần mềm chưa soạn biên bản này; kiểm tra tên Chủ tịch HĐQT ở phần ký.")
     if du.get("tao_uy_quyen"):

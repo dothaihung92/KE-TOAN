@@ -82,6 +82,9 @@ assert "TRẦN THỊ B" in van(z.read(names[2]))
 du2 = dict(DU, tao_uy_quyen=False, dn=dict(DU["dn"], loai_hinh="Công ty TNHH hai thành viên trở lên"))
 n2 = zipfile.ZipFile(io.BytesIO(g.tao_ho_so(du2)[0])).namelist()
 assert any("hoi_dong_thanh_vien" in n and n.startswith("2_") for n in n2) and any("Bien_ban" in n for n in n2), n2
+z2 = zipfile.ZipFile(io.BytesIO(g.tao_ho_so(du2)[0]))
+bb = van(z2.read(next(n for n in z2.namelist() if "Bien_ban" in n)))
+assert "đại diện 100% vốn điều lệ" in bb and "tán thành 100%; không tán thành 0%; không có ý kiến 0%" in bb and "……" not in bb.split("Chủ tọa:")[1].split("Nội dung")[0], bb
 du3 = dict(DU, tao_uy_quyen=False, dn=dict(DU["dn"], loai_hinh="Công ty cổ phần"))
 z3 = zipfile.ZipFile(io.BytesIO(g.tao_ho_so(du3)[0]))
 assert "HỘI ĐỒNG QUẢN TRỊ" in van(z3.read(z3.namelist()[1]))
