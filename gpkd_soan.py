@@ -2099,6 +2099,8 @@ def soan_giay_uy_quyen(du, chu_ky=None):
         # nhượng vốn: Bên A vẫn là người đại diện hiện tại với đúng CHỨC DANH hiện tại (Giám đốc), không phải Chủ tịch. Chỉ khi ĐỔI người đại diện mới là
         # Chủ tịch HĐTV (công ty từ 2 thành viên) hoặc Chủ sở hữu công ty (1 thành viên).
         ben_a = ((ht.get("dd_chuc_danh") or "GIÁM ĐỐC").strip().upper(), ht["dd_ho_ten"].strip(), (chu_ky or {}).get("giam_doc"))
+    if "lap_cn" in set(du.get("loai") or []):
+        ben_a = None      # hồ sơ thành lập chi nhánh (theo bộ mẫu): Bên A = người đại diện — "Chức danh: …" + "Là người đại diện theo pháp luật của …"
     cn = du.get("cn") or {}
     dau_cn = (cn.get("dau") or {}) if du.get("la_chi_nhanh") else {}
     la_cn = bool(du.get("la_chi_nhanh") and (cn.get("kieu") or "chi_nhanh") in ("chi_nhanh", "vpdd") and ((cn.get("ten") or "").strip() or (cn.get("ma_so") or "").strip()))      # địa điểm kinh doanh giữ mẫu cũ (người ký công ty)
@@ -2192,6 +2194,7 @@ def _dia_chi_day_du(so_nha, xa, tinh):
 
 # ============================================================ GÓI HỒ SƠ
 LOAI_THAY_DOI = {
+    "lap_cn": "Đăng ký thành lập chi nhánh",
     "cshhl": "Thông báo thay đổi thông tin về chủ sở hữu hưởng lợi",
     "ten": "Thay đổi tên doanh nghiệp", "dia_chi": "Thay đổi địa chỉ trụ sở chính", "von": "Thay đổi vốn điều lệ",
     "nganh": "Thay đổi ngành, nghề kinh doanh", "bo_sung": "Bổ sung, cập nhật thông tin đăng ký doanh nghiệp", "dai_dien": "Thay đổi người đại diện theo pháp luật (giám đốc)",
@@ -2447,6 +2450,9 @@ def tao_ho_so(du, chu_ky=None, xuat_pdf=False):
     if "chuyen_doi" in loai:
         import gpkd_chuyen_doi
         return gpkd_chuyen_doi.tao_ho_so_chuyen_doi(du, chu_ky, xuat_pdf)
+    if "lap_cn" in loai:
+        import gpkd_lap_cn
+        return gpkd_lap_cn.tao_ho_so_lap_cn(du, chu_ky, xuat_pdf)
     if "tam_ngung" in loai and not (loai & {"giai_the", "giai_the2"}):
         import gpkd_tam_ngung
         return gpkd_tam_ngung.tao_ho_so_tam_ngung(du, chu_ky, xuat_pdf)

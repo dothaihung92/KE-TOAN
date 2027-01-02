@@ -4780,15 +4780,24 @@ SS_TRUONG.bo_sung=[['noi_dung','Nội dung bổ sung, cập nhật (mỗi ý cá
 SS_TRUONG.cham_dut=[['loai_cty','Ai ra Quyết định'],['dia_chi','Địa chỉ chi nhánh/VPĐD (một dòng)'],['ngay_cap','Ngày cấp đăng ký hoạt động chi nhánh (dd/mm/yyyy)'],['noi_cap','Nơi cấp (để trống = Phòng Đăng ký kinh doanh)'],['ly_do','Lý do chấm dứt (để trống = "Không hoạt động nữa")'],['so_qd','Số quyết định (để trống = chừa chấm)'],['nguoi_qd','Chủ tịch HĐTV / Chủ sở hữu ký Quyết định (để trống = chỉ chừa chỗ ký)'],['dien_thoai','Điện thoại chi nhánh (nếu có)'],['email','Thư điện tử chi nhánh (nếu có)'],['cty_dia_chi','Địa chỉ trụ sở chính CÔNG TY (Giấy ủy quyền)'],['cty_ngay_cap','Ngày cấp GCN đăng ký doanh nghiệp (Giấy ủy quyền)']];
 SS_TRUONG.tiep_tuc=[['ngay','Ngày tiếp tục kinh doanh/hoạt động trở lại (dd/mm/yyyy)'],['ly_do','Lý do (để trống = "Hoạt động kinh doanh trở lại")']];      // Mẫu số 27
 SS_TRUONG.hien_tai=[['chu_so_huu','Chủ sở hữu (TNHH 1 thành viên) / Chủ tịch HĐTV (từ 2 thành viên) — người ký Quyết định'],['chu_so_huu_cccd','Số định danh (CCCD) của chủ sở hữu / Chủ tịch — dùng khi ủy quyền nộp hồ sơ'],['dd_ho_ten','Người đại diện theo pháp luật hiện tại (họ tên)'],['dd_chuc_danh','Chức danh (vd Giám đốc)'],['dia_chi','Địa chỉ trụ sở chính hiện tại (đầy đủ)'],['ngay_cap_gcn','Ngày cấp Giấy chứng nhận ĐKDN = ngày thông qua Điều lệ (dd/mm/yyyy)'],['noi_cap_gcn','Nơi cấp (mặc định Phòng Đăng ký kinh doanh)']];
+const SS_LAP_CN=[
+  ['Chi nhánh',[['ten','Tên chi nhánh (tiếng Việt)'],['ten_nn','Tên tiếng nước ngoài (nếu có)'],['ten_vt','Tên viết tắt (nếu có)'],['so_nha','Địa chỉ: số nhà, đường...'],['xa','Xã/Phường/Đặc khu'],['tinh','Tỉnh/Thành phố'],['dien_thoai','Điện thoại chi nhánh (nếu có)'],['email','Thư điện tử chi nhánh (nếu có)']]],
+  ['Người đứng đầu chi nhánh (mặc định là giám đốc)',[['nd_ho_ten','Họ và tên'],['nd_ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['nd_gioi_tinh','Giới tính (Nam/Nữ)'],['nd_cccd','Số định danh cá nhân (CCCD)'],['nd_dia_chi','Địa chỉ liên lạc (1 ô: số nhà, đường, phường/xã, tỉnh/thành phố)'],['nd_dien_thoai','Điện thoại (nếu có)'],['nd_email','Thư điện tử (nếu có)']]],
+  ['Kế toán trưởng / phụ trách kế toán (nếu có)',[['kt_ho_ten','Họ và tên'],['kt_ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['kt_gioi_tinh','Giới tính'],['kt_cccd','CCCD'],['kt_dien_thoai','Điện thoại']]],
+  ['Đăng ký thuế, bảo hiểm',[['hach_toan','Hình thức hạch toán (Độc lập / Phụ thuộc)'],['pp_gtgt','Phương pháp GTGT (Khấu trừ / Trực tiếp trên GTGT / Trực tiếp trên doanh số / Không phải nộp thuế GTGT)'],['lao_dong','Tổng số lao động (dự kiến)'],['bhxh','Đóng BHXH (Hàng tháng / 03 tháng / 06 tháng)'],['ngay_bat_dau','Ngày bắt đầu hoạt động (để trống = từ ngày được cấp)']]],
+  ['Quyết định, biên bản họp',[['ngay_hop','Ngày họp / ngày lập hồ sơ (dd/mm/yyyy)'],['gio_hop','Giờ họp (công ty từ 2 thành viên)'],['thu_ky','Người ghi biên bản (để trống = thành viên còn lại)']]]];
+SS_TRUONG.lap_cn=SS_LAP_CN.flatMap(x=>x[1]);
 SS_TRUONG.uy_quyen=[['ho_ten','Bên nhận ủy quyền — họ và tên'],['ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['dan_toc','Dân tộc'],['quoc_tich','Quốc tịch'],['so_giay_to','Số chứng thực/CCCD'],['ngay_cap','Ngày cấp (dd/mm/yyyy)'],['noi_cap','Nơi cấp'],['cho_o','Chỗ ở hiện tại'],['cong_viec_tai','Ủy quyền đến khi hoàn thành công việc tại (vd Sở Tài chính TP.HCM)']];
 const SS_LOAI=[['chuyen_doi','CHUYỂN ĐỔI LOẠI HÌNH doanh nghiệp (TNHH 2 thành viên ↔ TNHH 1 thành viên ↔ Công ty cổ phần) — soạn Mẫu 2/3/4 theo Thông tư 121/2026, Điều lệ, Hợp đồng chuyển nhượng vốn, Mẫu 10, Quyết định','chuyen_doi'],['ten','Thay đổi tên doanh nghiệp','ten'],['dia_chi','Thay đổi địa chỉ trụ sở chính','dia_chi'],['von','Thay đổi vốn điều lệ','von'],['nganh','Thay đổi ngành, nghề kinh doanh','nganh'],
   ['cshhl','Thay đổi thông tin về chủ sở hữu hưởng lợi (kèm Mẫu 10)','cshhl'],
   ['dai_dien','Thay đổi người đại diện theo pháp luật (giám đốc)','dai_dien'],['thue','Thay đổi thông tin đăng ký thuế (giám đốc, kế toán trưởng, địa chỉ nhận thông báo thuế, năm tài chính, số lao động…)','thue'],['chu_so_huu','Thay đổi chủ sở hữu / thành viên công ty TNHH (đổi chủ, chuyển vốn, thêm thành viên mới)','chu_so_huu_moi'],
   ['cap_nhat','Chỉ CẬP NHẬT thông tin (địa chỉ theo đơn vị hành chính mới sau sáp nhập, thông tin người đại diện pháp luật & thành viên) — ghi ở mục B Mẫu 12, không cần Quyết định','cap_nhat'],
+  ['lap_cn','ĐĂNG KÝ THÀNH LẬP CHI NHÁNH — soạn Giấy đề nghị (Mẫu số 17), Quyết định của chủ sở hữu/HĐTV, Biên bản họp HĐTV (công ty từ 2 thành viên) (chọn mục này thì chỉ soạn hồ sơ chi nhánh)','lap_cn'],
   ['tam_ngung','TẠM NGỪNG kinh doanh — soạn Thông báo (Mẫu số 27), Quyết định của chủ sở hữu/HĐTV và kiểm tra các ngày theo quy định (chọn mục này thì chỉ soạn hồ sơ tạm ngừng)','tam_ngung'],
   ['giai_the','GIẢI THỂ doanh nghiệp — BƯỚC 1: soạn Quyết định giải thể + điền khối “Thông tin quyết định giải thể” trên cổng (chọn mục này thì chỉ soạn hồ sơ giải thể)','giai_the'],
   ['giai_the2','GIẢI THỂ doanh nghiệp — BƯỚC 2: soạn Thông báo về việc giải thể, Danh sách chủ nợ, Báo cáo thanh lý tài sản + điền khối “Chấm dứt hoạt động” trên cổng (chọn mục này thì chỉ soạn hồ sơ Bước 2)','giai_the2']];
 let ssNganh={them:[],bo:[],sua:[]}, ssHienTrang=null;
+let ssLapCnTv=[];      // thành lập chi nhánh: thành viên dự họp [{ho_ten,von,thoi_han}]
 let ssCheDoCn=false;      // true: đang ở màn Soạn hồ sơ CN (chi nhánh/VPĐD/ĐĐKD)
 const ssKey=()=>(ssCheDoCn?'gpkdSoanCn_':'gpkdSoan_')+(current||0);
 function ssEsc(x){return vbEsc(x)}
@@ -4800,7 +4809,7 @@ function ssHienTrangTuGom(){
     dai_dien:[],nganh:[],von:'',chu_so_huu:'',ngay_cap_gcn:''};
   khoi.filter(k=>/^người đại diện theo pháp luật - chi tiết/i.test(k.khoi||'')).forEach(k=>{
     const g=re=>((k.cap||[]).find(x=>re.test(x[0]))||[])[1]||'';
-    ht.dai_dien.push({ho_ten:g(/^họ (và )?tên$/i),chuc_danh:g(/^chức (danh|vụ)$/i),cccd:g(/số giấy tờ pháp lý/i)});
+    ht.dai_dien.push({...(ssNguoiTuGom([k],/./,'tv')[0]||{}),ho_ten:g(/^họ (và )?tên$/i),chuc_danh:g(/^chức (danh|vụ)$/i),cccd:g(/số giấy tờ pháp lý/i),dien_thoai:g(/^điện thoại/i),email:g(/^(thư điện tử|e-?mail)/i)});
   });
   for(const k of khoi){if(/thông báo|người|chủ sở hữu|đại diện|ủy quyền/i.test(k.khoi||''))continue;const c=(k.cap||[]).find(x=>/^ngày (cấp (giấy chứng nhận|gcn|lần đầu)|đăng ký lần đầu|thành lập|cấp lần đầu)/i.test(String(x[0]).trim())&&/\d{1,2}\/\d{1,2}\/\d{4}/.test(x[1]||''));if(c){ht.ngay_cap_gcn=String(c[1]).match(/\d{1,2}\/\d{1,2}\/\d{4}/)[0];break}}
   const cs=khoi.find(k=>/^thông tin về chủ sở hữu$/i.test(k.khoi||''));
@@ -5308,7 +5317,8 @@ function ssThuThap(){
   {const v=id=>((document.getElementById(id)||{}).value||'').trim();du.cn_extra={kieu:v('scn_kieu'),ten:v('scn_ten'),ma_so:v('scn_ma_so'),noi_dung:v('scn_noi_dung')}}
   du.cap_nhat=ssCn;du.cshhl_kieu=document.getElementById('ss_cshhl_kieu')?.value||'';
   du.thanh_vien=ssTv;du.chu_tich_moi=ssTv.chu_tich||'';du.cshhl_ds=ssCs;du.chu_so_huu_moi=(ssTv.moi.find(x=>(x.ho_ten||'').trim())||{});
-  ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2','cham_dut','tam_ngung'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
+  ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2','cham_dut','tam_ngung','lap_cn'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
+  du.lap_cn_nganh=ssNganh.cn||[];du.lap_cn_tv=ssLapCnTv;
   const ck=id=>!!document.getElementById(id)?.checked;
   du.thue.cung_dia_chi=ck('ss_thue_cung_dia_chi');du.tao_uy_quyen=ck('ss_tao_uy_quyen');du.gan_chu_ky=ck('ss_gan_ky');du.xuat_pdf=ck('ss_xuat_pdf');
   du.dn.ngay_tay=document.getElementById('ss_dn_ngay_lap')?.dataset.tay==='1';du.dn.so_tay=document.getElementById('ss_dn_so_vb')?.dataset.tay==='1';
@@ -5409,8 +5419,10 @@ function ssNganhTen(k,i,el){
 function ssVeNganh(){
   if(ssDmNganh.length)ssBoSungNganhBo();
   const b=document.getElementById('ssNganhBox');if(b)b.innerHTML=(ssCheDoCn?ssBangNganh('them','Ngành, nghề kinh doanh SAU khi thay đổi (danh sách đầy đủ)',true):ssBangNganh('them','1. Bổ sung ngành, nghề',true)+ssBangNganh('bo','2. Bỏ ngành, nghề',false)+ssBangNganh('sua','3. Sửa đổi chi tiết ngành, nghề',true))+'<div class="hint" id="ssNganhNguon">Đang nạp danh mục ngành…</div>';
+  ssNganh.cn=ssNganh.cn||[];
+  const bc=document.getElementById('ssNganhCnBox');if(bc)bc.innerHTML=ssBangNganh('cn','Ngành, nghề của chi nhánh (lấy theo công ty mẹ — xoá dòng không đăng ký, tick 1 ngành chính)',true);
   const chuaCo=!ssDmNganh.length;
-  ssNapNganh().then(()=>{if(chuaCo&&ssDmNganh.length){if(ssBoSungNganhBo()){ssVeNganh();return}ssNganh.them.forEach((x,i)=>ssVeCanhBaoMa(i));const s=document.getElementById('ssChonBo');if(s)s.innerHTML=ssTuyChonBo()}const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
+  ssNapNganh().then(()=>{if(chuaCo&&ssDmNganh.length){if(ssNganh.cn.some(x=>!x.ten&&ssTenDk(x))){ssNganh.cn.forEach(x=>{if(!x.ten)x.ten=ssTenDk(x)});ssVeNganh();return}if(ssBoSungNganhBo()){ssVeNganh();return}ssNganh.them.forEach((x,i)=>ssVeCanhBaoMa(i));const s=document.getElementById('ssChonBo');if(s)s.innerHTML=ssTuyChonBo()}const h=document.getElementById('ssNganhNguon');if(h&&!h.textContent.startsWith('Danh mục')&&!h.textContent.startsWith('Chưa'))h.textContent='Danh mục '+ssDmNganh.length+' ngành cấp 4'});
   ssLuuTam();
 }
 function ssLoaiHienTai(){      // loại hình HIỆN TẠI: số thành viên đang góp vốn (từ 2 người -> 2 TV) đáng tin hơn ô chữ "Loại hình" (có thể gom sai/cũ)
@@ -5464,6 +5476,53 @@ function ssTamNgungDenNgay(){      // nhập "từ ngày" xong mà chưa có "đ
   const ng=+m[1],th=+m[2],nam=+m[3]+1,d=new Date(nam,th-1,Math.min(ng,new Date(nam,th,0).getDate()));d.setDate(d.getDate()-1);
   const p=x=>String(x).padStart(2,'0');den.value=den.dataset.goiY=`${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()}`;ssLuuTam();
 }
+function ssPanelLapCn(){
+  const o=(k,n)=>`<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(n)}<input id="ss_lap_cn_${k}" oninput="ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`;
+  const nhom=([ten,ds])=>`<div style="margin:6px 0 10px"><b style="font-size:13px">${ssEsc(ten)}</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end;margin-top:4px">${ds.map(([k,n])=>o(k,n)).join('')}</div></div>`;
+  return SS_LAP_CN.slice(0,2).map(nhom).join('')
+    +`<button class="btn ghost sm" onclick="ssLapCnNguoiDau(true)">↻ Lấy lại thông tin giám đốc</button>
+    <div id="ssNganhCnBox"></div><button class="btn ghost sm" onclick="ssLapCnNganh()">↻ Lấy lại toàn bộ ngành của công ty mẹ</button><div class="hint" id="ssLapCnNganhGhi"></div>`
+    +SS_LAP_CN.slice(2).map(nhom).join('')
+    +`<div id="ssLapCnTvBox"></div>
+    <div class="hint">Theo bộ mẫu: công ty TNHH 1 thành viên gồm Giấy đề nghị + Quyết định của chủ sở hữu; công ty từ 2 thành viên thêm Biên bản họp HĐTV. Giấy ủy quyền: tick ở mục “Văn bản đi kèm”. Phần mềm không ký, không nộp thay.</div>`;
+}
+function ssVeLapCnTv(){
+  const b=document.getElementById('ssLapCnTvBox');if(!b)return;
+  if(ssLoaiHienTai()==='1tv'){b.innerHTML='';return}
+  const o=(i,k,v,ph,w)=>`<input value="${ssEsc(v||'')}" placeholder="${ph}" oninput="ssLapCnTv[${i}].${k}=this.value;ssLuuTam()" style="width:${w};padding:5px;border:1px solid var(--line);border-radius:6px">`;
+  b.innerHTML=`<div style="margin:8px 0"><b style="font-size:13px">Thành viên dự họp (công ty từ 2 thành viên)</b>${ssLapCnTv.map((x,i)=>`<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">${o(i,'ho_ten',x.ho_ten,'Họ và tên','220px')}${o(i,'von',x.von,'Phần vốn góp (VNĐ)','160px')}${o(i,'thoi_han',x.thoi_han,'Ngày cấp GCN góp vốn','160px')}<button class="btn ghost sm" onclick="ssLapCnTv.splice(${i},1);ssVeLapCnTv();ssLuuTam()">✖</button></div>`).join('')}
+    <div style="margin-top:4px"><button class="btn ghost sm" onclick="ssLapCnTv.push({ho_ten:'',von:'',thoi_han:''});ssVeLapCnTv()">➕ Thêm thành viên</button></div></div>`;
+}
+function ssLapCnThanhVien(){
+  ssLapCnTv=(ssTv.ht||[]).filter(x=>(x.ho_ten||'').trim()&&!x.bo).map(x=>({ho_ten:x.ho_ten,von:x.von||'',thoi_han:x.thoi_han||'',cccd:x.cccd||''}));
+  ssVeLapCnTv();
+}
+function ssLapCnNganh(){
+  const ds=(ssHienTrang||{}).nganh||[];
+  ssNganh.cn=ds.map(x=>({ma:x.ma,ten:ssTenDk(x),chi_tiet:x.chi_tiet||'',chinh:!!x.chinh,mau:x.mau||''}));
+  const g=document.getElementById('ssLapCnNganhGhi');
+  if(g)g.textContent=ds.length?'':'Công ty này chưa có ngành trong hồ sơ đã gom — sang tab “Lấy thông tin GPKD” lấy trước rồi bấm nút lấy lại, hoặc thêm ngành bằng tay.';
+  ssVeNganh();
+}
+function ssLapCnNguoiDau(ghi){      // người đứng đầu mặc định = giám đốc: ghép thông tin từ khối người đại diện + danh sách thành viên cùng họ tên
+  const v=id=>((document.getElementById(id)||{}).value||'').trim(),h=ssHienTrang||{};
+  const ten=v('ss_hien_tai_dd_ho_ten')||((h.dai_dien||[])[0]||{}).ho_ten||'';if(!ten)return;
+  const n={};[...(h.dai_dien||[]),...(ssTv.ht||[]),...(h.thanh_vien||[]),...(h.cshhl||[])].filter(x=>String(x.ho_ten||'').toUpperCase()===ten.toUpperCase()).forEach(x=>Object.entries(x).forEach(([k,a])=>{if(!n[k]&&typeof a==='string')n[k]=a}));
+  n.ho_ten=ten;
+  ['ho_ten','ngay_sinh','gioi_tinh','cccd','dia_chi','dien_thoai','email'].forEach(k=>{const e=document.getElementById('ss_lap_cn_nd_'+k);if(e&&(ghi||!e.value.trim())&&n[k])e.value=n[k]});
+  if(ghi)ssLuuTam();
+}
+function ssLapCnMacDinh(){      // tick "Thành lập chi nhánh": điền sẵn theo bộ mẫu (ô đã nhập giữ nguyên)
+  const e=k=>document.getElementById('ss_lap_cn_'+k),dat=(k,v)=>{const x=e(k);if(x&&!x.value.trim()&&v)x.value=v};
+  const lanDau=e('ten')&&!e('ten').value.trim(),cty=((document.getElementById('ss_dn_ten')||{}).value||'').trim();
+  if(cty)dat('ten','CHI NHÁNH '+cty.toUpperCase());
+  dat('ngay_hop',ssHomNay());dat('gio_hop','10 giờ 00 phút');dat('lao_dong','2');dat('hach_toan',ssLoaiHienTai()==='1tv'?'Độc lập':'Phụ thuộc');dat('pp_gtgt','Khấu trừ');dat('bhxh','Hàng tháng');
+  ssLapCnNguoiDau(false);
+  if(!(ssNganh.cn||[]).length)ssLapCnNganh();else ssVeNganh();
+  if(!ssLapCnTv.length)ssLapCnThanhVien();else ssVeLapCnTv();
+  const uq=document.getElementById('ss_tao_uy_quyen');
+  if(lanDau&&uq&&!uq.checked){uq.checked=true;const b=document.getElementById('ssUq');if(b)b.style.display='block'}      // bộ mẫu có Giấy ủy quyền
+}
 let ssTamNgungHen=null,ssTamNgungLuot=0;
 function ssTamNgungKiem(){      // kiểm tra quy định ngay khi nhập (máy chủ dùng cùng quy tắc lúc soạn hồ sơ)
   clearTimeout(ssTamNgungHen);
@@ -5485,6 +5544,7 @@ function ssHienCacMuc(){
   if(document.getElementById('ssL_giai_the2')?.checked)ssGiaiThe2MacDinh();
   if(document.getElementById('ssL_giai_the')?.checked)ssGiaiTheMacDinh();
   if(document.getElementById('ssL_tam_ngung')?.checked){ssTamNgungMacDinh();ssTamNgungKiem()}
+  if(document.getElementById('ssL_lap_cn')?.checked)ssLapCnMacDinh();
   SS_LOAI.forEach(l=>{const m=document.getElementById('ssM_'+l[0]);if(m)m.style.display=document.getElementById('ssL_'+l[0]).checked?'block':'none'});
   try{ssCdLoai()}catch(e){}
   if(document.getElementById('ssL_chuyen_doi')?.checked){const m=document.getElementById('ssM_chu_so_huu');if(m)m.style.display='block';ssCdTuChonNganh()}      // chuyển đổi loại hình: mở bảng thành viên để nhập danh sách trước/sau
@@ -5521,7 +5581,7 @@ async function moSoanGpkd(){
     <fieldset style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px"><legend style="font-weight:700;font-size:13px">2. Nội dung thay đổi (chọn một hoặc nhiều)</legend>
       ${SS_LOAI.map(l=>`<label class="chk" style="display:flex;gap:8px;margin:4px 0"><input type="checkbox" id="ssL_${l[0]}" onchange="ssHienCacMuc()"> <b>${l[1]}</b></label>
         <div id="ssM_${l[0]}" style="display:none;margin:0 0 10px 26px;padding:8px 10px;border-left:3px solid #cfe5da">
-          ${l[0]==='chuyen_doi'?ssPanelChuyenDoi():l[0]==='nganh'?'<div id="ssNganhBox"></div>':l[0]==='chu_so_huu'?'<div id="ssNguoiBox_tv"></div>':l[0]==='cshhl'?'<div id="ssNguoiBox_cs"></div>':l[0]==='cap_nhat'?'<div id="ssCapNhatBox"></div>':ssCacO(l[2])}
+          ${l[0]==='chuyen_doi'?ssPanelChuyenDoi():l[0]==='nganh'?'<div id="ssNganhBox"></div>':l[0]==='chu_so_huu'?'<div id="ssNguoiBox_tv"></div>':l[0]==='cshhl'?'<div id="ssNguoiBox_cs"></div>':l[0]==='cap_nhat'?'<div id="ssCapNhatBox"></div>':l[0]==='lap_cn'?ssPanelLapCn():ssCacO(l[2])}
           ${l[0]==='dia_chi'?`<label class="chk" style="margin-top:6px"><input type="checkbox" id="ss_dia_chi_doi_thue" onchange="ssLuuTam()"> Đồng thời thay đổi địa chỉ nhận thông báo thuế</label><div class="hint" id="ssHtDiaChi"></div>`:''}
           ${l[0]==='dai_dien'?`<div class="hint" id="ssHtDaiDien"></div>`:''}
           ${l[0]==='cshhl'?`<label style="font-size:12px;display:flex;gap:8px;align-items:center;margin:6px 0">Ghi trong Mẫu 12 là: <select id="ss_cshhl_kieu" onchange="ssLuuTam()" style="padding:5px;border:1px solid var(--line);border-radius:6px"><option value="">Tự chọn (không đổi chủ sở hữu → b) bổ sung/cập nhật; có đổi chủ sở hữu/thành viên → a) thay đổi)</option><option value="b">b) BỔ SUNG/CẬP NHẬT thông tin CSHHL (DN thành lập trước 01/7/2025 — theo Luật 76/2025/QH15)</option><option value="a">a) THAY ĐỔI thông tin CSHHL đã kê khai với cơ quan ĐKKD</option></select></label>`:''}
@@ -5565,7 +5625,8 @@ async function moSoanGpkd(){
     {const d0=(du.dai_dien||[{}])[0]||{};if(!d0.dia_chi)d0.dia_chi=[d0.so_nha,d0.xa,d0.tinh].filter(Boolean).join(', ');Object.entries(d0).forEach(([k,v])=>dat('ss_dai_dien_'+k,v))}
     ssCn=Object.assign({dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]},du.cap_nhat||{});
     ssTv=Object.assign({ht:[],moi:[]},du.thanh_vien||{});if(du.chu_tich_moi)ssTv.chu_tich=du.chu_tich_moi;ssCs=Object.assign({ht:[],moi:[]},du.cshhl_ds||{});
-    ['hien_tai','uy_quyen','bo_sung','thue','giai_the','giai_the2','tam_ngung'].forEach(n=>Object.entries(du[n]||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v)));
+    ['hien_tai','uy_quyen','bo_sung','thue','giai_the','giai_the2','tam_ngung','lap_cn'].forEach(n=>Object.entries(du[n]||{}).forEach(([k,v])=>dat(`ss_${n}_${k}`,v)));
+    ssLapCnTv=du.lap_cn_tv||[];
     const ck=(id,v)=>{const e=document.getElementById(id);if(e&&v!=null)e.checked=!!v};
     ck('ss_tao_uy_quyen',du.tao_uy_quyen);ck('ss_gan_ky',du.gan_chu_ky!==undefined?du.gan_chu_ky:true);ck('ss_xuat_pdf',du.xuat_pdf);
     const uq=document.getElementById('ssUq');if(uq)uq.style.display=du.tao_uy_quyen?'block':'none';
@@ -5582,11 +5643,11 @@ async function moSoanGpkd(){
       ssLayTuGom(true,true);
       const g=document.getElementById('ssHtGhi');if(g)g.textContent='✓ Đã tự cập nhật thông tin theo hồ sơ gom lúc '+gpkdLuc+'. '+g.textContent;
     }
-  }else{ssNganh={them:[],bo:[],sua:[]};ssTv={ht:[],moi:[]};ssCs={ht:[],moi:[]};ssCn={dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]};ssLayTuGom(true)}
+  }else{ssNganh={them:[],bo:[],sua:[]};ssLapCnTv=[];ssTv={ht:[],moi:[]};ssCs={ht:[],moi:[]};ssCn={dia_chi:{so_nha:'',xa:'',tinh:''},nguoi:[]};ssLayTuGom(true)}
   const nl=document.getElementById('ss_dn_ngay_lap');if(nl&&nl.dataset.tay!=='1')nl.value=ssHomNay();   // ngày lập mặc định = ngày hiện tại
   const sv2=document.getElementById('ss_dn_so_vb');if(sv2&&sv2.dataset.tay!=='1')sv2.value=ssSoKeTiep();
   ssDienHienTai(false);ssUqKyKiem();
-  ssHienGoiY();ssVeNganh();ssHienCacMuc();ssNapNguoiTuGom(false);ssVeCapNhat();ssVeChonKhoiDien();
+  ssHienGoiY();ssVeNganh();ssHienCacMuc();ssNapNguoiTuGom(false);ssVeCapNhat();ssVeChonKhoiDien();ssVeLapCnTv();
 }
 const ssKeySo=()=>'gpkdSoVb_'+(current||0)+'_'+new Date().getFullYear();
 function ssSoKeTiep(){let n=0;try{n=parseInt(localStorage.getItem(ssKeySo())||'0',10)||0}catch(e){}return String(n+1).padStart(2,'0')}
