@@ -5092,6 +5092,8 @@ function ssVeChonKhoiDien(){
 const SS_KHOI_DIEN_CN={ten:'Tên chi nhánh || Tên văn phòng đại diện || Tên địa điểm kinh doanh || Tên doanh nghiệp/đơn vị trực thuộc',dai_dien:'Người đứng đầu đơn vị trực thuộc || Thông tin về người đứng đầu đơn vị trực thuộc || Người đứng đầu || Thông tin về người đứng đầu || Người đại diện theo pháp luật',dia_chi:'Địa chỉ'};
 function ssTaoDuLieuDien(){
   const du=ssThuThap(),loai=du.loai||[],nhom=[],SK=ssCheDoCn?Object.assign({},SS_KHOI_DIEN,SS_KHOI_DIEN_CN):SS_KHOI_DIEN;
+  if(loai.includes('lap_cn')&&!ssCheDoCn){const nhac=[];ssNhomLapCn(du,nhom,nhac);      // thành lập chi nhánh: hồ sơ riêng -> chỉ điền các khối của chi nhánh
+    return {dkkd_dien:1,ban:window.__appBuild||'',nhom,truong:nhom.reduce((a,g)=>a.concat(g.truong),[]),bo_qua:[],nhac}}
   for(const k0 of ssKhoiDienCoSan()){
     const tr=[];let khoi=SK[k0];
     const them=(ten,nhan,v,tienTo,chuoi)=>{v=String(v==null?'':v).trim();if(v)tr.push({ten,nhan,gia_tri:v,tien_to:!!tienTo,khoi,chuoi:!!chuoi})};
@@ -5171,6 +5173,45 @@ function ssTaoDuLieuDien(){
   nhom.forEach(g=>{if(g.vao_khoi==='Thông tin về chủ sở hữu')g.vao_khoi='Thông tin về chủ sở hữu || Thông tin về thành viên';else if(g.vao_khoi==='Thông tin về thành viên')g.vao_khoi='Thông tin về thành viên || Thông tin về chủ sở hữu'});
   return {dkkd_dien:1,ban:window.__appBuild||'',nhom,truong:nhom.reduce((a,g)=>a.concat(g.truong),[]),
     bo_qua:[],nhac};
+}
+function ssNhomLapCn(du,nhom,nhac){
+  // ĐĂNG KÝ THÀNH LẬP CHI NHÁNH: điền hồ sơ đăng ký chi nhánh trên cổng. CHƯA có ảnh các khối của loại hồ sơ này: tên mục + tên ô ghép theo Mẫu số 17 và các khối tương tự, ô không khớp nút điền sẽ báo.
+  const v=du.lap_cn||{},sach=x=>String(x==null?'':x).trim();
+  const bo=khoi=>{const tr=[];return {tr,them:(ten,nhan,gt,tienTo,chuoi)=>{gt=sach(gt);if(gt)tr.push({ten,nhan,gia_tri:gt,tien_to:!!tienTo,khoi,chuoi:!!chuoi})},chon:(ten,radio)=>{if(sach(radio))tr.push({ten,radio:sach(radio),gia_tri:'x',khoi,chuoi:true})}}};
+  const them=(ten,vaoKhoi,o,them_)=>{if(o.tr.length)nhom.push(Object.assign({ten,vao_khoi:vaoKhoi,tao_moi:false,truong:o.tr},them_||{}))};
+  const tenKhoi='Tên chi nhánh || Tên đơn vị trực thuộc || Tên chi nhánh/văn phòng đại diện/địa điểm kinh doanh || Tên doanh nghiệp/đơn vị trực thuộc';
+  let o=bo('Tên chi nhánh');
+  const tenDn=sach((du.dn||{}).ten);o.them('Tên chi nhánh (tiếng Việt)','^tên .*bằng tiếng việt',(sach(v.ten)||(tenDn?'CHI NHÁNH '+tenDn:'')).toUpperCase(),true);o.them('Tên tiếng nước ngoài','^tên .*bằng tiếng nước ngoài',v.ten_nn);o.them('Tên viết tắt','^tên .*viết tắt',v.ten_vt);
+  them('Tên chi nhánh',tenKhoi,o);
+  o=bo('Địa chỉ');
+  o.them('Số nhà/đường','^số nhà',v.so_nha);o.them('Tỉnh/Thành phố','^tỉnh\\/thành',v.tinh,false,true);o.them('Xã/Phường','^xã\\/phường',v.xa,false,true);
+  o.them('Điện thoại','^điện thoại',v.dien_thoai);o.them('Thư điện tử','^(e-?mail|thư điện tử)',v.email);
+  them('Địa chỉ chi nhánh','Địa chỉ || Địa chỉ trụ sở || Địa chỉ chi nhánh',o);
+  const ma=x=>sach(x.ma).replace(/\D/g,''),ds=((du.lap_cn_nganh||[]).length?du.lap_cn_nganh:du.ht_nganh||[]).filter(x=>ma(x));
+  if(ds.length){let daChinh=false;
+    const ng={them:ds.map(x=>{const chinh=!!x.chinh&&!daChinh;if(chinh)daChinh=true;return {ma:ma(x),ten:sach(x.ten),chi_tiet:sach(x.chi_tiet),chinh}}),bo:[],sua:[]};
+    nhom.push({ten:'Ngành nghề kinh doanh (thêm '+ds.length+')',vao_khoi:'Ngành nghề kinh doanh || Ngành, nghề kinh doanh || Ngành nghề',tao_moi:false,truong:[],nganh:ng})}
+  const dc=ssTachDiaChiJs(v.nd_dia_chi),nd=sach(v.nd_ho_ten)||sach((du.hien_tai||{}).dd_ho_ten);
+  o=bo('Người đứng đầu');
+  o.them('Họ tên người đứng đầu','^họ(,? ?(chữ đệm )?(và )?)? ?tên',nd.toUpperCase());o.them('Giới tính','^giới tính',v.nd_gioi_tinh);o.them('Ngày sinh','ngày.*sinh',ssNgayVn(v.nd_ngay_sinh));
+  o.them('Số giấy tờ pháp lý','^(số (giấy tờ|định danh|cccd|căn cước)|số giấy)',v.nd_cccd);
+  o.them('Số nhà/đường/phố…','^số nhà',dc.so_nha);o.them('Tỉnh/Thành phố','^tỉnh\\/thành',dc.tinh,false,true);o.them('Xã/Phường/Đặc khu','^xã\\/phường',dc.xa,false,true);
+  o.them('Điện thoại','^điện thoại',v.nd_dien_thoai);o.them('Thư điện tử','^(e-?mail|thư điện tử)',v.nd_email);
+  them('Người đứng đầu chi nhánh','Người đứng đầu chi nhánh || Người đứng đầu đơn vị trực thuộc || Thông tin về người đứng đầu đơn vị trực thuộc || Người đứng đầu || Thông tin về người đứng đầu',o,{tao_moi:true});
+  const thue='Thông tin về thuế || Thông tin đăng ký thuế';
+  o=bo('Thông tin về thuế');
+  o.them('Hình thức hạch toán','^hình thức hạch toán',/phụ/i.test(v.hach_toan||'')?'Hạch toán phụ thuộc':v.hach_toan?'Hạch toán độc lập':'',false,true);
+  o.them('Tổng số lao động','^(tổng )?số lao động',v.lao_dong);o.them('Ngày bắt đầu hoạt động','^ngày bắt đầu hoạt động',ssNgayVn(v.ngay_bat_dau));
+  o.chon('Phương pháp tính thuế GTGT',v.pp_gtgt);
+  them('Thông tin về thuế',thue,o);
+  if(sach(v.kt_ho_ten)){const kt=bo('Thông tin về thuế');
+    kt.them('Họ tên','^họ.*tên',sach(v.kt_ho_ten).toUpperCase());kt.them('Ngày sinh','ngày.*sinh',ssNgayVn(v.kt_ngay_sinh));kt.them('Giới tính','^giới tính',v.kt_gioi_tinh);kt.them('Số định danh','^số (định danh|cccd|giấy tờ)',v.kt_cccd);kt.them('Điện thoại','^điện thoại',v.kt_dien_thoai);
+    them('Thuế — Kế toán trưởng/Phụ trách kế toán',thue,kt,{tao_moi:true,muc_tao_moi:'Kế toán trưởng/ Phụ trách kế toán'})}
+  const bh={'Hàng tháng':'Hàng tháng','03 tháng':'03 tháng một lần','06 tháng':'06 tháng một lần'}[sach(v.bhxh)];
+  nhac.push('Bấm nút bookmark khi đang mở đúng hồ sơ ĐĂNG KÝ THÀNH LẬP CHI NHÁNH (không phải hồ sơ thay đổi của công ty).');
+  if(v.bctc==='co'&&!/phụ/i.test(v.hach_toan||''))nhac.push('Tick ô “Có báo cáo tài chính hợp nhất”.');
+  nhac.push('Kiểm tra năm tài chính (01/01 – 31/12)'+(bh?' và phương thức đóng BHXH: '+bh:'')+'.');
+  nhac.push('Khối của hồ sơ chi nhánh: nếu báo không thấy mục hoặc ô, mở đúng khối đó rồi bấm nút bookmark lại, và chụp màn hình khối gửi người hỗ trợ.');
 }
 function ssNgayVn(v){v=String(v||'').trim();const m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:v}
 function ssTyLeChu(v,tong){return tong?String(Math.round(v*10000/tong)/100).replace('.',','):''}
