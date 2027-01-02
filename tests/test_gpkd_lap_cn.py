@@ -112,5 +112,29 @@ z, names, cb = goi(du("Công ty cổ phần"))
 assert [n.split("_")[0] for n in names] == ["1", "2", "00"], names
 assert any("Chỉ có bộ mẫu cho công ty TNHH" in x for x in cb)
 
+# công ty 1 thành viên: không có mục họp -> ngày lấy theo "Ngày lập hồ sơ", bỏ qua ngày họp còn lưu; loại hình do màn hình gửi được ưu tiên
+z, names, cb = goi(du("", lap_cn_loai="1tv", lap_cn=dict(du("")["lap_cn"], ngay_hop="15/03/2027")))
+assert [n.split("_")[0] for n in names] == ["1", "2", "3", "00"], names
+t = van(z.read(names[1]))
+assert "ngày 2 tháng 1 năm 2027" in t and "15 tháng 3" not in t, t
+z, names, cb = goi(du("Công ty TNHH hai thành viên trở lên", lap_cn_tv=tv, lap_cn=dict(du("")["lap_cn"], ngay_hop="15/03/2027")))
+assert "ngày 15/03/2027" in van(z.read(names[2]))
+
+
+# các ô chọn giống trên cổng
+def o_chon(b, dau):
+    d = docx.Document(io.BytesIO(b))
+    ps = ["".join(t.text or "" for t in p.iter(qn("w:t"))).strip() for p in d.element.body.iter(qn("w:p"))]
+    return next(x for x in ps if x.startswith(dau))
+
+
+for hach, mong in (("Độc lập", True), ("Phụ thuộc", False)):
+    z, names, cb = goi(du("Công ty TNHH một thành viên", lap_cn=dict(du("")["lap_cn"], hach_toan=hach, bctc="co", pp_gtgt="Trực tiếp trên doanh số", bhxh="06 tháng")))
+    b = z.read(names[0])
+    assert ("☒" in o_chon(b, "Có báo cáo tài chính hợp nhất")) is mong, hach
+    ps = ["".join(t.text or "" for t in p.iter(qn("w:t"))).strip() for p in docx.Document(io.BytesIO(b)).element.body.iter(qn("w:p"))]
+    i = ps.index("Trực tiếp trên doanh số")
+    assert "☒" in " ".join(ps[i + 1:i + 3]) and "☒ 06 tháng" in " ".join(ps), ps
+
 assert "gpkd_lap_cn.py" in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "update.py"), encoding="utf-8").read()
 print("PASS")

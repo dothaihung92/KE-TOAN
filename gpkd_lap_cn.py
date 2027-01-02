@@ -24,7 +24,9 @@ def thong_tin(du):
     """Gom dữ liệu đã nhập + giá trị mặc định theo bộ hồ sơ mẫu."""
     dn, ht, v = du.get("dn") or {}, du.get("hien_tai") or {}, du.get("lap_cn") or {}
     lh = _s(dn, "loai_hinh")
-    loai = tn._loai_cty(lh) if lh else "2tv"
+    loai = du.get("lap_cn_loai")                  # màn hình gửi kèm (tính theo loại hình + số thành viên đang hiện)
+    if loai not in ("1tv", "2tv", "cp", "dntn"):
+        loai = tn._loai_cty(lh) if lh else "2tv"
     ten_dn = _s(dn, "ten").upper()
     giam_doc = _s(ht, "dd_ho_ten")
     nd = {k[3:]: _s(v, k) for k in ("nd_ho_ten", "nd_ngay_sinh", "nd_gioi_tinh", "nd_cccd", "nd_dia_chi", "nd_dien_thoai", "nd_email")}
@@ -51,13 +53,14 @@ def thong_tin(du):
         "ten": (_s(v, "ten") or (f"CHI NHÁNH {ten_dn}" if ten_dn else "")).upper(), "ten_nn": _s(v, "ten_nn"), "ten_vt": _s(v, "ten_vt"),
         "so_nha": _s(v, "so_nha"), "xa": _s(v, "xa"), "tinh": _s(v, "tinh"), "dien_thoai": _s(v, "dien_thoai"), "email": _s(v, "email"),
         "dia_chi": dia_chi, "nganh": nganh, "nd": nd, "dai_dien": giam_doc, "chu_so_huu": chu_so_huu, "chu_toa": chu_toa, "thu_ky": thu_ky, "tv": tv,
-        "ngay": g._ngay_dd_mm_yyyy(_s(v, "ngay_hop") or _s(dn, "ngay_lap")),
+        "ngay": g._ngay_dd_mm_yyyy((_s(v, "ngay_hop") if loai == "2tv" else "") or _s(dn, "ngay_lap")),      # ô ngày/giờ họp chỉ có ở công ty từ 2 thành viên
         "gio": _s(v, "gio_hop") or "10 giờ 00 phút",
         "so_qd": _s(v, "so_qd") or _s(dn, "so_vb"), "so_bb": _s(v, "so_bb") or "01",
         "ngay_dl": g._ngay_dd_mm_yyyy(_s(ht, "ngay_dieu_le") or _s(ht, "ngay_cap_gcn")),
         "kt": {k: _s(v, "kt_" + k) for k in ("ho_ten", "ngay_sinh", "gioi_tinh", "cccd", "dien_thoai")},
         "ngay_bat_dau": _s(v, "ngay_bat_dau"), "lao_dong": _s(v, "lao_dong") or "2", "hach_toan": hach,
         "pp_gtgt": _s(v, "pp_gtgt") or "Khấu trừ", "bhxh": _s(v, "bhxh") or "Hàng tháng",
+        "bctc": bool(_s(v, "bctc")) and "phụ" not in hach.lower(),
     }
 
 
@@ -158,6 +161,8 @@ def soan_giay_de_nghi(du, chu_ky=None):
     thue.update(ngay_bat_dau=tt["ngay_bat_dau"], hach_toan=tt["hach_toan"], nam_tu="01/01", nam_den="31/12", lao_dong=tt["lao_dong"], pp_gtgt=tt["pp_gtgt"])
     g._dien_thong_tin_thue(m, {"thue": thue}, (i6, i7))
     ps = m.doan(i6, i7)
+    if tt["bctc"]:
+        _tick(next((p for p in ps if g._van(p).strip().startswith("Có báo cáo tài chính hợp nhất")), None))
     i_bot = next((k for k, p in enumerate(ps) if "BOT" in g._van(p)), None)
     if i_bot is not None:      # chi nhánh mới: không phải dự án BOT…
         _tick(next((p for p in ps[i_bot:i_bot + 5] if g._van(p).strip().startswith("Không")), None))
@@ -396,7 +401,7 @@ def _canh_bao(du, tt):
             cb.append("Có thành viên chưa nhập phần vốn góp — Biên bản để dấu chấm.")
     if tt["loai"] not in ("1tv", "2tv"):
         cb.append("Chỉ có bộ mẫu cho công ty TNHH (1 thành viên và từ 2 thành viên): loại hình này chỉ soạn Giấy đề nghị, chưa soạn Quyết định/Biên bản.")
-    if not _s(du.get("dn"), "loai_hinh"):
+    if not _s(du.get("dn"), "loai_hinh") and not du.get("lap_cn_loai"):
         cb.append("Chưa có loại hình doanh nghiệp — đang soạn theo công ty TNHH từ 2 thành viên.")
     return cb
 

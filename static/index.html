@@ -4784,9 +4784,11 @@ const SS_LAP_CN=[
   ['Chi nhánh',[['ten','Tên chi nhánh (tiếng Việt)'],['ten_nn','Tên tiếng nước ngoài (nếu có)'],['ten_vt','Tên viết tắt (nếu có)'],['so_nha','Địa chỉ: số nhà, đường...'],['xa','Xã/Phường/Đặc khu'],['tinh','Tỉnh/Thành phố'],['dien_thoai','Điện thoại chi nhánh (nếu có)'],['email','Thư điện tử chi nhánh (nếu có)']]],
   ['Người đứng đầu chi nhánh (mặc định là giám đốc)',[['nd_ho_ten','Họ và tên'],['nd_ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['nd_gioi_tinh','Giới tính (Nam/Nữ)'],['nd_cccd','Số định danh cá nhân (CCCD)'],['nd_dia_chi','Địa chỉ liên lạc (1 ô: số nhà, đường, phường/xã, tỉnh/thành phố)'],['nd_dien_thoai','Điện thoại (nếu có)'],['nd_email','Thư điện tử (nếu có)']]],
   ['Kế toán trưởng / phụ trách kế toán (nếu có)',[['kt_ho_ten','Họ và tên'],['kt_ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['kt_gioi_tinh','Giới tính'],['kt_cccd','CCCD'],['kt_dien_thoai','Điện thoại']]],
-  ['Đăng ký thuế, bảo hiểm',[['hach_toan','Hình thức hạch toán (Độc lập / Phụ thuộc)'],['pp_gtgt','Phương pháp GTGT (Khấu trừ / Trực tiếp trên GTGT / Trực tiếp trên doanh số / Không phải nộp thuế GTGT)'],['lao_dong','Tổng số lao động (dự kiến)'],['bhxh','Đóng BHXH (Hàng tháng / 03 tháng / 06 tháng)'],['ngay_bat_dau','Ngày bắt đầu hoạt động (để trống = từ ngày được cấp)']]],
+  ['Đăng ký thuế, bảo hiểm',[['hach_toan','Hình thức hạch toán kế toán về kết quả kinh doanh'],['bctc','Có báo cáo tài chính hợp nhất'],['pp_gtgt','Phương pháp tính thuế'],['lao_dong','Tổng số lao động (dự kiến)'],['bhxh','Phương thức đóng bảo hiểm xã hội'],['ngay_bat_dau','Ngày bắt đầu hoạt động (để trống = từ ngày được cấp)']]],
   ['Quyết định, biên bản họp',[['ngay_hop','Ngày họp / ngày lập hồ sơ (dd/mm/yyyy)'],['gio_hop','Giờ họp (công ty từ 2 thành viên)'],['thu_ky','Người ghi biên bản (để trống = thành viên còn lại)']]]];
 SS_TRUONG.lap_cn=SS_LAP_CN.flatMap(x=>x[1]);
+const SS_LAP_CN_CHON={pp_gtgt:[['Khấu trừ','Khấu trừ'],['Trực tiếp trên GTGT','Trực tiếp trên GTGT'],['Trực tiếp trên doanh số','Trực tiếp trên doanh số'],['Không phải nộp thuế GTGT','Không phải nộp thuế GTGT']],
+  bhxh:[['Hàng tháng','Hàng tháng'],['03 tháng','03 tháng một lần'],['06 tháng','06 tháng một lần']]};      // chọn 1 như trên cổng
 SS_TRUONG.uy_quyen=[['ho_ten','Bên nhận ủy quyền — họ và tên'],['ngay_sinh','Ngày sinh (dd/mm/yyyy)'],['dan_toc','Dân tộc'],['quoc_tich','Quốc tịch'],['so_giay_to','Số chứng thực/CCCD'],['ngay_cap','Ngày cấp (dd/mm/yyyy)'],['noi_cap','Nơi cấp'],['cho_o','Chỗ ở hiện tại'],['cong_viec_tai','Ủy quyền đến khi hoàn thành công việc tại (vd Sở Tài chính TP.HCM)']];
 const SS_LOAI=[['chuyen_doi','CHUYỂN ĐỔI LOẠI HÌNH doanh nghiệp (TNHH 2 thành viên ↔ TNHH 1 thành viên ↔ Công ty cổ phần) — soạn Mẫu 2/3/4 theo Thông tư 121/2026, Điều lệ, Hợp đồng chuyển nhượng vốn, Mẫu 10, Quyết định','chuyen_doi'],['ten','Thay đổi tên doanh nghiệp','ten'],['dia_chi','Thay đổi địa chỉ trụ sở chính','dia_chi'],['von','Thay đổi vốn điều lệ','von'],['nganh','Thay đổi ngành, nghề kinh doanh','nganh'],
   ['cshhl','Thay đổi thông tin về chủ sở hữu hưởng lợi (kèm Mẫu 10)','cshhl'],
@@ -5318,7 +5320,7 @@ function ssThuThap(){
   du.cap_nhat=ssCn;du.cshhl_kieu=document.getElementById('ss_cshhl_kieu')?.value||'';
   du.thanh_vien=ssTv;du.chu_tich_moi=ssTv.chu_tich||'';du.cshhl_ds=ssCs;du.chu_so_huu_moi=(ssTv.moi.find(x=>(x.ho_ten||'').trim())||{});
   ['hien_tai','uy_quyen','bo_sung','tiep_tuc','thue','giai_the','giai_the2','cham_dut','tam_ngung','lap_cn'].forEach(n=>{du[n]={};SS_TRUONG[n].forEach(([k])=>du[n][k]=gt(n,k))});
-  du.lap_cn_nganh=ssNganh.cn||[];du.lap_cn_tv=ssLapCnTv;
+  du.lap_cn_nganh=ssNganh.cn||[];du.lap_cn_tv=ssLapCnTv;if(loai.includes('lap_cn'))du.lap_cn_loai=ssLapCnLoai();
   const ck=id=>!!document.getElementById(id)?.checked;
   du.thue.cung_dia_chi=ck('ss_thue_cung_dia_chi');du.tao_uy_quyen=ck('ss_tao_uy_quyen');du.gan_chu_ky=ck('ss_gan_ky');du.xuat_pdf=ck('ss_xuat_pdf');
   du.dn.ngay_tay=document.getElementById('ss_dn_ngay_lap')?.dataset.tay==='1';du.dn.so_tay=document.getElementById('ss_dn_so_vb')?.dataset.tay==='1';
@@ -5337,7 +5339,7 @@ function ssDongBoDiaChiThue(){
   const day=[a.so_nha,a.xa,a.tinh].filter(Boolean).join(', ');
   if(g)g.textContent=day?'Địa chỉ nhận thông báo thuế = '+(moi?'địa chỉ trụ sở MỚI: ':'địa chỉ trụ sở hiện tại: ')+day:'Chưa có địa chỉ công ty — lấy hồ sơ đã gom ở tab "Lấy thông tin GPKD" hoặc nhập địa chỉ ở mục 1b.';
 }
-function ssLuuTam(){try{ssDongBoDiaChiThue()}catch(e){}try{ssCdLoai()}catch(e){}try{localStorage.setItem(ssKey(),JSON.stringify({du:ssThuThap(),luc:(!ssCheDoCn&&gpkdCid===current&&gpkdChe==='cty')?gpkdLuc:''}))}catch(e){}}
+function ssLuuTam(){try{ssDongBoDiaChiThue()}catch(e){}try{ssLapCnDongBo()}catch(e){}try{ssCdLoai()}catch(e){}try{localStorage.setItem(ssKey(),JSON.stringify({du:ssThuThap(),luc:(!ssCheDoCn&&gpkdCid===current&&gpkdChe==='cty')?gpkdLuc:''}))}catch(e){}}
 function ssCacO(nhom){
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end">${SS_TRUONG[nhom].map(([k,nhan])=>
     `<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(nhan)}<input id="ss_${nhom}_${k}" onchange="${nhom==='uy_quyen'&&k==='so_giay_to'?'ssUqKyKiem()':''}" oninput="ssLuuTam()${nhom==='tam_ngung'?';ssTamNgungKiem()':''}" ${k==='tu_ngay'&&nhom==='tam_ngung'?'onblur="ssTamNgungDenNgay();ssTamNgungKiem()" ':''}style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`).join('')}</div>`;
@@ -5477,21 +5479,37 @@ function ssTamNgungDenNgay(){      // nhập "từ ngày" xong mà chưa có "đ
   const p=x=>String(x).padStart(2,'0');den.value=den.dataset.goiY=`${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()}`;ssLuuTam();
 }
 function ssPanelLapCn(){
-  const o=(k,n)=>`<label style="font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px">${ssEsc(n)}<input id="ss_lap_cn_${k}" oninput="ssLuuTam()" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>`;
+  const khung='font-size:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px',vien='padding:6px;border:1px solid var(--line);border-radius:8px';
+  const o=(k,n)=>{
+    if(k==='hach_toan')return `<label style="${khung}">${ssEsc(n)}<select id="ss_lap_cn_${k}" onchange="ssLuuTam()" style="${vien}"><option value="" hidden>— chọn —</option><option value="Độc lập">Hạch toán độc lập</option><option value="Phụ thuộc">Hạch toán phụ thuộc</option></select></label>`;
+    if(k==='bctc')return `<label style="font-size:12px;display:flex;align-items:center;gap:6px;align-self:end;padding-bottom:8px"><input type="checkbox" id="ssLapCnBctc" style="width:auto;margin:0" onchange="document.getElementById('ss_lap_cn_bctc').value=this.checked?'co':'';ssLuuTam()">${ssEsc(n)}<input type="hidden" id="ss_lap_cn_${k}"></label>`;
+    if(SS_LAP_CN_CHON[k])return `<div style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;align-self:stretch"><div style="font-weight:700;margin-bottom:4px">${ssEsc(n)}</div>${SS_LAP_CN_CHON[k].map(([v,t])=>`<label style="display:flex;align-items:center;gap:6px;margin:3px 0"><input type="radio" name="ssr_${k}" value="${ssEsc(v)}" style="width:auto;margin:0" onchange="document.getElementById('ss_lap_cn_${k}').value=this.value;ssLuuTam()">${ssEsc(t)}</label>`).join('')}<input type="hidden" id="ss_lap_cn_${k}"></div>`;
+    return `<label style="${khung}">${ssEsc(n)}<input id="ss_lap_cn_${k}" oninput="ssLuuTam()" style="${vien}"></label>`;
+  };
   const nhom=([ten,ds])=>`<div style="margin:6px 0 10px"><b style="font-size:13px">${ssEsc(ten)}</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:end;margin-top:4px">${ds.map(([k,n])=>o(k,n)).join('')}</div></div>`;
   return SS_LAP_CN.slice(0,2).map(nhom).join('')
     +`<button class="btn ghost sm" onclick="ssLapCnNguoiDau(true)">↻ Lấy lại thông tin giám đốc</button>
     <div id="ssNganhCnBox"></div><button class="btn ghost sm" onclick="ssLapCnNganh()">↻ Lấy lại toàn bộ ngành của công ty mẹ</button><div class="hint" id="ssLapCnNganhGhi"></div>`
-    +SS_LAP_CN.slice(2).map(nhom).join('')
+    +SS_LAP_CN.slice(2,4).map(nhom).join('')
+    +`<div id="ssLapCnHop">${nhom(SS_LAP_CN[4])}</div>`
     +`<div id="ssLapCnTvBox"></div>
     <div class="hint">Theo bộ mẫu: công ty TNHH 1 thành viên gồm Giấy đề nghị + Quyết định của chủ sở hữu; công ty từ 2 thành viên thêm Biên bản họp HĐTV. Giấy ủy quyền: tick ở mục “Văn bản đi kèm”. Phần mềm không ký, không nộp thay.</div>`;
 }
 function ssVeLapCnTv(){
   const b=document.getElementById('ssLapCnTvBox');if(!b)return;
-  if(ssLoaiHienTai()==='1tv'){b.innerHTML='';return}
   const o=(i,k,v,ph,w)=>`<input value="${ssEsc(v||'')}" placeholder="${ph}" oninput="ssLapCnTv[${i}].${k}=this.value;ssLuuTam()" style="width:${w};padding:5px;border:1px solid var(--line);border-radius:6px">`;
   b.innerHTML=`<div style="margin:8px 0"><b style="font-size:13px">Thành viên dự họp (công ty từ 2 thành viên)</b>${ssLapCnTv.map((x,i)=>`<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">${o(i,'ho_ten',x.ho_ten,'Họ và tên','220px')}${o(i,'von',x.von,'Phần vốn góp (VNĐ)','160px')}${o(i,'thoi_han',x.thoi_han,'Ngày cấp GCN góp vốn','160px')}<button class="btn ghost sm" onclick="ssLapCnTv.splice(${i},1);ssVeLapCnTv();ssLuuTam()">✖</button></div>`).join('')}
     <div style="margin-top:4px"><button class="btn ghost sm" onclick="ssLapCnTv.push({ho_ten:'',von:'',thoi_han:''});ssVeLapCnTv()">➕ Thêm thành viên</button></div></div>`;
+  ssLapCnDongBo();
+}
+function ssLapCnLoai(){      // loại hình dùng cho hồ sơ chi nhánh (gửi kèm để máy chủ soạn đúng như màn hình đang hiện)
+  return /tư nhân/i.test((document.getElementById('ss_dn_loai_hinh')||{}).value||'')?'dntn':(ssLoaiHienTai()||'2tv');
+}
+function ssLapCnDongBo(){      // tick lại các ô chọn theo giá trị đã lưu; mục biên bản họp + thành viên chỉ hiện với công ty từ 2 thành viên
+  const x=k=>document.getElementById('ss_lap_cn_'+k);
+  Object.keys(SS_LAP_CN_CHON).forEach(k=>{const v=((x(k)||{}).value||'').trim().toLowerCase();document.querySelectorAll(`input[name="ssr_${k}"]`).forEach(r=>{r.checked=r.value.toLowerCase()===v})});
+  const c=document.getElementById('ssLapCnBctc');if(c){const docLap=!/phụ/i.test((x('hach_toan')||{}).value||'');c.checked=docLap&&(x('bctc')||{}).value==='co';c.disabled=!docLap}
+  const hai=ssLapCnLoai()==='2tv';['ssLapCnHop','ssLapCnTvBox'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=hai?'':'none'});
 }
 function ssLapCnThanhVien(){
   ssLapCnTv=(ssTv.ht||[]).filter(x=>(x.ho_ten||'').trim()&&!x.bo).map(x=>({ho_ten:x.ho_ten,von:x.von||'',thoi_han:x.thoi_han||'',cccd:x.cccd||''}));
@@ -5516,7 +5534,7 @@ function ssLapCnMacDinh(){      // tick "Thành lập chi nhánh": điền sẵn
   const e=k=>document.getElementById('ss_lap_cn_'+k),dat=(k,v)=>{const x=e(k);if(x&&!x.value.trim()&&v)x.value=v};
   const lanDau=e('ten')&&!e('ten').value.trim(),cty=((document.getElementById('ss_dn_ten')||{}).value||'').trim();
   if(cty)dat('ten','CHI NHÁNH '+cty.toUpperCase());
-  dat('ngay_hop',ssHomNay());dat('gio_hop','10 giờ 00 phút');dat('lao_dong','2');dat('hach_toan',ssLoaiHienTai()==='1tv'?'Độc lập':'Phụ thuộc');dat('pp_gtgt','Khấu trừ');dat('bhxh','Hàng tháng');
+  dat('ngay_hop',ssHomNay());dat('gio_hop','10 giờ 00 phút');dat('lao_dong','2');dat('hach_toan',ssLapCnLoai()==='1tv'?'Độc lập':'Phụ thuộc');dat('pp_gtgt','Khấu trừ');dat('bhxh','Hàng tháng');
   ssLapCnNguoiDau(false);
   if(!(ssNganh.cn||[]).length)ssLapCnNganh();else ssVeNganh();
   if(!ssLapCnTv.length)ssLapCnThanhVien();else ssVeLapCnTv();
